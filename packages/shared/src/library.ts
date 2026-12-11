@@ -1,0 +1,132 @@
+import { z } from 'zod';
+
+/**
+ * Meilisearch index of the copies (one document per physical book), filled from Postgres by
+ * the `sync-library` Edge Function. Searched by the app with a tenant token that restricts it
+ * to the caller's households.
+ */
+export const LIBRARY_INDEX = 'exlibris_library';
+
+export const READ_STATUSES = ['to_read', 'reading', 'read'] as const;
+export const ReadStatusSchema = z.enum(READ_STATUSES);
+export type ReadStatus = z.infer<typeof ReadStatusSchema>;
+
+export const COPY_STATUSES = ['home', 'lent_out', 'given_away'] as const;
+export const CopyStatusSchema = z.enum(COPY_STATUSES);
+export type CopyStatus = z.infer<typeof CopyStatusSchema>;
+
+export const ADDED_VIA = ['scan_shelf', 'isbn', 'search', 'manual', 'gift', 'loan_in'] as const;
+export const AddedViaSchema = z.enum(ADDED_VIA);
+export type AddedVia = z.infer<typeof AddedViaSchema>;
+
+export const CUSTOM_BOOK_SOURCES = ['scan', 'manual', 'photo_search'] as const;
+export const CustomBookSourceSchema = z.enum(CUSTOM_BOOK_SOURCES);
+export type CustomBookSource = z.infer<typeof CustomBookSourceSchema>;
+
+export const LIBRARY_VISIBILITIES = ['private', 'friends', 'public'] as const;
+export const LibraryVisibilitySchema = z.enum(LIBRARY_VISIBILITIES);
+export type LibraryVisibility = z.infer<typeof LibraryVisibilitySchema>;
+
+export const OL_WORK_ID_REGEX = /^OL\d+W$/;
+export const OL_EDITION_ID_REGEX = /^OL\d+M$/;
+
+/**
+ * Key of a work in `reads`, `reviews` and `copies.work_key`: `ol:<Open Library work id>` for a
+ * catalogue work, `custom:<custom_books.id>` for a book outside the catalogue. Same rule as the
+ * database CHECK (`private.is_valid_work_key`).
+ */
+export const WORK_KEY_REGEX =
+  /^(ol:OL\d+W|custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+export const WorkKeySchema = z.string().regex(WORK_KEY_REGEX);
+export type WorkKey = z.infer<typeof WorkKeySchema>;
+
+export function olWorkKey(olWorkId: string): string {
+  if (!OL_WORK_ID_REGEX.test(olWorkId)) throw new Error(`Not an Open Library work id: ${olWorkId}`);
+  return `ol:${olWorkId}`;
+}
+
+export function customWorkKey(customBookId: string): string {
+  const key = `custom:${customBookId.toLowerCase()}`;
+  if (!WORK_KEY_REGEX.test(key)) throw new Error(`Not a custom book id: ${customBookId}`);
+  return key;
+}
+
+/** The work key of a copy row (`ol_work_id` xor `custom_book_id`). */
+export function workKeyOf(copy: {
+  ol_work_id: string | null;
+  custom_book_id: string | null;
+}): string {
+  if (copy.ol_work_id) return olWorkKey(copy.ol_work_id);
+  if (copy.custom_book_id) return customWorkKey(copy.custom_book_id);
+  throw new Error('A copy has either ol_work_id or custom_book_id');
+}
+
+export type ParsedWorkKey =
+  { kind: 'ol'; olWorkId: string } | { kind: 'custom'; customBookId: string };
+
+export function parseWorkKey(key: string): ParsedWorkKey | null {
+  if (!WORK_KEY_REGEX.test(key)) return null;
+  return key.startsWith('ol:')
+    ? { kind: 'ol', olWorkId: key.slice(3) }
+    : { kind: 'custom', customBookId: key.slice(7) };
+}
+
+/**
+ * A document of the library index, as produced by `public.library_documents()` in Postgres.
+ * Member ids are `household_members.id` (a profile, possibly managed), not user ids.
+ */
+export const LibraryDocSchema = z.object({
+  /** `copies.id`. */
+  id: z.uuid(),
+  household_id: z.uuid(),
+  work_key: WorkKeySchema,
+  ol_work_id: z.string().regex(OL_WORK_ID_REGEX).nullable(),
+  isbn: z.string().nullable(),
+  title: z.string().min(1),
+  authors: z.array(z.string()),
+  cover_url: z.string().nullable(),
+  status: CopyStatusSchema,
+  location: z.string().nullable(),
+  added_via: AddedViaSchema,
+  /** Unix seconds. */
+  created_at: z.number().int(),
+  read_by: z.array(z.uuid()),
+  reading_by: z.array(z.uuid()),
+  to_read_by: z.array(z.uuid()),
+  /** Average rating (1..5) of the household's reviews of the work; null without ratings. */
+  rating_avg: z.number().nullable(),
+  /** Name of the current borrower; always null before Phase 3. */
+  borrower_name: z.string().nullable(),
+});
+
+export type LibraryDoc = z.infer<typeof LibraryDocSchema>;
+
+/** Settings of `LIBRARY_INDEX`, applied by `pnpm ingest setup`. */
+export const LIBRARY_SETTINGS = {
+  searchableAttributes: ['title', 'authors', 'isbn', 'location'],
+  filterableAttributes: [
+    'household_id',
+    'status',
+    'read_by',
+    'reading_by',
+    'to_read_by',
+    'location',
+    'work_key',
+    'ol_work_id',
+    'isbn',
+  ],
+  sortableAttributes: ['created_at', 'title'],
+  // An ISBN must match exactly.
+  typoTolerance: { enabled: true, disableOnAttributes: ['isbn'] },
+} as const satisfies {
+  searchableAttributes: readonly (keyof LibraryDoc)[];
+  filterableAttributes: readonly (keyof LibraryDoc)[];
+  sortableAttributes: readonly (keyof LibraryDoc)[];
+  typoTolerance: { enabled: boolean; disableOnAttributes: readonly (keyof LibraryDoc)[] };
+};
+
+/** Meilisearch filter matching the documents of the given households. */
+export function householdFilter(householdIds: readonly string[]): string {
+  if (householdIds.length === 0) return 'household_id = "00000000-0000-0000-0000-000000000000"';
+  return `household_id IN [${householdIds.map((id) => JSON.stringify(id)).join(', ')}]`;
+}

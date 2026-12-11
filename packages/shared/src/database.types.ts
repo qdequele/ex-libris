@@ -1,0 +1,923 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: { extensions?: Json; operationName?: string; query?: string; variables?: Json };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+  public: {
+    Tables: {
+      copies: {
+        Row: {
+          added_via: string;
+          authors_snapshot: string[];
+          cover_url_snapshot: string | null;
+          created_at: string;
+          created_by: string | null;
+          custom_book_id: string | null;
+          household_id: string;
+          id: string;
+          isbn: string | null;
+          location: string | null;
+          ol_edition_id: string | null;
+          ol_work_id: string | null;
+          status: string;
+          title_snapshot: string;
+          updated_at: string;
+          work_key: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_via?: string;
+          authors_snapshot?: string[];
+          cover_url_snapshot?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          custom_book_id?: string | null;
+          household_id: string;
+          id?: string;
+          isbn?: string | null;
+          location?: string | null;
+          ol_edition_id?: string | null;
+          ol_work_id?: string | null;
+          status?: string;
+          title_snapshot: string;
+          updated_at?: string;
+          work_key?: never;
+        };
+        Update: {
+          added_via?: string;
+          authors_snapshot?: string[];
+          cover_url_snapshot?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          custom_book_id?: string | null;
+          household_id?: string;
+          id?: string;
+          isbn?: string | null;
+          location?: string | null;
+          ol_edition_id?: string | null;
+          ol_work_id?: string | null;
+          status?: string;
+          title_snapshot?: string;
+          updated_at?: string;
+          work_key?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'copies_custom_book_id_fkey';
+            columns: ['custom_book_id'];
+            isOneToOne: false;
+            referencedRelation: 'custom_books';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'copies_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      copy_events: {
+        Row: {
+          at: string;
+          copy_id: string;
+          created_by: string | null;
+          from_household_id: string | null;
+          id: string;
+          to_household_id: string | null;
+          type: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          at?: string;
+          copy_id: string;
+          created_by?: string | null;
+          from_household_id?: string | null;
+          id?: string;
+          to_household_id?: string | null;
+          type: string;
+        };
+        Update: {
+          at?: string;
+          copy_id?: string;
+          created_by?: string | null;
+          from_household_id?: string | null;
+          id?: string;
+          to_household_id?: string | null;
+          type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'copy_events_copy_id_fkey';
+            columns: ['copy_id'];
+            isOneToOne: false;
+            referencedRelation: 'copies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'copy_events_from_household_id_fkey';
+            columns: ['from_household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'copy_events_to_household_id_fkey';
+            columns: ['to_household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      custom_books: {
+        Row: {
+          authors: string[];
+          cover_path: string | null;
+          created_at: string;
+          created_by: string | null;
+          household_id: string;
+          id: string;
+          isbn: string | null;
+          source: string;
+          spine_crop_path: string | null;
+          title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          authors?: string[];
+          cover_path?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          household_id: string;
+          id?: string;
+          isbn?: string | null;
+          source?: string;
+          spine_crop_path?: string | null;
+          title: string;
+        };
+        Update: {
+          authors?: string[];
+          cover_path?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          household_id?: string;
+          id?: string;
+          isbn?: string | null;
+          source?: string;
+          spine_crop_path?: string | null;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'custom_books_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      friendships: {
+        Row: {
+          created_at: string;
+          status: string;
+          user_a: string;
+          user_b: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          status?: string;
+          user_a: string;
+          user_b: string;
+        };
+        Update: {
+          created_at?: string;
+          status?: string;
+          user_a?: string;
+          user_b?: string;
+        };
+        Relationships: [];
+      };
+      household_members: {
+        Row: {
+          created_at: string;
+          display_name: string;
+          household_id: string;
+          id: string;
+          is_managed: boolean;
+          role: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          display_name: string;
+          household_id: string;
+          id?: string;
+          is_managed?: boolean;
+          role?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          display_name?: string;
+          household_id?: string;
+          id?: string;
+          is_managed?: boolean;
+          role?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'household_members_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      households: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
+      invites: {
+        Row: {
+          accepted_by: string | null;
+          created_at: string;
+          created_by: string;
+          expires_at: string;
+          id: string;
+          loan_id: string | null;
+          token: string;
+          type: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_by?: string | null;
+          created_at?: string;
+          created_by: string;
+          expires_at?: string;
+          id?: string;
+          loan_id?: string | null;
+          token?: string;
+          type: string;
+        };
+        Update: {
+          accepted_by?: string | null;
+          created_at?: string;
+          created_by?: string;
+          expires_at?: string;
+          id?: string;
+          loan_id?: string | null;
+          token?: string;
+          type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'invites_loan_id_fkey';
+            columns: ['loan_id'];
+            isOneToOne: false;
+            referencedRelation: 'loans';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      loans: {
+        Row: {
+          copy_id: string;
+          created_at: string;
+          due_date: string | null;
+          ended_at: string | null;
+          from_household_id: string;
+          id: string;
+          invite_id: string | null;
+          note: string | null;
+          started_at: string | null;
+          status: string;
+          to_household_id: string | null;
+          to_user_id: string | null;
+          type: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          copy_id: string;
+          created_at?: string;
+          due_date?: string | null;
+          ended_at?: string | null;
+          from_household_id: string;
+          id?: string;
+          invite_id?: string | null;
+          note?: string | null;
+          started_at?: string | null;
+          status?: string;
+          to_household_id?: string | null;
+          to_user_id?: string | null;
+          type: string;
+        };
+        Update: {
+          copy_id?: string;
+          created_at?: string;
+          due_date?: string | null;
+          ended_at?: string | null;
+          from_household_id?: string;
+          id?: string;
+          invite_id?: string | null;
+          note?: string | null;
+          started_at?: string | null;
+          status?: string;
+          to_household_id?: string | null;
+          to_user_id?: string | null;
+          type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'loans_copy_id_fkey';
+            columns: ['copy_id'];
+            isOneToOne: false;
+            referencedRelation: 'copies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'loans_from_household_id_fkey';
+            columns: ['from_household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'loans_invite_id_fkey';
+            columns: ['invite_id'];
+            isOneToOne: false;
+            referencedRelation: 'invites';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'loans_to_household_id_fkey';
+            columns: ['to_household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          active_household_id: string | null;
+          avatar_url: string | null;
+          created_at: string;
+          display_name: string;
+          id: string;
+          library_visibility: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active_household_id?: string | null;
+          avatar_url?: string | null;
+          created_at?: string;
+          display_name: string;
+          id: string;
+          library_visibility?: string;
+          updated_at?: string;
+        };
+        Update: {
+          active_household_id?: string | null;
+          avatar_url?: string | null;
+          created_at?: string;
+          display_name?: string;
+          id?: string;
+          library_visibility?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'profiles_active_household_id_fkey';
+            columns: ['active_household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      reads: {
+        Row: {
+          created_at: string;
+          finished_at: string | null;
+          member_id: string;
+          status: string;
+          updated_at: string;
+          work_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          finished_at?: string | null;
+          member_id: string;
+          status: string;
+          updated_at?: string;
+          work_key: string;
+        };
+        Update: {
+          created_at?: string;
+          finished_at?: string | null;
+          member_id?: string;
+          status?: string;
+          updated_at?: string;
+          work_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reads_member_id_fkey';
+            columns: ['member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      reviews: {
+        Row: {
+          comment: string | null;
+          created_at: string;
+          member_id: string;
+          rating: number | null;
+          updated_at: string;
+          visibility: string;
+          work_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment?: string | null;
+          created_at?: string;
+          member_id: string;
+          rating?: number | null;
+          updated_at?: string;
+          visibility?: string;
+          work_key: string;
+        };
+        Update: {
+          comment?: string | null;
+          created_at?: string;
+          member_id?: string;
+          rating?: number | null;
+          updated_at?: string;
+          visibility?: string;
+          work_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reviews_member_id_fkey';
+            columns: ['member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      scan_items: {
+        Row: {
+          bbox: Json | null;
+          candidates: Json | null;
+          confidence: number | null;
+          copy_id: string | null;
+          created_at: string;
+          id: string;
+          match_status: string | null;
+          photo_id: string;
+          raw_author: string | null;
+          raw_title: string | null;
+          resolution: string | null;
+          spine_crop_path: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bbox?: Json | null;
+          candidates?: Json | null;
+          confidence?: number | null;
+          copy_id?: string | null;
+          created_at?: string;
+          id?: string;
+          match_status?: string | null;
+          photo_id: string;
+          raw_author?: string | null;
+          raw_title?: string | null;
+          resolution?: string | null;
+          spine_crop_path?: string | null;
+        };
+        Update: {
+          bbox?: Json | null;
+          candidates?: Json | null;
+          confidence?: number | null;
+          copy_id?: string | null;
+          created_at?: string;
+          id?: string;
+          match_status?: string | null;
+          photo_id?: string;
+          raw_author?: string | null;
+          raw_title?: string | null;
+          resolution?: string | null;
+          spine_crop_path?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'scan_items_copy_id_fkey';
+            columns: ['copy_id'];
+            isOneToOne: false;
+            referencedRelation: 'copies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'scan_items_photo_id_fkey';
+            columns: ['photo_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_photos';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      scan_photos: {
+        Row: {
+          created_at: string;
+          id: string;
+          session_id: string;
+          status: string;
+          storage_path: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          session_id: string;
+          status?: string;
+          storage_path: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          session_id?: string;
+          status?: string;
+          storage_path?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'scan_photos_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      scan_sessions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          household_id: string;
+          id: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          household_id: string;
+          id?: string;
+          status?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          household_id?: string;
+          id?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'scan_sessions_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      add_copy: {
+        Args: {
+          p_added_via?: string;
+          p_authors?: string[];
+          p_cover_url?: string;
+          p_custom_book_id?: string;
+          p_custom_source?: string;
+          p_household_id?: string;
+          p_isbn?: string;
+          p_location?: string;
+          p_ol_edition_id?: string;
+          p_ol_work_id?: string;
+          p_title?: string;
+        };
+        Returns: {
+          added_via: string;
+          authors_snapshot: string[];
+          cover_url_snapshot: string | null;
+          created_at: string;
+          created_by: string | null;
+          custom_book_id: string | null;
+          household_id: string;
+          id: string;
+          isbn: string | null;
+          location: string | null;
+          ol_edition_id: string | null;
+          ol_work_id: string | null;
+          status: string;
+          title_snapshot: string;
+          updated_at: string;
+          work_key: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'copies';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      create_household: {
+        Args: { p_name: string };
+        Returns: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          name: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'households';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      create_managed_profile: {
+        Args: { p_display_name: string; p_household_id?: string };
+        Returns: {
+          created_at: string;
+          display_name: string;
+          household_id: string;
+          id: string;
+          is_managed: boolean;
+          role: string;
+          user_id: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'household_members';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      delete_managed_profile: { Args: { p_member_id: string }; Returns: undefined };
+      get_my_context: { Args: Record<PropertyKey, never>; Returns: Json };
+      library_documents: { Args: { p_copy_ids: string[] }; Returns: Json[] };
+      my_household_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      rename_household_member: {
+        Args: { p_display_name: string; p_member_id: string };
+        Returns: {
+          created_at: string;
+          display_name: string;
+          household_id: string;
+          id: string;
+          is_managed: boolean;
+          role: string;
+          user_id: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'household_members';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      set_active_household: {
+        Args: { p_household_id: string };
+        Returns: {
+          active_household_id: string | null;
+          avatar_url: string | null;
+          created_at: string;
+          display_name: string;
+          id: string;
+          library_visibility: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'profiles';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      set_read_status: {
+        Args: { p_finished_at?: string; p_member_id: string; p_status: string; p_work_key: string };
+        Returns: {
+          created_at: string;
+          finished_at: string | null;
+          member_id: string;
+          status: string;
+          updated_at: string;
+          work_key: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'reads';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      sync_library_ack: { Args: { p_claim_id: string }; Returns: number };
+      sync_library_claim: {
+        Args: { p_lease_seconds?: number; p_limit?: number };
+        Returns: {
+          claim_id: string;
+          copy_ids: string[];
+        }[];
+      };
+      sync_library_pending: { Args: { p_household_ids?: string[] }; Returns: number };
+      update_my_profile: {
+        Args: { p_avatar_url?: string; p_display_name?: string; p_library_visibility?: string };
+        Returns: {
+          active_household_id: string | null;
+          avatar_url: string | null;
+          created_at: string;
+          display_name: string;
+          id: string;
+          library_visibility: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'profiles';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, 'public'>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    ? (DefaultSchema['Tables'] & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
+    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema['Enums'] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums'][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema['Enums']
+    ? DefaultSchema['Enums'][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    keyof DefaultSchema['CompositeTypes'] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes'][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema['CompositeTypes']
+    ? DefaultSchema['CompositeTypes'][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {},
+  },
+} as const;
