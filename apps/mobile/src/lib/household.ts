@@ -15,11 +15,14 @@ export async function updateMyProfile(changes: {
   libraryVisibility?: LibraryVisibility;
   /** Marks the onboarding as done (`profiles.onboarded_at`). */
   onboarded?: boolean;
+  /** Found by name in `search_people`. */
+  discoverable?: boolean;
 }): Promise<void> {
   const { error } = await supabase.rpc('update_my_profile', {
     p_display_name: changes.displayName,
     p_library_visibility: changes.libraryVisibility,
     p_onboarded: changes.onboarded,
+    p_discoverable: changes.discoverable,
   });
   if (error) throw error;
 }

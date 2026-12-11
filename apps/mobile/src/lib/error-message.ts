@@ -18,6 +18,8 @@ export function errorMessage(error: unknown): string {
       return strings.errors.notFound;
     case 'invalid':
       return strings.errors.invalid;
+    case 'too_soon':
+      return strings.errors.tooSoon;
     case 'unknown':
       return strings.errors.unknown;
   }

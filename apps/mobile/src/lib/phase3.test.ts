@@ -117,8 +117,8 @@ describe('loan state', () => {
     expect(canLendCopy({ status: 'home' }, [{ status: 'returned' }])).toBe(true);
     expect(canLendCopy({ status: 'home' }, [{ status: 'pending' }])).toBe(false);
     expect(canLendCopy({ status: 'lent_out' }, [])).toBe(false);
+    // A borrow request does not hold the copy.
     expect(statuses.filter((status) => !canLendCopy({ status: 'home' }, [{ status }]))).toEqual([
-      'requested',
       'pending',
       'active',
     ]);
@@ -221,8 +221,27 @@ describe('notification routes', () => {
       routeForNotification({ type: 'household_joined', payload: { household_id: 'h' } }),
     ).toEqual({ pathname: '/settings/library', params: { householdId: 'h' } });
     expect(
+      routeForNotification({
+        type: 'invite_accepted',
+        payload: { invite_type: 'friend', by_user_id: 'u' },
+      }),
+    ).toEqual({ pathname: '/friend/[userId]', params: { userId: 'u' } });
+    expect(
       routeForNotification({ type: 'invite_accepted', payload: { invite_type: 'household' } }),
     ).toEqual({ pathname: '/settings/library' });
+  });
+
+  it('leads the Phase 4 types to friends and borrow requests', () => {
+    expect(routeForNotification({ type: 'friend_request', payload: {} })).toEqual({
+      pathname: '/friends',
+      params: { section: 'requests' },
+    });
+    expect(routeForNotification({ type: 'friend_accepted', payload: { by_user_id: 'u' } })).toEqual(
+      { pathname: '/friend/[userId]', params: { userId: 'u' } },
+    );
+    expect(routeForNotification({ type: 'friend_accepted', payload: {} })).toEqual({
+      pathname: '/friends',
+    });
     expect(routeForNotification({ type: 'loan_requested', payload: { loan_id: 'l' } })).toEqual({
       pathname: '/loans',
     });

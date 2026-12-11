@@ -13,7 +13,9 @@ export type NotificationLike = {
 
 export type NotificationRoute =
   | { pathname: '/loans'; params?: { segment: 'lent' | 'borrowed' | 'overdue' } }
-  | { pathname: '/settings/library'; params?: { householdId: string } };
+  | { pathname: '/settings/library'; params?: { householdId: string } }
+  | { pathname: '/friends'; params?: { section: 'requests' } }
+  | { pathname: '/friend/[userId]'; params: { userId: string } };
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
 
@@ -35,12 +37,22 @@ export function routeForNotification(
         ? { pathname: '/settings/library', params: { householdId } }
         : { pathname: '/settings/library' };
     }
-    case 'invite_accepted':
-      // A household invite opens the library's members; friends have no screen yet.
-      return payload.invite_type === 'household' ? { pathname: '/settings/library' } : null;
+    case 'invite_accepted': {
+      // A household invite opens the library's members; a friend invite the new friend.
+      if (payload.invite_type === 'household') return { pathname: '/settings/library' };
+      const userId = text(payload.by_user_id);
+      return userId
+        ? { pathname: '/friend/[userId]', params: { userId } }
+        : { pathname: '/friends' };
+    }
     case 'friend_request':
-    case 'friend_accepted':
-      return null;
+      return { pathname: '/friends', params: { section: 'requests' } };
+    case 'friend_accepted': {
+      const userId = text(payload.by_user_id);
+      return userId
+        ? { pathname: '/friend/[userId]', params: { userId } }
+        : { pathname: '/friends' };
+    }
     // A proposal or a borrow request to answer: "À accepter" is on top of the Prêts tab.
     case 'loan_received':
     case 'loan_requested':

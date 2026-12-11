@@ -59,17 +59,24 @@ export function loanActions(loan: Pick<LoanLike, 'type' | 'status'>, role: LoanR
     case 'active':
       // Only a loan is ever active; either side may record the return.
       return loan.type === 'loan' ? { ...NO_ACTION, markReturned: true } : NO_ACTION;
-    case 'returned':
-    case 'completed':
-    case 'cancelled':
-    case 'declined':
+    default:
+      // returned, completed, cancelled, declined, and any status newer than the app.
       return NO_ACTION;
   }
 }
 
-/** A loan or gift still running: the copy cannot be lent or given again meanwhile. */
+/**
+ * A loan or gift still running: the copy cannot be lent or given again meanwhile. A borrow
+ * request does not hold the copy (the owner may still lend, give or move it, which declines the
+ * requests).
+ */
 export function isOpenLoan(loan: Pick<LoanLike, 'status'>): boolean {
-  return loan.status === 'requested' || loan.status === 'pending' || loan.status === 'active';
+  return loan.status === 'pending' || loan.status === 'active';
+}
+
+/** A borrow request waiting for the owning library's answer. */
+export function isOpenRequest(loan: Pick<LoanLike, 'status'>): boolean {
+  return loan.status === 'requested';
 }
 
 /** Lend and give are offered on a copy of mine, at home, with no open loan. */
@@ -144,7 +151,7 @@ export function segmentLoans<
     history: [],
   };
   for (const loan of loans) {
-    if (!isOpenLoan(loan)) result.history.push(loan);
+    if (!isOpenLoan(loan) && !isOpenRequest(loan)) result.history.push(loan);
     else if (needsMyAnswer(loan)) result.toAnswer.push(loan);
     else {
       (roleOf(loan) === 'lender' ? result.lent : result.borrowed).push(loan);

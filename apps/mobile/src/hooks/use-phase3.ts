@@ -174,6 +174,7 @@ async function refreshAfterRemoteChange(): Promise<void> {
     queryKeys.myInvites,
     queryKeys.myLoans,
     queryKeys.friends,
+    queryKeys.social,
     ['library'],
     ['copy'],
   ];
@@ -184,7 +185,12 @@ async function refreshAfterRemoteChange(): Promise<void> {
 export async function afterLoanWrite(copyId?: string): Promise<void> {
   // The index learns about the loan through the sync outbox: flush it before refetching.
   await syncLibraryIndex();
-  const keys: (readonly unknown[])[] = [queryKeys.myLoans, queryKeys.notifications, ['library']];
+  const keys: (readonly unknown[])[] = [
+    queryKeys.myLoans,
+    queryKeys.notifications,
+    queryKeys.social,
+    ['library'],
+  ];
   if (copyId) keys.push(queryKeys.copy(copyId));
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }

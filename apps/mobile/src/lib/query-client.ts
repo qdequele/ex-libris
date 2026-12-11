@@ -38,4 +38,14 @@ export const queryKeys = {
   coverUrl: (path: string) => ['cover-url', path] as const,
   /** Every read of one profile (statuses of books lent to me, not in my library's index). */
   memberReads: (memberId: string) => ['library', 'member-reads', memberId] as const,
+  // Phase 4: everything under `social` is refetched after a remote change.
+  social: ['social'] as const,
+  friendRequests: ['social', 'requests'] as const,
+  people: (query: string) => ['social', 'people', query] as const,
+  friendProfile: (userId: string) => ['social', 'friend', userId] as const,
+  friendLibraries: (userId: string) => ['social', 'friend', userId, 'libraries'] as const,
+  friendCopies: (householdId: string, query: string | null) =>
+    ['social', 'friend-library', householdId, query ?? ''] as const,
+  workReviews: (workKey: string) => ['social', 'reviews', workKey] as const,
+  friendsWithWork: (workKey: string) => ['social', 'who-has', workKey] as const,
 };

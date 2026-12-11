@@ -15,6 +15,8 @@ describe('appErrorKind', () => {
     expect(appErrorKind(new TypeError('Network request failed'))).toBe('network');
     expect(appErrorKind({ status: 0 })).toBe('network');
     expect(appErrorKind('boom')).toBe('unknown');
+    // A cooldown the app does not know by name yet still reads as "too soon".
+    expect(appErrorKind({ code: 'PT429', message: 'some_new_cooldown' })).toBe('too_soon');
   });
 
   it('recognises aborts', () => {
