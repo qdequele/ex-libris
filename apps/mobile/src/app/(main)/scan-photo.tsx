@@ -31,7 +31,7 @@ export default function ScanPhotoScreen() {
     photoId: string;
     itemId?: string;
   }>();
-  const session = useScanSession(sessionId);
+  const session = useScanSession(sessionId, { live: false });
   const review = useScanReview(sessionId);
   const photos = session.data?.photos ?? [];
   const photo = photos.find((p) => p.id === photoId);

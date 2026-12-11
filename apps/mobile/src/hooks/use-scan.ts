@@ -1,6 +1,6 @@
 import type { ScanPhoto } from '@exlibris/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { queryClient, queryKeys } from '@/lib/query-client';
@@ -53,9 +53,10 @@ function isAnalysing(photo: ScanPhoto) {
  * A scan session with its photos and items, kept up to date while photos are analysed:
  * Supabase Realtime on `scan_photos` and `scan_items` of the session, with polling as a
  * fallback (fast while Realtime is not connected), and a refresh when the app comes back to the
- * foreground.
+ * foreground. `live: false` (sheets over a live screen) only reads the shared cache.
  */
-export function useScanSession(sessionId: string) {
+export function useScanSession(sessionId: string, { live = true }: { live?: boolean } = {}) {
+  const instance = useId();
   const [realtime, setRealtime] = useState(false);
   const [channelKey, setChannelKey] = useState(0);
   const queue = useScanQueue();
@@ -69,6 +70,7 @@ export function useScanSession(sessionId: string) {
     queryFn: ({ signal }) => fetchScanSessionBundle(sessionId, signal),
     placeholderData: keepPreviousData,
     refetchInterval: (q) => {
+      if (!live) return false;
       const data = q.state.data as ScanSessionBundle | undefined;
       const status = data?.session?.status;
       if (status === 'completed' || status === 'cancelled') return false;
@@ -87,6 +89,7 @@ export function useScanSession(sessionId: string) {
 
   // Realtime: any change of the session's photos or items refreshes the bundle (debounced).
   useEffect(() => {
+    if (!live) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
       if (timer) return;
@@ -97,7 +100,8 @@ export function useScanSession(sessionId: string) {
     };
     const filter = `session_id=eq.${sessionId}`;
     const channel = supabase
-      .channel(`scan-session:${sessionId}:${channelKey}`)
+      // One channel per hook instance: a channel cannot take callbacks once subscribed.
+      .channel(`scan-session:${sessionId}:${instance}:${channelKey}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'scan_photos', filter },
@@ -114,7 +118,7 @@ export function useScanSession(sessionId: string) {
       setRealtime(false);
       void supabase.removeChannel(channel);
     };
-  }, [sessionId, channelKey]);
+  }, [sessionId, channelKey, instance, live]);
 
   // Back to the foreground: refresh, and reconnect Realtime (the socket may have been closed).
   const wasBackground = useRef(false);

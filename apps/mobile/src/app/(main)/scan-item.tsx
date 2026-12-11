@@ -34,7 +34,7 @@ import { radius, spacing, typography, useColors } from '@/theme';
 export default function ScanItemSheet() {
   const colors = useColors();
   const { sessionId, itemId } = useLocalSearchParams<{ sessionId: string; itemId: string }>();
-  const session = useScanSession(sessionId);
+  const session = useScanSession(sessionId, { live: false });
   const review = useScanReview(sessionId);
   const item = session.data?.items.find((i) => i.id === itemId);
   const photo = session.data?.photos.find((p) => p.id === item?.photo_id);
