@@ -180,6 +180,7 @@ export type Database = {
           household_id: string;
           id: string;
           isbn: string | null;
+          origin_household_id: string | null;
           source: string;
           spine_crop_path: string | null;
           title: string;
@@ -193,6 +194,7 @@ export type Database = {
           household_id: string;
           id?: string;
           isbn?: string | null;
+          origin_household_id?: string | null;
           source?: string;
           spine_crop_path?: string | null;
           title: string;
@@ -205,6 +207,7 @@ export type Database = {
           household_id?: string;
           id?: string;
           isbn?: string | null;
+          origin_household_id?: string | null;
           source?: string;
           spine_crop_path?: string | null;
           title?: string;
@@ -213,6 +216,13 @@ export type Database = {
           {
             foreignKeyName: 'custom_books_household_id_fkey';
             columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'custom_books_origin_household_id_fkey';
+            columns: ['origin_household_id'];
             isOneToOne: false;
             referencedRelation: 'households';
             referencedColumns: ['id'];
@@ -990,6 +1000,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      borrowed_copy: { Args: { p_copy_id: string }; Returns: Json };
       cancel_loan: { Args: { p_loan_id: string }; Returns: Json };
       commit_scan_session: {
         Args: { p_decisions?: Json; p_location?: string; p_session_id: string };
@@ -1059,6 +1070,33 @@ export type Database = {
       library_documents: { Args: { p_copy_ids: string[] }; Returns: Json[] };
       library_reading_stats: { Args: { p_household_id?: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: number };
+      move_copy: {
+        Args: { p_copy_id: string; p_household_id: string };
+        Returns: {
+          added_via: string;
+          authors_snapshot: string[];
+          cover_url_snapshot: string | null;
+          created_at: string;
+          created_by: string | null;
+          custom_book_id: string | null;
+          household_id: string;
+          id: string;
+          isbn: string | null;
+          location: string | null;
+          ol_edition_id: string | null;
+          ol_work_id: string | null;
+          status: string;
+          title_snapshot: string;
+          updated_at: string;
+          work_key: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'copies';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       my_friends: { Args: Record<PropertyKey, never>; Returns: Json };
       my_household_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       my_invites: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -1067,6 +1105,7 @@ export type Database = {
         Args: {
           p_failed?: string[];
           p_invalid_tokens?: string[];
+          p_release?: string[];
           p_retry?: string[];
           p_sent?: string[];
         };
