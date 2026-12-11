@@ -1,0 +1,81 @@
+-- Phase 4 security re-check fixes.
+--   Library L: Léa (owner), Marc (member). Fred, Gaby, Hugo: Léa's friends. Library F: Fred
+--   (owner), Flora (member).
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(9);
+
+create function pg_temp.login(p_user_id uuid) returns void
+language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user_id, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+end;
+$$;
+
+-- A copy of Léa's library L (as a member of it), its id.
+create function pg_temp.copy(p_title text, p_work text, p_cover text default null) returns uuid
+language sql as $$
+  select (public.add_copy(p_title => p_title, p_ol_work_id => p_work, p_cover_url => p_cover,
+    p_household_id => current_setting('test.hh_l')::uuid)).id;
+$$;
+grant execute on function pg_temp.copy(text, text, text) to authenticated;
+
+-- The cover of a loan in a list of my_loans, as the caller.
+create function pg_temp.my_loan_cover(p_list text, p_loan_id text) returns text
+language sql as $$
+  select l->'book'->>'cover_url' from jsonb_array_elements(public.my_loans()->p_list) l
+  where l->>'id' = p_loan_id;
+$$;
+grant execute on function pg_temp.my_loan_cover(text, text) to authenticated;
+
+insert into auth.users (id, email, raw_user_meta_data, aud, role) values
+  ('f6000000-0000-4000-8000-00000000000a', 'lea-r@example.com', '{"display_name": "Léa"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-00000000000b', 'marc-r@example.com', '{"display_name": "Marc"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-00000000000f', 'fred-r@example.com', '{"display_name": "Fred"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-000000000001', 'flora-r@example.com', '{"display_name": "Flora"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-000000000002', 'gaby-r@example.com', '{"display_name": "Gaby"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-000000000003', 'hugo-r@example.com', '{"display_name": "Hugo"}', 'authenticated', 'authenticated');
+select set_config('test.hh_l', (select active_household_id::text from public.profiles where id = 'f6000000-0000-4000-8000-00000000000a'), true);
+select set_config('test.hh_f', (select active_household_id::text from public.profiles where id = 'f6000000-0000-4000-8000-00000000000f'), true);
+insert into public.household_members (household_id, user_id, display_name) values
+  (current_setting('test.hh_l')::uuid, 'f6000000-0000-4000-8000-00000000000b', 'Marc'),
+  (current_setting('test.hh_f')::uuid, 'f6000000-0000-4000-8000-000000000001', 'Flora');
+insert into public.friendships (user_a, user_b, status) values
+  ('f6000000-0000-4000-8000-00000000000a', 'f6000000-0000-4000-8000-00000000000f', 'accepted'),
+  ('f6000000-0000-4000-8000-00000000000a', 'f6000000-0000-4000-8000-000000000002', 'accepted'),
+  ('f6000000-0000-4000-8000-00000000000a', 'f6000000-0000-4000-8000-000000000003', 'accepted');
+
+-- =============================================================================================
+-- 1. Loans show the copy's own cover to the lending library and to the active borrower
+-- =============================================================================================
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select set_config('test.cover', current_setting('test.hh_l') || '/covers/germinal.jpg', true);
+select set_config('test.c1', pg_temp.copy('Germinal', 'OL940001W', current_setting('test.cover'))::text, true);
+select pg_temp.login('f6000000-0000-4000-8000-000000000002');
+select set_config('test.r1g', public.request_loan(current_setting('test.c1')::uuid)->>'id', true);
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select set_config('test.r1f', public.request_loan(current_setting('test.c1')::uuid)->>'id', true);
+select is(pg_temp.my_loan_cover('borrowed', current_setting('test.r1f')), null, 'a requester gets no Storage path');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000b');
+select is(public.respond_to_loan_request(current_setting('test.r1f')::uuid, true)->'book'->>'cover_url', current_setting('test.cover'), 'the member who accepts sees the custom cover');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select is(pg_temp.my_loan_cover('lent', current_setting('test.r1f')), current_setting('test.cover'), 'so does the rest of the lending library');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select is(pg_temp.my_loan_cover('borrowed', current_setting('test.r1f')), current_setting('test.cover'), 'and the borrower while the loan is active');
+select pg_temp.login('f6000000-0000-4000-8000-000000000001');
+select is(pg_temp.my_loan_cover('borrowed', current_setting('test.r1f')), current_setting('test.cover'), 'and the borrower''s library');
+select pg_temp.login('f6000000-0000-4000-8000-000000000002');
+select is(pg_temp.my_loan_cover('history', current_setting('test.r1g')), null, 'not a declined requester');
+reset role;
+select is((select count(*)::int from public.loans where copy_id = current_setting('test.c1')::uuid and cover_url_snapshot is not null), 0, 'the loans table still holds no Storage path');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select public.return_loan(current_setting('test.r1f')::uuid);
+select is(pg_temp.my_loan_cover('history', current_setting('test.r1f')), current_setting('test.cover'), 'after the return, the lender still sees it');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select is(pg_temp.my_loan_cover('history', current_setting('test.r1f')), null, 'the past borrower no longer does');
+
+select * from finish();
+rollback;

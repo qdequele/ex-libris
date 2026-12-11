@@ -257,8 +257,9 @@ select is((select cover_url_snapshot from public.copies where title_snapshot = '
 -- =============================================================================================
 select set_config('test.c_storage', pg_temp.copy('Couverture maison', 'OL930080W', current_setting('test.hh_l') || '/maison.jpg')::text, true);
 select set_config('test.c_storage2', pg_temp.copy('Autre maison', 'OL930081W', current_setting('test.hh_l') || '/autre.jpg')::text, true);
-select is(public.lend_copy(current_setting('test.c_storage2')::uuid, 'loan', p_to_user_id => 'f5000000-0000-4000-8000-00000000000f')->'loan'->'book'->>'cover_url', null, 'an offer stores no Storage path');
+select set_config('test.offer2', public.lend_copy(current_setting('test.c_storage2')::uuid, 'loan', p_to_user_id => 'f5000000-0000-4000-8000-00000000000f')->'loan'->>'id', true);
 select pg_temp.login('f5000000-0000-4000-8000-00000000000f');
+select is((select l->'book'->>'cover_url' from jsonb_array_elements(public.my_loans()->'borrowed') l where l->>'id' = current_setting('test.offer2')), null, 'an offer shows no Storage path to its recipient');
 select is(public.request_loan(current_setting('test.c_storage')::uuid)->'book'->>'cover_url', null, 'a request stores no Storage path');
 reset role;
 select is((select count(*)::int from public.loans where cover_url_snapshot is not null and cover_url_snapshot !~ '^https://covers\.openlibrary\.org/'), 0, 'no loan holds another cover');
