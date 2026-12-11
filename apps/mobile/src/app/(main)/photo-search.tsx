@@ -170,7 +170,7 @@ export default function PhotoSearchScreen() {
               <View style={styles.permission}>
                 <Text style={[typography.body, { color: colors.inkMuted }]}>
                   {permission.canAskAgain
-                    ? strings.capture.permissionBody
+                    ? strings.photoSearch.permissionBody
                     : strings.capture.permissionDenied}
                 </Text>
                 {permission.canAskAgain ? (

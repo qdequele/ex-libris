@@ -444,6 +444,8 @@ export const strings = {
       'Photographie la couverture ou la tranche d’un livre : je te dis s’il est dans ta bibliothèque.',
     shoot: 'Prendre la photo',
     pick: 'Choisir dans la photothèque',
+    permissionBody:
+      'Ex-libris utilise l’appareil photo pour photographier un livre. La photo sert uniquement à le reconnaître, puis elle est effacée.',
     stage: {
       preparing: 'Préparation de la photo…',
       uploading: 'Envoi de la photo…',
