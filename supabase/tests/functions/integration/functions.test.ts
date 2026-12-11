@@ -112,6 +112,41 @@ describe('sync-library', () => {
     await rest(alice.user, 'DELETE', `copies?id=eq.${copyId}`);
   });
 
+  it('removes the library of a deleted account from the index', async () => {
+    const carol = await signUp('Carol');
+    const copyId = await addCopy(carol, 'Le Livre Orphelin');
+    await sync(carol);
+    expect(await libraryDoc(copyId)).not.toBeNull();
+
+    // The household goes with its last account; the database trigger drains the deletion.
+    await deleteUser(carol.user);
+    let doc = await libraryDoc(copyId);
+    for (let i = 0; i < 50 && doc; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      doc = await libraryDoc(copyId);
+    }
+    expect(doc).toBeNull();
+  });
+
+  it('refuses a copy with a client-chosen id or a null author', async () => {
+    await expect(
+      rest(alice.user, 'POST', 'copies', {
+        id: '11111111-1111-1111-1111-111111111111',
+        household_id: alice.householdId,
+        ol_work_id: 'OL1W',
+        title_snapshot: 'Intrus',
+      }),
+    ).rejects.toThrow(/-> 403/);
+    await expect(
+      rest(alice.user, 'POST', 'copies', {
+        household_id: alice.householdId,
+        ol_work_id: 'OL1W',
+        title_snapshot: 'Intrus',
+        authors_snapshot: [null],
+      }),
+    ).rejects.toThrow(/-> 400/);
+  });
+
   it('rejects anonymous calls and a wrong sync secret', async () => {
     expect((await callFunction('sync-library', null)).status).toBe(401);
     const wrongSecret = await fetch(`${stack.apiUrl}/functions/v1/sync-library`, {
