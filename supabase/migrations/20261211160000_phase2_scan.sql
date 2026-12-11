@@ -18,7 +18,8 @@
 --
 -- Errors raised here (PostgREST maps them to HTTP errors with the message as `message`):
 --   42501 (403) not_authenticated
---   P0002 (404) scan_session_not_found, scan_item_not_found
+--   PT404 (404) scan_session_not_found, scan_item_not_found (PostgREST answers the HTTP status
+--               of a `PTxyz` code; Phase 1's P0002 would be a 500)
 --   22023 (400) invalid_decision, invalid_decisions, title_required, photos_pending,
 --               session_cancelled, invalid_scan_session_change, invalid_storage_path,
 --               invalid_tiles
@@ -611,7 +612,8 @@ $$;
 -- session completed. Items already resolved are left alone: calling it again is harmless and
 -- returns the same summary. Runs as definer with an explicit membership check; copies are
 -- created through `add_copy`, so the provenance and library-sync triggers fire as usual.
--- Returns { sessionId, added, custom, skipped, alreadyOwned, unreadable } over the whole session.
+-- Returns { sessionId, added, custom, skipped, alreadyOwned, unreadable } over the whole session;
+-- skipped and alreadyOwned leave out duplicates (a book seen on two photos counts once).
 create function public.commit_scan_session(
   p_session_id uuid,
   p_location text default null,
@@ -641,7 +643,7 @@ begin
   end if;
   select * into v_session from public.scan_sessions s where s.id = p_session_id for update;
   if not found or not private.is_household_member(v_session.household_id) then
-    raise exception 'scan_session_not_found' using errcode = 'P0002';
+    raise exception 'scan_session_not_found' using errcode = 'PT404';
   end if;
   if v_session.status = 'cancelled' then
     raise exception 'session_cancelled' using errcode = '22023';
@@ -674,7 +676,7 @@ begin
     where i.id = (v_decision ->> 'item_id')::uuid and i.session_id = p_session_id
     for update;
     if not found then
-      raise exception 'scan_item_not_found' using errcode = 'P0002',
+      raise exception 'scan_item_not_found' using errcode = 'PT404',
         detail = format('item %s', v_decision ->> 'item_id');
     end if;
     if v_item.resolution is not null then
@@ -779,10 +781,12 @@ begin
       'added', count(*) filter (where i.resolution in ('accepted', 'chose_candidate')),
       'custom', count(*) filter (where i.resolution = 'saved_custom'),
       'skipped', count(*) filter (
-        where i.resolution = 'skipped' and not i.unreadable and i.existing_copy_id is null
+        where i.resolution = 'skipped' and not i.unreadable and i.duplicate_of_item_id is null
+          and i.existing_copy_id is null
       ),
       'alreadyOwned', count(*) filter (
-        where i.resolution = 'skipped' and not i.unreadable and i.existing_copy_id is not null
+        where i.resolution = 'skipped' and not i.unreadable and i.duplicate_of_item_id is null
+          and i.existing_copy_id is not null
       ),
       'unreadable', count(*) filter (where i.unreadable)
     )
