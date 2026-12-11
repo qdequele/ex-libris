@@ -37,9 +37,17 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Ex-libris utilise l’appareil photo pour lire le code-barres ISBN au dos de tes livres.",
+          "cameraPermission": "Ex-libris utilise l’appareil photo pour photographier tes étagères et lire le code-barres de tes livres.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ex-libris lit les photos de tes étagères que tu choisis pour y reconnaître tes livres.",
+          "cameraPermission": "Ex-libris utilise l’appareil photo pour photographier tes étagères et lire le code-barres de tes livres.",
+          "microphonePermission": false
         }
       ]
     ],
