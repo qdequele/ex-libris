@@ -408,6 +408,7 @@ export type Database = {
           display_name: string;
           id: string;
           library_visibility: string;
+          onboarded_at: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -418,6 +419,7 @@ export type Database = {
           display_name: string;
           id: string;
           library_visibility?: string;
+          onboarded_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -427,6 +429,7 @@ export type Database = {
           display_name?: string;
           id?: string;
           library_visibility?: string;
+          onboarded_at?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -517,51 +520,92 @@ export type Database = {
       scan_items: {
         Row: {
           bbox: Json | null;
-          candidates: Json | null;
+          candidates: NonNullable<Json>;
           confidence: number | null;
           copy_id: string | null;
           created_at: string;
+          duplicate_of_item_id: string | null;
+          existing_copy_id: string | null;
           id: string;
           match_status: string | null;
-          photo_id: string;
+          notes: string | null;
+          photo_id: string | null;
+          proposed_work_id: string | null;
           raw_author: string | null;
           raw_title: string | null;
           resolution: string | null;
+          resolved_at: string | null;
+          run_id: string | null;
+          session_id: string;
+          source: string;
           spine_crop_path: string | null;
+          unreadable: boolean;
         };
         ComputedFields: never;
         Insert: {
           bbox?: Json | null;
-          candidates?: Json | null;
+          candidates?: NonNullable<Json>;
           confidence?: number | null;
           copy_id?: string | null;
           created_at?: string;
+          duplicate_of_item_id?: string | null;
+          existing_copy_id?: string | null;
           id?: string;
           match_status?: string | null;
-          photo_id: string;
+          notes?: string | null;
+          photo_id?: string | null;
+          proposed_work_id?: string | null;
           raw_author?: string | null;
           raw_title?: string | null;
           resolution?: string | null;
+          resolved_at?: string | null;
+          run_id?: string | null;
+          session_id: string;
+          source?: string;
           spine_crop_path?: string | null;
+          unreadable?: boolean;
         };
         Update: {
           bbox?: Json | null;
-          candidates?: Json | null;
+          candidates?: NonNullable<Json>;
           confidence?: number | null;
           copy_id?: string | null;
           created_at?: string;
+          duplicate_of_item_id?: string | null;
+          existing_copy_id?: string | null;
           id?: string;
           match_status?: string | null;
-          photo_id?: string;
+          notes?: string | null;
+          photo_id?: string | null;
+          proposed_work_id?: string | null;
           raw_author?: string | null;
           raw_title?: string | null;
           resolution?: string | null;
+          resolved_at?: string | null;
+          run_id?: string | null;
+          session_id?: string;
+          source?: string;
           spine_crop_path?: string | null;
+          unreadable?: boolean;
         };
         Relationships: [
           {
             foreignKeyName: 'scan_items_copy_id_fkey';
             columns: ['copy_id'];
+            isOneToOne: false;
+            referencedRelation: 'copies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'scan_items_duplicate_of_item_id_fkey';
+            columns: ['duplicate_of_item_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_items';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'scan_items_existing_copy_id_fkey';
+            columns: ['existing_copy_id'];
             isOneToOne: false;
             referencedRelation: 'copies';
             referencedColumns: ['id'];
@@ -573,32 +617,156 @@ export type Database = {
             referencedRelation: 'scan_photos';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'scan_items_run_id_fkey';
+            columns: ['run_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_photo_runs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'scan_items_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      scan_photo_runs: {
+        Row: {
+          error: string | null;
+          fallback_used: boolean;
+          finished_at: string | null;
+          id: string;
+          input_tokens: number;
+          items_count: number | null;
+          latency_ms: number | null;
+          model: string | null;
+          models_tried: string[];
+          output_tokens: number;
+          photo_id: string;
+          provider: string | null;
+          session_id: string;
+          started_at: string;
+          status: string;
+          tiles_count: number;
+          vision_calls: number;
+          vision_latency_ms: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          error?: string | null;
+          fallback_used?: boolean;
+          finished_at?: string | null;
+          id?: string;
+          input_tokens?: number;
+          items_count?: number | null;
+          latency_ms?: number | null;
+          model?: string | null;
+          models_tried?: string[];
+          output_tokens?: number;
+          photo_id: string;
+          provider?: string | null;
+          session_id: string;
+          started_at?: string;
+          status?: string;
+          tiles_count?: number;
+          vision_calls?: number;
+          vision_latency_ms?: number;
+        };
+        Update: {
+          error?: string | null;
+          fallback_used?: boolean;
+          finished_at?: string | null;
+          id?: string;
+          input_tokens?: number;
+          items_count?: number | null;
+          latency_ms?: number | null;
+          model?: string | null;
+          models_tried?: string[];
+          output_tokens?: number;
+          photo_id?: string;
+          provider?: string | null;
+          session_id?: string;
+          started_at?: string;
+          status?: string;
+          tiles_count?: number;
+          vision_calls?: number;
+          vision_latency_ms?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'scan_photo_runs_photo_id_fkey';
+            columns: ['photo_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_photos';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'scan_photo_runs_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_sessions';
+            referencedColumns: ['id'];
+          },
         ];
       };
       scan_photos: {
         Row: {
+          attempts: number;
           created_at: string;
+          current_run_id: string | null;
+          error: string | null;
+          height: number | null;
           id: string;
+          processed_at: string | null;
+          processing_started_at: string | null;
           session_id: string;
           status: string;
           storage_path: string;
+          tiles: NonNullable<Json>;
+          width: number | null;
         };
         ComputedFields: never;
         Insert: {
+          attempts?: number;
           created_at?: string;
+          current_run_id?: string | null;
+          error?: string | null;
+          height?: number | null;
           id?: string;
+          processed_at?: string | null;
+          processing_started_at?: string | null;
           session_id: string;
           status?: string;
           storage_path: string;
+          tiles?: NonNullable<Json>;
+          width?: number | null;
         };
         Update: {
+          attempts?: number;
           created_at?: string;
+          current_run_id?: string | null;
+          error?: string | null;
+          height?: number | null;
           id?: string;
+          processed_at?: string | null;
+          processing_started_at?: string | null;
           session_id?: string;
           status?: string;
           storage_path?: string;
+          tiles?: NonNullable<Json>;
+          width?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'scan_photos_current_run_id_fkey';
+            columns: ['current_run_id'];
+            isOneToOne: false;
+            referencedRelation: 'scan_photo_runs';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'scan_photos_session_id_fkey';
             columns: ['session_id'];
@@ -610,25 +778,31 @@ export type Database = {
       };
       scan_sessions: {
         Row: {
+          completed_at: string | null;
           created_at: string;
           created_by: string | null;
           household_id: string;
           id: string;
+          location: string | null;
           status: string;
         };
         ComputedFields: never;
         Insert: {
+          completed_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           household_id: string;
           id?: string;
+          location?: string | null;
           status?: string;
         };
         Update: {
+          completed_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           household_id?: string;
           id?: string;
+          location?: string | null;
           status?: string;
         };
         Relationships: [
@@ -685,6 +859,10 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      commit_scan_session: {
+        Args: { p_decisions?: Json; p_location?: string; p_session_id: string };
+        Returns: Json;
+      };
       create_household: {
         Args: { p_name: string };
         Returns: {
@@ -740,6 +918,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      scan_photo_claim: {
+        Args: { p_force?: boolean; p_photo_id: string; p_stale_seconds?: number };
+        Returns: Json;
+      };
+      scan_photo_complete: {
+        Args: { p_items: Json; p_photo_id: string; p_run?: Json; p_run_id: string };
+        Returns: Json;
+      };
+      scan_photo_fail: {
+        Args: { p_error: string; p_photo_id: string; p_run?: Json; p_run_id: string };
+        Returns: Json;
+      };
       set_active_household: {
         Args: { p_household_id: string };
         Returns: {
@@ -749,6 +939,7 @@ export type Database = {
           display_name: string;
           id: string;
           library_visibility: string;
+          onboarded_at: string | null;
           updated_at: string;
         };
         SetofOptions: {
@@ -759,7 +950,12 @@ export type Database = {
         };
       };
       set_read_status: {
-        Args: { p_finished_at?: string; p_member_id: string; p_status: string; p_work_key: string };
+        Args: {
+          p_finished_at?: string;
+          p_member_id: string;
+          p_status?: string;
+          p_work_key: string;
+        };
         Returns: {
           created_at: string;
           finished_at: string | null;
@@ -783,9 +979,23 @@ export type Database = {
           copy_ids: string[];
         }[];
       };
+      sync_library_dead_letter: { Args: { p_claim_id: string; p_entries: Json }; Returns: number };
+      sync_library_documents: {
+        Args: { p_copy_ids: string[] };
+        Returns: {
+          copy_id: string;
+          document: Json;
+          error: string;
+        }[];
+      };
       sync_library_pending: { Args: { p_household_ids?: string[] }; Returns: number };
       update_my_profile: {
-        Args: { p_avatar_url?: string; p_display_name?: string; p_library_visibility?: string };
+        Args: {
+          p_avatar_url?: string;
+          p_display_name?: string;
+          p_library_visibility?: string;
+          p_onboarded?: boolean;
+        };
         Returns: {
           active_household_id: string | null;
           avatar_url: string | null;
@@ -793,6 +1003,7 @@ export type Database = {
           display_name: string;
           id: string;
           library_visibility: string;
+          onboarded_at: string | null;
           updated_at: string;
         };
         SetofOptions: {
