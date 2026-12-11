@@ -84,7 +84,7 @@ reset role;
 select is((select count(*) from private.library_document_rows(array[current_setting('test.copy')::uuid])), 1::bigint, 'a returned copy has its owner document only');
 select is(
   (select array_agg(distinct household_id::text order by household_id::text) from private.library_outbox where copy_id = current_setting('test.copy')::uuid),
-  array[current_setting('test.hh_i'), current_setting('test.hh_j')], 'the copy is queued for both libraries (the drain deletes the borrower document)');
+  array(select x from unnest(array[current_setting('test.hh_i'), current_setting('test.hh_j')]) x order by x), 'the copy is queued for both libraries (the drain deletes the borrower document)');
 select pg_temp.login('e5000000-0000-4000-8000-00000000000b');
 select throws_ok(format('select public.borrowed_copy(%L)', current_setting('test.copy')), 'PT404', 'copy_not_found', 'nor is it a borrowed copy any more');
 
