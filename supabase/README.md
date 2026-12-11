@@ -40,7 +40,7 @@ is only needed to see their logs in a terminal. `supabase db reset` re-applies t
 ### Tests
 
 ```sh
-supabase test db        # pgTAP: schema, sign-up trigger, RLS isolation, read rules, sync outbox
+supabase test db        # pgTAP: schema, sign-up, RLS isolation, read rules, sync outbox, hardening
 pnpm test               # includes the function unit tests (mocked network, no stack)
 pnpm test:functions     # integration: needs the stack, the functions .env and Meilisearch
 ```
@@ -99,11 +99,26 @@ identityToken, nonce })`. `client_id` in `config.jsonc` is the bundle id
   the metadata `display_name`, `full_name` or `name`, else the email's local part), a household
   "Bibliothèque de <name>", the owner member and sets it as the active household. The app reads
   everything with `rpc('get_my_context')`.
+- **Confirmations** are on (`enable_confirmations`): a new address's first `signInWithOtp` sends
+  the `confirmation` template, which carries the same 6-digit code, and `verifyOtp` with
+  `type: 'email'` confirms it. Nobody can register someone else's address with a password before
+  its owner signs in. Passwords are not used by the app; their minimum length is 12.
+- **Account deletion.** Deleting a user deletes their profile and member rows; a household left
+  without any member with an account is deleted with its managed profiles, copies and custom
+  books, and the copy deletions reach `exlibris_library` through the outbox.
 
 ## Library search and sync
 
 Copies, reads and reviews live in Postgres; `exlibris_library` in Meilisearch is a projection,
 one document per copy, built by `public.library_documents(copy_ids)`.
+
+Signed-in users write `copies`, `custom_books`, `reads`, `reviews`, `households` (name) and
+`profiles` through column grants: ids, timestamps, `created_by` and the member and work of a
+status or review are server-owned (defaults, triggers, RPCs). A column added later to one of these
+tables needs its own `grant insert (…)`/`grant update (…)` to be writable by the app. Authors
+arrays are one-dimensional without nulls (at most 50 of 300 characters), timestamps finite. A
+`private` review is only readable by who can act as its member and does not count in
+`rating_avg`.
 
 1. Triggers on `copies`, `reads`, `reviews` and `household_members` add the affected copy ids to
    `private.library_outbox`.
@@ -115,6 +130,15 @@ one document per copy, built by `public.library_documents(copy_ids)`.
    state, upserts them, deletes the copies that no longer exist, waits for the Meilisearch tasks
    and acknowledges (`sync_library_ack`). A failed batch is not acknowledged and is claimed again
    when its lease expires. Rebuilding from the current state makes every drain idempotent.
+   Documents are built per copy (`sync_library_documents`) and validated one by one: a copy
+   whose document cannot be built or does not match `LibraryDocSchema` is moved to
+   `private.library_outbox_dead` (`sync_library_dead_letter`, with an error code, never content)
+   and the rest of the batch goes through. A later change of that copy enqueues it again.
+   Inspect them with `select * from private.library_outbox_dead order by id desc;`. A `pg_cron`
+   job (`exlibris_library_sync_retry`, every minute) wakes the drain while the outbox holds rows
+   not under a live lease, so a batch that failed (Meilisearch down) is retried without waiting
+   for another write. The migration skips the job when `pg_cron` is not available
+   (`select * from cron.job;` shows whether it exists).
 4. The app may call `sync-library` itself after a write: with its user token the function drains,
    then waits until nothing is pending for the user's households (`wait`, default true, ~10 s
    budget), so a search right after sees the write.
@@ -128,7 +152,10 @@ caller's JWT, never from the request.
 
 Nothing here has been deployed. On a hosted project:
 
-1. `supabase db push` (migrations), then create the Vault secrets that `seed.sql` creates locally,
+1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening
+   migration schedules the retry job (or schedule it afterwards with the `cron.schedule` call of
+   `20261211151000_phase1_hardening.sql`). `supabase db push` (migrations), then create the Vault
+   secrets that `seed.sql` creates locally,
    with the hosted function URL:
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/sync-library', 'library_sync_url');`
    `select vault.create_secret('<random secret>', 'library_sync_secret');`
@@ -137,5 +164,6 @@ Nothing here has been deployed. On a hosted project:
 3. `supabase functions deploy search-token isbn-lookup sync-library` (each function has its own
    `deno.json` import map pointing at `packages/shared`; `sync-library` has `verify_jwt = false`
    in `config.jsonc`).
-4. Auth: enable the email provider with the 6-digit code template (`templates/otp.html`), and
-   Apple with client id `com.qdequele.exlibris`.
+4. Auth: enable the email provider with "Confirm email" on, the 6-digit code template
+   (`templates/otp.html`) for both "Confirm signup" and "Magic Link", a minimum password length
+   of 12, and Apple with client id `com.qdequele.exlibris`.
