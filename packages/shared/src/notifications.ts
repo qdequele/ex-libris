@@ -20,9 +20,12 @@ export const NOTIFICATION_TYPES = [
   /** My loan / gift offer was accepted (directly or through its invite). */
   'loan_accepted',
   'loan_declined',
-  /** The other side marked the loan returned. */
+  /** The other side marked the loan returned (the lender side: a member of the library). */
   'loan_returned',
-  /** A borrowed book is due tomorrow or overdue (borrower; the lender for a loan to a name). */
+  /**
+   * A borrowed book is due tomorrow (borrower) or overdue (borrower and lender side; the lender
+   * side alone for a loan to a name). Overdue: once, then weekly.
+   */
   'return_reminder',
 ] as const;
 export const NotificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -75,8 +78,9 @@ export const NotificationPayloadSchemas = {
     book_title: z.string().nullable(),
     /** The reminder goes to the borrower: the lender's name. */
     lender_name: z.string().nullable(),
-    /** Set when the reminder goes to the lender (a loan to someone without the app). */
+    /** The borrower's name (an app user's or the name typed for a loan to a name). */
     borrower_name: z.string().nullable(),
+    /** Set when the reminder goes to the lender side (overdue loans only). */
     to_lender: z.boolean(),
   }),
 } as const satisfies Record<NotificationType, z.ZodType>;
@@ -106,8 +110,8 @@ const who = (value: unknown, fallback = "Quelqu'un") =>
   typeof value === 'string' && value ? value : fallback;
 
 /**
- * French title and body of a notification (push and in-app list). Unknown payload fields fall
- * back to neutral wording, never to an error.
+ * French title and body of a notification (push and in-app list), addressing the reader with
+ * "tu". Unknown payload fields fall back to neutral wording, never to an error.
  */
 export function notificationText(
   type: NotificationType,
@@ -117,7 +121,7 @@ export function notificationText(
     case 'invite_accepted':
       return {
         title: 'Invitation acceptée',
-        body: `${who(payload.by_name)} a accepté votre invitation.`,
+        body: `${who(payload.by_name)} a accepté ton invitation.`,
       };
     case 'household_joined':
       return {
@@ -125,18 +129,18 @@ export function notificationText(
         body: `${who(payload.member_name)} a rejoint ${
           typeof payload.household_name === 'string' && payload.household_name
             ? payload.household_name
-            : 'votre bibliothèque'
+            : 'ta bibliothèque'
         }.`,
       };
     case 'loan_received':
       return payload.loan_type === 'gift'
         ? {
-            title: 'Un livre pour vous',
-            body: `${who(payload.from_name)} vous offre ${quote(payload.book_title)}.`,
+            title: 'Un livre pour toi',
+            body: `${who(payload.from_name)} t'offre ${quote(payload.book_title)}.`,
           }
         : {
             title: 'Proposition de prêt',
-            body: `${who(payload.from_name)} vous prête ${quote(payload.book_title)}.`,
+            body: `${who(payload.from_name)} te prête ${quote(payload.book_title)}.`,
           };
     case 'loan_accepted':
       return payload.loan_type === 'gift'
@@ -156,14 +160,14 @@ export function notificationText(
     case 'loan_returned':
       return {
         title: 'Livre rendu',
-        body: `${quote(payload.book_title)} est marqué comme rendu par ${who(payload.by_name, 'votre ami')}.`,
+        body: `${quote(payload.book_title)} est marqué comme rendu par ${who(payload.by_name, 'ton ami')}.`,
       };
     case 'return_reminder': {
       const book = quote(payload.book_title);
       if (payload.to_lender === true) {
         return {
           title: 'Prêt en retard',
-          body: `${who(payload.borrower_name, 'Votre emprunteur')} devait rendre ${book}.`,
+          body: `${who(payload.borrower_name, 'Ton emprunteur')} devait rendre ${book}.`,
         };
       }
       return payload.kind === 'due_tomorrow'

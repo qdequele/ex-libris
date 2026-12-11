@@ -31,7 +31,11 @@ const claimed = [
   },
 ];
 
-function setup(expo: Route['respond'], claims: unknown[][] = [claimed, []]) {
+function setup(
+  expo: Route['respond'],
+  claims: unknown[][] = [claimed, []],
+  options: { now?: () => number; timeBudgetMs?: number } = {},
+) {
   let round = 0;
   const mock = mockFetch([
     {
@@ -54,6 +58,7 @@ function setup(expo: Route['respond'], claims: unknown[][] = [claimed, []]) {
       syncSecret: SECRET,
       expoAccessToken: 'expo-token',
       fetch: mock.fetch,
+      ...options,
     }),
   );
   return { serve, mock };
@@ -95,8 +100,8 @@ describe('notify', () => {
     expect(push.body).toEqual([
       {
         to: 'ExponentPushToken[fred-phone]',
-        title: 'Un livre pour vous',
-        body: 'Léa vous offre « Germinal ».',
+        title: 'Un livre pour toi',
+        body: "Léa t'offre « Germinal ».",
         sound: 'default',
         data: { notificationId: N1, type: 'loan_received', ...claimed[0]!.payload },
       },
@@ -115,6 +120,7 @@ describe('notify', () => {
       p_failed: [N2],
       p_retry: [],
       p_invalid_tokens: ['ExponentPushToken[fred-old-ipad]'],
+      p_release: [],
     });
   });
 
@@ -125,6 +131,90 @@ describe('notify', () => {
     const ack = mock.calls.find((call) => call.url.endsWith('/notify_ack'))!;
     expect(ack.body).toMatchObject({ p_retry: [N1, N2], p_sent: [] });
     // One round only: pg_cron retries later.
+    expect(mock.calls.filter((call) => call.url.endsWith('/notify_claim'))).toHaveLength(1);
+  });
+
+  it('acknowledges each Expo request as soon as it is answered', async () => {
+    // 11 notifications of 10 devices: two requests (100 + 10 messages), a notification whole.
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      ...claimed[1]!,
+      id: `b${String(i).padStart(7, '0')}-1111-4111-8111-111111111111`,
+      tokens: Array.from({ length: 10 }, (_, t) => `ExponentPushToken[d${i}-${t}]`),
+    }));
+    let request = 0;
+    const { serve, mock } = setup(
+      (call) => {
+        request += 1;
+        const count = (call.body as unknown[]).length;
+        return request === 1
+          ? jsonResponse({ data: Array.from({ length: count }, () => ({ status: 'ok' })) })
+          : jsonResponse({ errors: [{ code: 'RATE_LIMIT' }] }, 429);
+      },
+      [many, []],
+    );
+    const body = NotifyResponseSchema.parse(await (await serve(post(SECRET))).json());
+    expect(body).toEqual({ sent: 10, failed: 0, retried: 1, invalidTokens: 0 });
+    const pushes = mock.calls.filter((call) => call.url === EXPO_PUSH_URL);
+    expect(pushes.map((call) => (call.body as unknown[]).length)).toEqual([100, 10]);
+    const acks = mock.calls.filter((call) => call.url.endsWith('/notify_ack'));
+    expect(acks.map((call) => call.body)).toEqual([
+      expect.objectContaining({ p_sent: many.slice(0, 10).map((n) => n.id), p_retry: [] }),
+      expect.objectContaining({ p_sent: [], p_retry: [many[10]!.id] }),
+    ]);
+  });
+
+  it('retries transient ticket errors', async () => {
+    const { serve, mock } = setup(
+      () =>
+        jsonResponse({
+          data: [
+            { status: 'error', details: { error: 'MessageRateExceeded' } },
+            { status: 'error', details: { error: 'InvalidCredentials' } },
+            { status: 'error', details: { error: 'MessageTooBig' } },
+          ],
+        }),
+      [claimed, []],
+    );
+    const body = NotifyResponseSchema.parse(await (await serve(post(SECRET))).json());
+    expect(body).toEqual({ sent: 0, failed: 1, retried: 1, invalidTokens: 0 });
+    const ack = mock.calls.find((call) => call.url.endsWith('/notify_ack'))!;
+    expect(ack.body).toMatchObject({ p_retry: [N1], p_failed: [N2] });
+  });
+
+  it('acknowledges a malformed row as failed without blocking the others', async () => {
+    const bad = { id: 'a3333333-3333-4333-8333-333333333333', type: 'unknown_type', tokens: [] };
+    const { serve, mock } = setup(
+      () => jsonResponse({ data: [{ status: 'ok' }, { status: 'ok' }, { status: 'ok' }] }),
+      [[claimed[0], bad, claimed[1]], []],
+    );
+    const body = NotifyResponseSchema.parse(await (await serve(post(SECRET))).json());
+    expect(body).toEqual({ sent: 2, failed: 1, retried: 0, invalidTokens: 0 });
+    const acks = mock.calls.filter((call) => call.url.endsWith('/notify_ack'));
+    expect(acks[0]!.body).toMatchObject({ p_failed: [bad.id], p_sent: [] });
+    expect(acks[1]!.body).toMatchObject({ p_sent: [N1, N2] });
+  });
+
+  it('releases what is left when its time budget is spent', async () => {
+    const many = Array.from({ length: 2 }, (_, i) => ({
+      ...claimed[1]!,
+      id: `c${String(i).padStart(7, '0')}-1111-4111-8111-111111111111`,
+      tokens: Array.from({ length: 60 }, (_, t) => `ExponentPushToken[e${i}-${t}]`),
+    }));
+    let clock = 0;
+    const { serve, mock } = setup(
+      (call) => {
+        clock += 1_000; // each Expo request takes a second
+        const count = (call.body as unknown[]).length;
+        return jsonResponse({ data: Array.from({ length: count }, () => ({ status: 'ok' })) });
+      },
+      [many, []],
+      { now: () => clock, timeBudgetMs: 500 },
+    );
+    const body = NotifyResponseSchema.parse(await (await serve(post(SECRET))).json());
+    expect(body).toEqual({ sent: 1, failed: 0, retried: 0, invalidTokens: 0 });
+    expect(mock.calls.filter((call) => call.url === EXPO_PUSH_URL)).toHaveLength(1);
+    const acks = mock.calls.filter((call) => call.url.endsWith('/notify_ack'));
+    expect(acks.at(-1)!.body).toMatchObject({ p_release: [many[1]!.id] });
     expect(mock.calls.filter((call) => call.url.endsWith('/notify_claim'))).toHaveLength(1);
   });
 
