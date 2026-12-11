@@ -1,0 +1,71 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { hitSlop, MIN_TOUCH, typography, useColors } from '@/theme';
+
+import { Icon, type IconName } from './icon';
+
+type Props = {
+  icon: IconName;
+  /** Required: an icon button has no visible text. */
+  accessibilityLabel: string;
+  onPress: () => void;
+  selected?: boolean;
+  disabled?: boolean;
+  /** A small count on the icon (unread notifications); hidden at 0. */
+  badge?: number;
+};
+
+export function IconButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+  selected,
+  disabled,
+  badge,
+}: Props) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={hitSlop}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled, selected }}
+      style={({ pressed }) => [styles.button, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
+    >
+      <Icon name={icon} size={22} color={colors.wood} />
+      {badge ? (
+        <View style={[styles.badge, { backgroundColor: colors.wood }]} accessible={false}>
+          <Text style={[typography.label, styles.badgeText, { color: colors.onWood }]}>
+            {badge > 9 ? '9+' : badge}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    minWidth: MIN_TOUCH,
+    minHeight: MIN_TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 4,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 10,
+    lineHeight: 14,
+  },
+});

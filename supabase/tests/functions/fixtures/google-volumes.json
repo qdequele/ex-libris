@@ -1,0 +1,13 @@
+{
+  "totalItems": 1,
+  "items": [
+    {
+      "volumeInfo": {
+        "title": "Un livre rare",
+        "authors": ["Jeanne Dupont"],
+        "publishedDate": "2019-03-01",
+        "imageLinks": { "thumbnail": "http://books.google.com/books/content?id=x&img=1" }
+      }
+    }
+  ]
+}

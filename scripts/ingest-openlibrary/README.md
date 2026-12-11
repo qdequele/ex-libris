@@ -6,7 +6,7 @@ Builds the world catalogue index `exlibris_books` from the [Open Library dumps](
 ```sh
 pnpm ingest download            # ~17.6 GB of .gz into data/openlibrary/
 pnpm ingest build               # DuckDB → data/build/books.parquet
-pnpm ingest setup               # index, settings, search-only key
+pnpm ingest setup               # indexes, settings, Edge Functions keys
 pnpm ingest push --limit 500000 # the 500k most-edited works
 pnpm ingest all                 # the four steps above
 pnpm ingest --help
@@ -17,13 +17,13 @@ and `MEILI_ADMIN_KEY` come from the root `.env`.
 
 ## Commands
 
-| Command                                                          | What it does                                                                                                                                                                                                                                                                                                                                 | Resumes                                                                                                                              |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `download [--date YYYY-MM-DD\|latest]`                           | Follows the redirect of `openlibrary.org/data/ol_dump_{authors,works,editions}_latest.txt.gz` to the dated file on archive.org and downloads it to `data/openlibrary/ol_dump_<kind>_<date>.txt.gz`.                                                                                                                                          | A file whose size equals the remote `Content-Length` is skipped; a shorter one is continued with an HTTP Range request (5 attempts). |
-| `build [--force] [--memory-limit 12GB] [--threads n]`            | Transforms the three dumps of the latest date present on disk (or `--date`) into `data/build/books.parquet`, ordered by `editions_count DESC, id`. Prints row counts, timings and final statistics.                                                                                                                                          | Per step, see below.                                                                                                                 |
-| `setup [--index exlibris_books]`                                 | Creates the index (primary key `id`) if missing, applies `BOOKS_SETTINGS` (only what differs), creates or reuses the app's search-only key, prints the URL and the key.                                                                                                                                                                      | Idempotent.                                                                                                                          |
-| `push [--index exlibris_books] [--limit N] [--batch-size 10000]` | Streams the parquet file in order and adds the documents in batches (also cut at 30 MB). At most 3 batches are enqueued and unconfirmed at once; every task must end `succeeded`, otherwise the command stops with Meilisearch's error. The first batch is validated document by document against `BookDocSchema`, then one document in 500. | Checkpoint below.                                                                                                                    |
-| `all`                                                            | `download`, `build`, `setup`, `push` (all options apply).                                                                                                                                                                                                                                                                                    | Each part does.                                                                                                                      |
+| Command                                                          | What it does                                                                                                                                                                                                                                                                                                                                                             | Resumes                                                                                                                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `download [--date YYYY-MM-DD\|latest]`                           | Follows the redirect of `openlibrary.org/data/ol_dump_{authors,works,editions}_latest.txt.gz` to the dated file on archive.org and downloads it to `data/openlibrary/ol_dump_<kind>_<date>.txt.gz`.                                                                                                                                                                      | A file whose size equals the remote `Content-Length` is skipped; a shorter one is continued with an HTTP Range request (5 attempts). |
+| `build [--force] [--memory-limit 12GB] [--threads n]`            | Transforms the three dumps of the latest date present on disk (or `--date`) into `data/build/books.parquet`, ordered by `editions_count DESC, id`. Prints row counts, timings and final statistics.                                                                                                                                                                      | Per step, see below.                                                                                                                 |
+| `setup [--index exlibris_books]`                                 | Creates the catalogue index and `exlibris_library` (primary key `id`) if missing, applies `BOOKS_SETTINGS` and `LIBRARY_SETTINGS` (only what differs), creates or reuses the backend key and the tenant-token parent key, deletes the Phase 0 app search key, prints the URL and the key values.                                                                         | Idempotent.                                                                                                                          |
+| `push [--index exlibris_books] [--limit N] [--batch-size 10000]` | Streams the parquet file in order and adds the documents in batches (also cut at 30 MB). Up to 16 batches are enqueued ahead of the indexing, so Meilisearch can merge them; every task must end `succeeded`, otherwise the command stops with Meilisearch's error. The first batch is validated document by document against `BookDocSchema`, then one document in 500. | Checkpoint below.                                                                                                                    |
+| `all`                                                            | `download`, `build`, `setup`, `push` (all options apply).                                                                                                                                                                                                                                                                                                                | Each part does.                                                                                                                      |
 
 `--data-dir <path>` (or `OL_DATA_DIR`) replaces `<repo>/data` everywhere, e.g. to build from samples.
 
@@ -39,9 +39,12 @@ A persistent DuckDB database, `data/build/staging.duckdb`, holds one table per s
 4. `work_editions` — editions grouped per work: count, smallest year, ISBNs normalised to ISBN-13
    (`ol_isbn13`, the SQL twin of `normalizeIsbn`, tested for equivalence) deduplicated, sorted and
    capped at 3000, languages by frequency, most frequent cover.
-5. `export` — joins the above (author names in the work's order, unresolved ones dropped), skips
-   works without a title, computes `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4
-   decimals, and writes `books.parquet` (zstd) through a temporary file.
+5. `author_names` — author names of each work, in the work's order, unresolved ones dropped.
+6. `documents` — joins works, editions and author names into one table and skips works without a
+   title. The join runs in 8 hash slices: a hash join carrying list columns does not spill to disk,
+   and 40 M works in one statement exhaust the memory limit.
+7. `export` — computes `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4 decimals,
+   sorts by `editions_count DESC, id` and writes `books.parquet` (zstd) through a temporary file.
 
 Only the needed JSON fields are extracted while reading. Rows of other types (`/type/redirect`,
 `/type/delete`…) are ignored. Lines of up to 64 MB are accepted; malformed lines (wrong column
@@ -94,11 +97,18 @@ pnpm ingest:cloud setup
 pnpm ingest:cloud push --limit 500000
 ```
 
-`setup` needs the master key: it creates the app's search key. The checkpoint is keyed by URL, so
-pushes to different instances do not interfere. The search key has a fixed uid (`SEARCH_KEY` in
-`src/settings.ts`); its value is derived from that instance's master key, so `setup` prints the
-value to configure in the app for that instance. The instance is shared with other projects: the
-key only gives access to `exlibris_books`.
+`setup` needs the master key: it creates two keys with fixed uids (`MEILI_KEYS` in
+`packages/shared/src/meili.ts`), both limited to the `exlibris_*` indexes (the instance is shared
+with other projects):
+
+- `MEILI_BACKEND_KEY`: documents, indexes, settings and tasks; used by the Edge Functions instead
+  of the master key.
+- `MEILI_TENANT_PARENT_KEY`: search only; signs the tenant tokens of the `search-token` function.
+
+A key's value is derived from the instance's master key and its uid, so `setup` prints the values
+to set as Edge Functions secrets for that instance (see `supabase/README.md`). The app holds no
+key any more: the Phase 0 search key is deleted by `setup`. The checkpoint is keyed by URL, so
+pushes to different instances do not interfere.
 
 ## Tests
 

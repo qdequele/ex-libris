@@ -5,13 +5,13 @@ décisions prises en route et les points à trancher.
 
 ## Phases
 
-| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État     |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------- |
-| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | en cours |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | à faire  |
-| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | à faire  |
-| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire  |
-| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire  |
+| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                                               |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                                               |
+| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas)                               |
+| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | fait, revu, migrations sur le projet distant                       |
+| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | fait, revu, migrations sur le projet distant ; push réel non testé |
 
 ## Décisions prises en Phase 0
 
@@ -36,15 +36,200 @@ décisions prises en route et les points à trancher.
   Sign in with Apple ne fonctionne avec Supabase qu'avec le vrai bundle identifier.
 - **Supabase n'est pas encore branché dans l'app** : le client arrive avec l'auth en Phase 1.
 
-## Ajustements proposés au modèle de données (à valider avant la Phase 1)
+## Catalogue : chiffres mesurés (dumps du 2026-11-30)
 
-- `household_members.id` comme clé primaire : `reads` et `reviews` référencent un membre, et un
-  profil géré n'a pas de `user_id`.
-- Foyer actif : `profiles.active_household_id`.
-- `copies` : contrainte `CHECK` « exactement un de `ol_work_id` / `custom_book_id` ».
-- `reads.work_key` / `reviews.work_key` : clé texte préfixée (`ol:OL45883W`, `custom:<uuid>`) pour
-  éviter une colonne ambiguë.
-- `loans.to_household_id` nullable tant que l'invitation n'est pas acceptée.
+- 42 129 112 œuvres indexables (177 sans titre écartées), 57 378 709 éditions dont 1 706 709 sans
+  œuvre, 15 633 023 auteurs. 6 œuvres dépassent 3000 ISBN (tronquées).
+- Build DuckDB complet : environ 4 minutes (lecture des dumps comprise), `books.parquet` de 1,9 Go,
+  14 Go de fichiers intermédiaires. La jointure finale se fait en 8 tranches : en une seule requête
+  elle épuise la mémoire.
+- Chargement des 500 000 œuvres les plus éditées sur l'instance Cinemax : 12 min 49 s (environ
+  650 documents par seconde, pendant qu'un autre index de l'instance s'indexait).
+- « petit prince » renvoie _Le petit prince_ (700 éditions) en premier ; « les miserable hugo »
+  renvoie _Les Misérables_.
+
+## Décisions prises en Phase 1
+
+- **Modèle de données** : `household_members.id` est la clé des profils (un profil géré n'a pas de
+  `user_id`) ; foyer actif dans `profiles.active_household_id` ; `copies` porte une contrainte
+  « exactement un de `ol_work_id` / `custom_book_id` » et une colonne générée `work_key`
+  (`ol:OL45883W` ou `custom:<uuid>`), qui sert de clé à `reads` et `reviews`. Les tables des phases
+  suivantes (`loans`, `invites`, `friendships`, `scan_*`) existent déjà, fermées par défaut.
+- **Connexion** : code à 6 chiffres reçu par e-mail (fonctionne dans Expo Go) et Sign in with Apple
+  (flux natif par id token, à tester sur un development build). À l'inscription, un trigger crée le
+  profil, un foyer par défaut et le membre propriétaire.
+- **Écriture des statuts de lecture** : pour son propre profil, ou pour un profil géré de son
+  foyer. C'est ce qui permet le sélecteur « Qui lit ? ».
+- **L'app ne porte plus aucune clé Meilisearch.** `search-token` émet un tenant token d'une heure :
+  `exlibris_books` sans filtre, `exlibris_library` filtré sur les foyers de l'appelant. Deux clés
+  côté backend, créées par `pnpm ingest setup` : une clé d'écriture limitée aux index `exlibris_*`
+  et une clé parente de recherche pour signer les tokens. La master key ne sert qu'à ce script.
+- **Synchro Postgres → `exlibris_library`** : table outbox alimentée par triggers, vidée par la
+  fonction `sync-library` (réveillée par `pg_net`, relancée chaque minute par `pg_cron` tant qu'il
+  reste des lignes). Un document invalide part en lettre morte au lieu de bloquer le lot. Ce choix
+  fonctionne en local comme en distant ; Connect reste une option pour plus tard.
+- **ISBN** : `isbn-lookup` cherche dans `exlibris_books`, puis Open Library, puis Google Books, et
+  résout l'édition via Open Library. Depuis une source externe, seul l'ISBN demandé est ajouté au
+  catalogue partagé (Open Library est modifiable par tous).
+- **Durcissement après relecture** : colonnes serveur (`id`, `created_at`, `created_by`) non
+  modifiables par l'app, contraintes sur les listes d'auteurs et les longueurs, suppression du foyer
+  quand son dernier compte disparaît, avis privés visibles du seul profil auteur, confirmation
+  d'e-mail activée et mot de passe de 12 caractères minimum.
+- **Hors recherche** : si Meilisearch ou `search-token` ne répond pas, la bibliothèque est lue dans
+  Postgres et l'ajout manuel reste possible.
+
+## Décisions prises en Phase 2 (backend)
+
+- **Découpage sur l'iPhone** : l'app envoie la photo (≤ 2400 px) et des tuiles qui se chevauchent
+  de 15 % (≤ 1568 px, au plus 12), calculées par `computeTileGrid` (`packages/shared`). Les
+  rectangles des tuiles sont stockés dans `scan_photos.tiles` ; aucune image n'est traitée dans les
+  Edge Functions, qui ne font qu'envoyer les tuiles au modèle.
+- **Vision** : une interface, deux fournisseurs. `fixture` (étagère fictive de 14 livres du
+  catalogue, sans clé, par défaut en local et dans les tests) et `openai-compatible` (AI Gateway,
+  `anthropic/claude-sonnet-5-5`, repli sur `openai/gpt-5.5`, une relance avant le repli). Image en
+  base64 dans la requête : marche avec une stack locale et sans URL signée qui expire.
+- **Traitement asynchrone** : `scan-shelf` vérifie l'accès, réclame la photo et répond 202 ; la
+  suite tourne en tâche de fond (`EdgeRuntime.waitUntil`). L'app suit l'avancement par Realtime
+  (ou en interrogeant `scan_photos`). Relancer une photo en erreur ou bloquée depuis plus de
+  5 minutes est sûr ; chaque passage est tracé dans `scan_photo_runs` (modèle, jetons, latence).
+- **Doublons et livres déjà possédés** calculés en base, sous verrou de session, à l'écriture des
+  résultats d'une photo (`duplicate_of_item_id`, `existing_copy_id`).
+- **Matching** pur et testé (`scan-matching.ts`) : normalisation (accents, articles, ponctuation,
+  « T.1 »), titres comparés avec tolérance aux fautes de lecture, auteur cohérent, œuvres
+  Open Library en double regroupées. Seuils nommés, **non calibrés** : à régler avec
+  `pnpm eval:scan` sur des photos annotées (`eval/shelves/`).
+- **Validation** : `commit_scan_session` crée toutes les copies dans une transaction et peut être
+  rappelée sans effet. La recherche par photo (`photo-search`) est synchrone et efface l'image
+  envoyée.
+
+## État de la Phase 2
+
+- Tout le parcours fonctionne dans le simulateur : choix des photos, découpage en tuiles sur
+  l'iPhone, envoi, analyse, revue en trois sections, validation, résumé, et « Je l'ai ? » par photo.
+- **La lecture des photos est simulée en local** (fournisseur `fixture` : une étagère type de 14
+  livres réels). Le client du vrai modèle de vision (AI Gateway, `anthropic/claude-sonnet-5-5`,
+  repli `openai/gpt-5.5`) est écrit et testé avec des réponses simulées, jamais appelé pour de vrai.
+- **Reste à faire avec une clé AI Gateway et 10 à 20 photos annotées** (`eval/shelves/`) :
+  mesurer rappel et précision avec `pnpm eval:scan`, calibrer les seuils du matching, choisir le
+  modèle par défaut et chiffrer le coût par photo. Le critère « 150 livres en moins de 10 minutes »
+  n'est donc pas encore vérifié.
+- La caméra n'a pas pu être essayée (le simulateur n'en a pas) : le parcours a été validé avec la
+  photothèque.
+
+## État de la Phase 3 (2026-12-11)
+
+- Backend et app livrés en local : bibliothèques partagées par invitation (lien ou code de
+  10 caractères), plusieurs bibliothèques avec sélecteur, statistiques de lecture par personne,
+  prêts (à un ami, à un nom, par lien), dons avec transfert de l'exemplaire, retour déclaré par
+  l'un ou l'autre côté, provenance, onglet Prêts, notifications dans l'app.
+- Parcours à deux joués pour de vrai contre le backend local (l'autre personne par script).
+  Non vérifiés : notifications push sur un téléphone, liens profonds hors Expo Go, second appareil.
+- Revue de sécurité indépendante du backend : 14 constats (1 élevé, 4 moyens, 9 faibles), aucun
+  critique. Le plus sérieux : une course dans le transfert de propriété permettait à un simple
+  membre de faire nommer un complice propriétaire. Corrections en cours ; **rien de la Phase 3
+  n'est poussé sur le projet Supabase distant tant qu'elles ne sont pas faites et vérifiées.**
+- Changements prévus par ces corrections : un document de recherche séparé pour l'emprunteur
+  (sans l'emplacement ni les lectures du prêteur), jeton de recherche valable 10 minutes au lieu
+  d'une heure, déplacement d'un exemplaire entre ses bibliothèques par une fonction dédiée.
+
+## Corrections de sécurité de la Phase 3 et backend de la Phase 4 (2026-12-11)
+
+- Les 14 constats de la revue sont corrigés, chacun avec un test : propriétaire unique par
+  bibliothèque (index unique) et promotion du plus ancien membre si le propriétaire supprime son
+  compte ; chemins de stockage vérifiés ; invitations et prêts en attente d'un membre parti annulés ;
+  file des notifications bornée (10 appareils par personne, abandon après 5 essais) ; appels GET
+  refusés sur les invitations ; document de recherche séparé pour l'emprunteur (`doc_kind`,
+  `copy_id`, sans emplacement ni lectures du prêteur) ; déplacement d'un exemplaire par
+  `move_copy` ; jeton de recherche de 10 minutes ; textes des notifications au tutoiement.
+- Phase 4 (backend) : amis par recherche de nom (désactivable : `profiles.discoverable`) ou par
+  lien, demandes d'ami ; visibilité d'une bibliothèque pour les amis de ses membres
+  (`households.friends_visibility`, réglée par le propriétaire, `friends` par défaut, `private`
+  pour les bibliothèques dont un membre avait choisi « privé ») ; partage de ses lectures et avis
+  (`profiles.library_visibility`, réglage de la personne) ; bibliothèque d'un ami en lecture seule
+  (titre, auteurs, couverture, disponible ou prêté ; jamais l'emplacement, la provenance ni les
+  lectures des enfants) ; notes et avis par œuvre ; « qui parmi mes amis l'a » et demande
+  d'emprunt (statut `requested`, acceptée ou refusée par un membre de la bibliothèque).
+- La recherche dans la bibliothèque d'un ami passe par Postgres, pas par Meilisearch : suffisant
+  pour des bibliothèques de quelques milliers de livres, à revoir au-delà.
+- Une demande d'emprunt compte comme le prêt ouvert de l'exemplaire : le propriétaire doit la
+  refuser avant de prêter ce livre à quelqu'un d'autre.
+
+## Corrections de la revue de la Phase 4 (2026-12-11)
+
+- Une demande d'emprunt ne bloque plus l'exemplaire : le propriétaire peut le prêter, le donner
+  ou le déplacer, ce qui refuse les autres demandes (notification `loan_declined`). Plusieurs amis
+  peuvent demander le même livre. Une demande sans réponse expire après 14 jours (statut
+  `expired`) ; après un refus, la même personne ne peut redemander ce livre pendant 7 jours.
+- Les demandes devenues sans objet sont annulées sans notification : le demandeur rejoint la
+  bibliothèque, l'ami qui la rendait visible la quitte, ou le demandeur supprime son compte. Quand
+  un membre supprime son compte, ses prêts et dons proposés sont annulés et ses invitations
+  révoquées.
+- Les titres et couvertures montrés à un non-membre ne viennent que des bibliothèques qu'il peut
+  voir ; les couvertures ne sont montrées que si elles viennent d'Open Library en https.
+- Recherche de personnes : 3 lettres minimum. Une demande d'ami annulée ne peut être renvoyée
+  avant 24 heures ; au-delà de 3 demandes en 30 jours, plus de notification.
+- Les avis ne s'écrivent que par `upsert_review` / `delete_review`.
+- Accepté tel quel : un jeton de notification déjà enregistré passe au dernier compte qui
+  l'enregistre (un téléphone qui change de main), limité à 10 appareils par personne.
+
+## Seconde revue de la Phase 4 (2026-12-11)
+
+- La revue de contrôle confirme les 9 corrections ; 5 restes mineurs corrigés : couvertures
+  personnelles de retour dans la liste des prêts (prêteur et emprunteur en cours), délai de 7
+  jours après un refus appliqué au livre et non à l'exemplaire, au plus 3 notifications de
+  demande d'emprunt par personne et par bibliothèque en 30 jours, 24 heures avant de redemander
+  un livre après avoir retiré sa demande, titre d'un avis caché aux amis qui ne voient pas la
+  bibliothèque d'où il vient, et retrait de sa propre demande d'ami soumis au délai de 24 heures.
+- Les 20 migrations des Phases 3 et 4 sont appliquées au projet distant `ex-libris` (26 en tout).
+- Déploiement du 2026-12-11 sur le projet distant : les six fonctions, leurs secrets (Meilisearch
+  Cinemax : index `exlibris_library` créé, clé backend et clé parente des jetons), les secrets du
+  Vault et les quatre tâches planifiées (elles tournent sans erreur). L'ancienne clé de recherche
+  de l'app sur Cinemax est supprimée. La configuration Auth y est aussi : code à 6 chiffres par
+  e-mail, mot de passe de 12 caractères, Apple (l'app et Expo Go ; retirer Expo Go avant la sortie).
+  Restent à faire : un serveur SMTP (l'envoi intégré de Supabase n'écrit qu'à l'équipe du projet), la clé de l'AI Gateway
+  pour le scan (sans elle, `scan-shelf` et `photo-search` échouent à distance), et un essai
+  complet avec un vrai compte.
+
+## Catalogue sur Cinemax (2026-12-11)
+
+- L'instance a 32 Go de disque et 4 Go de mémoire. Chargé : les œuvres ayant au moins 3 éditions
+  (2 381 182), limite retenue pour garder de la marge sur ce disque.
+- Mesuré entre 500 000 et 1,5 million : environ 1,9 ko d'index et 3,3 ko de fichier par œuvre.
+  Extrapolation pour les 42 millions : environ 70 Go d'index, jusqu'à 120 Go de fichier ; il
+  faudrait 150 à 200 Go de disque et plus de mémoire. Décision d'agrandir l'instance à prendre.
+- Classement : avec 2,4 millions d'œuvres, « petit prince » renvoyait d'abord des doublons
+  obscurs titrés exactement « Petit Prince ». Décision du 2026-12-11 : la recherche tapée dans
+  l'app trie par popularité au moment de la requête (après la pertinence des mots, avant
+  l'exactitude) ; l'index garde la popularité en dernier, car l'ordre inverse rendait le
+  rapprochement du scan moins sûr sur les titres génériques (« Stendhal », « Mémoires » passaient
+  à tort en « trouvé »). Mesuré sur 30 requêtes : le premier résultat change pour 11, en mieux pour
+  les titres connus (Harry Potter, Tintin, Astérix) ; les noms d'auteur seuls restent mal servis
+  dans les deux ordres (on trouve des livres sur l'auteur, pas ses œuvres).
+- Le push envoie jusqu'à 16 lots d'avance (1 100 documents/s contre 650 avec 3 lots et une file
+  occupée).
+
+## Éditions : invisibles pour l'utilisateur (dit le 2026-12-11)
+
+- L'utilisateur veut savoir quels livres il a, pas quelle édition. L'app ne montre et ne demande
+  jamais d'édition ; `ol_edition_id` et `isbn` restent des champs facultatifs d'un exemplaire.
+- Les éditions ne servent qu'à construire le catalogue : ISBN → œuvre (scan du code-barres),
+  nombre d'éditions (classement et choix des 500 000 premières œuvres), couverture de repli.
+- Conséquence visible, acceptée pour l'instant : le titre et la couverture affichés sont ceux de
+  l'œuvre dans Open Library, souvent en anglais (« The Hobbit », « Swann's Way », couverture
+  allemande pour Bel-Ami). Afficher l'édition française quand elle existe a été proposé et écarté
+  le 2026-12-11 : on garde le plan d'origine.
+
+## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
+
+- Partager une bibliothèque, c'est **inviter quelqu'un à créer son compte et à la rejoindre**. La
+  personne invitée a son propre compte et la bibliothèque devient aussi la sienne : mêmes droits
+  sur les livres que celle qui l'a invitée.
+- **Une personne peut avoir plusieurs bibliothèques** (la sienne, celle de la maison de famille…)
+  et passe de l'une à l'autre dans l'app.
+- **Statistiques de lecture par bibliothèque** : pour chaque personne, la part des œuvres de la
+  bibliothèque qu'elle a lues (« Claire a lu 42 %, Quentin 31 % »).
+- Dans l'interface on parle de « bibliothèque », pas de « foyer » (le code garde `household`).
+- À confirmer : les profils sans compte (un enfant) restent possibles à côté des membres invités.
 
 ## Ce que le Lab Meilisearch fournit déjà
 
@@ -55,11 +240,7 @@ décisions prises en route et les points à trancher.
 
 ## Questions ouvertes
 
-- **ISBN → édition** : à l'ajout par code-barres, résoudre l'édition via l'API Open Library
-  (`/isbn/{isbn}.json`) ou via un second index `editions` ? Le fallback Open Library puis Google
-  Books pour les ISBN absents demande de toute façon une Edge Function (clé d'écriture).
-- **Découpage des photos d'étagères** : les Edge Functions ont peu de mémoire et de CPU. Découper et
-  redimensionner sur l'iPhone (`expo-image-manipulator`), puis envoyer les tuiles, paraît plus sûr
-  que de le faire dans `scan-shelf`.
+- **Calibrage du scan** : seuils du matching, modèle par défaut et coût par photo à mesurer avec
+  `pnpm eval:scan` dès qu'une clé AI Gateway et des photos annotées sont disponibles.
 - **Popularité** : enrichir avec les dumps `ratings` et `reading-log` d'Open Library ?
 - Nom définitif, modèle de vision par défaut et coût par scan, Android (voir le brief).

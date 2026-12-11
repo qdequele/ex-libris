@@ -3,7 +3,13 @@ import { parseCliArgs } from './args.ts';
 import { shouldRunStep, stepSignature } from './build.ts';
 import { checkpointKey, pushRange } from './checkpoint.ts';
 import { pickDumpDate } from './paths.ts';
-import { BOOKS_SETTINGS, POPULARITY_RULE, settingsDiff, withPopularityRule } from './settings.ts';
+import {
+  BOOKS_SETTINGS,
+  LIBRARY_SETTINGS_FOR_SETUP,
+  POPULARITY_RULE,
+  settingsDiff,
+  withPopularityRule,
+} from './settings.ts';
 
 describe('parseCliArgs', () => {
   it('prints help without a command or with --help', () => {
@@ -211,5 +217,28 @@ describe('index settings', () => {
     ).toEqual({
       searchableAttributes: BOOKS_SETTINGS.searchableAttributes,
     });
+  });
+
+  it('applies the library settings once', () => {
+    const fresh = {
+      searchableAttributes: ['*'],
+      filterableAttributes: [],
+      sortableAttributes: [],
+      typoTolerance: { enabled: true, disableOnAttributes: [] },
+    };
+    expect(Object.keys(settingsDiff(fresh, LIBRARY_SETTINGS_FOR_SETUP)).sort()).toEqual([
+      'filterableAttributes',
+      'searchableAttributes',
+      'sortableAttributes',
+      'typoTolerance',
+    ]);
+    const applied = {
+      ...LIBRARY_SETTINGS_FOR_SETUP,
+      // Returned sorted by Meilisearch.
+      filterableAttributes: [...LIBRARY_SETTINGS_FOR_SETUP.filterableAttributes].sort(),
+      sortableAttributes: [...LIBRARY_SETTINGS_FOR_SETUP.sortableAttributes].sort(),
+    };
+    expect(settingsDiff(applied, LIBRARY_SETTINGS_FOR_SETUP)).toEqual({});
+    expect(LIBRARY_SETTINGS_FOR_SETUP.filterableAttributes).toContain('household_id');
   });
 });

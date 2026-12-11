@@ -1,0 +1,20 @@
+{
+  "name": "@exlibris/supabase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:functions": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@exlibris/shared": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

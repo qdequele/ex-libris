@@ -71,6 +71,27 @@ CREATE OR REPLACE TEMP MACRO ol_max_year() AS ${maxYear};
 `;
 }
 
+/** Number of hash slices the final join is cut into (see the `documents` step). */
+export const DOCUMENT_SLICES = 8;
+
+function documentsSliceSql(slice: number): string {
+  const inSlice = (column: string) => `hash(${column}) % ${DOCUMENT_SLICES} = ${slice}`;
+  return `${slice === 0 ? 'CREATE OR REPLACE TABLE documents AS' : 'INSERT INTO documents'}
+SELECT
+  w.id, w.title, w.subtitle,
+  coalesce(n.authors, []) AS authors,
+  coalesce(e.publish_year, w.publish_year) AS first_publish_year,
+  coalesce(e.languages, []) AS languages,
+  coalesce(e.isbns, []) AS isbns,
+  coalesce(e.editions_count, 0) AS editions_count,
+  coalesce(w.cover_id, e.cover_id) AS cover_id,
+  coalesce(w.subjects, []) AS subjects
+FROM (SELECT * FROM works WHERE ${inSlice('id')}) w
+LEFT JOIN (SELECT * FROM work_editions WHERE ${inSlice('work_id')}) e ON e.work_id = w.id
+LEFT JOIN (SELECT * FROM author_names WHERE ${inSlice('id')}) n ON n.id = w.id
+WHERE w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W')`;
+}
+
 export interface BuildFiles {
   authors: string;
   works: string;
@@ -176,36 +197,40 @@ LEFT JOIN covers USING (work_id)`,
       countSql: 'SELECT count(*) FROM work_editions',
     },
     {
+      name: 'author_names',
+      reads: [],
+      dependsOn: ['authors', 'works'],
+      sql: `CREATE OR REPLACE TABLE author_names AS
+SELECT id, list(name ORDER BY position) AS authors FROM (
+  SELECT id, name, min(position) AS position
+  FROM (
+    SELECT id, unnest(author_keys) AS author_key, unnest(range(1, len(author_keys) + 1)) AS position
+    FROM works) work_authors
+  JOIN authors USING (author_key) GROUP BY id, name)
+GROUP BY id`,
+      countSql: 'SELECT count(*) FROM author_names',
+    },
+    {
+      name: 'documents',
+      reads: [],
+      dependsOn: ['works', 'work_editions', 'author_names'],
+      // A hash join whose build side carries list columns does not spill to disk: joined in
+      // one statement, 40 M works exhaust the memory limit. Each slice fits easily.
+      sql: Array.from({ length: DOCUMENT_SLICES }, (_, slice) => documentsSliceSql(slice)).join(
+        ';\n',
+      ),
+      countSql: 'SELECT count(*) FROM documents',
+    },
+    {
       name: 'export',
       reads: [],
-      dependsOn: ['authors', 'works', 'work_editions'],
+      dependsOn: ['documents'],
       // Written to a temporary file and renamed by the caller, so a crash never leaves a
-      // truncated books.parquet behind.
+      // truncated books.parquet behind. The maximum is a scalar subquery: a window over the
+      // whole table would keep every row in memory.
       sql: `COPY (
-WITH
-work_authors AS (
-  SELECT id, unnest(author_keys) AS author_key, unnest(range(1, len(author_keys) + 1)) AS position FROM works),
-author_names AS (
-  SELECT id, list(name ORDER BY position) AS authors FROM (
-    SELECT id, name, min(position) AS position
-    FROM work_authors JOIN authors USING (author_key) GROUP BY id, name)
-  GROUP BY id),
-documents AS (
-  SELECT
-    w.id, w.title, w.subtitle,
-    coalesce(n.authors, []) AS authors,
-    coalesce(e.publish_year, w.publish_year) AS first_publish_year,
-    coalesce(e.languages, []) AS languages,
-    coalesce(e.isbns, []) AS isbns,
-    coalesce(e.editions_count, 0) AS editions_count,
-    coalesce(w.cover_id, e.cover_id) AS cover_id,
-    coalesce(w.subjects, []) AS subjects
-  FROM works w
-  LEFT JOIN work_editions e ON e.work_id = w.id
-  LEFT JOIN author_names n ON n.id = w.id
-  WHERE w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W'))
-SELECT *, CASE WHEN max(editions_count) OVER () = 0 THEN 0.0
-  ELSE round(ln(1 + editions_count) / ln(1 + max(editions_count) OVER ()), 4) END AS popularity
+SELECT *, CASE WHEN (SELECT max(editions_count) FROM documents) = 0 THEN 0.0
+  ELSE round(ln(1 + editions_count) / ln(1 + (SELECT max(editions_count) FROM documents)), 4) END AS popularity
 FROM documents
 ORDER BY editions_count DESC, id
 ) TO ${sqlString(`${files.parquet}.tmp`)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)`,

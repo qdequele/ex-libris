@@ -10,7 +10,8 @@
     "backgroundColor": "#F6F1E7",
     "ios": {
       "bundleIdentifier": "com.qdequele.exlibris",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.qdequele.exlibris",
@@ -30,7 +31,26 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ex-libris utilise l’appareil photo pour photographier tes étagères et lire le code-barres de tes livres.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Ex-libris lit les photos de tes étagères que tu choisis pour y reconnaître tes livres.",
+          "cameraPermission": "Ex-libris utilise l’appareil photo pour photographier tes étagères et lire le code-barres de tes livres.",
+          "microphonePermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,5 +1,5 @@
-import { BOOKS_INDEX } from '@exlibris/shared';
-import type { KeyCreation, Settings } from 'meilisearch';
+import { LIBRARY_SETTINGS } from '@exlibris/shared';
+import type { Settings } from 'meilisearch';
 
 export const POPULARITY_RULE = 'popularity:desc';
 
@@ -14,18 +14,16 @@ export const BOOKS_SETTINGS = {
   proximityPrecision: 'byAttribute',
 } as const satisfies Settings;
 
-/**
- * The app's search-only key. A key's value is derived from the master key and its uid,
- * so a fixed uid gives the app the same key on every run against the same instance.
- */
-export const SEARCH_KEY = {
-  uid: 'bcde9406-e2cd-46a2-8689-e99c0a37739a',
-  name: 'exlibris-app-books-search',
-  description: 'Search-only key for the books catalogue, embedded in the mobile app',
-  actions: ['search'],
-  indexes: [BOOKS_INDEX],
-  expiresAt: null,
-} as const satisfies KeyCreation;
+/** Settings of the library index (`LIBRARY_INDEX`), defined with its documents in packages/shared. */
+export const LIBRARY_SETTINGS_FOR_SETUP = {
+  searchableAttributes: [...LIBRARY_SETTINGS.searchableAttributes],
+  filterableAttributes: [...LIBRARY_SETTINGS.filterableAttributes],
+  sortableAttributes: [...LIBRARY_SETTINGS.sortableAttributes],
+  typoTolerance: {
+    enabled: LIBRARY_SETTINGS.typoTolerance.enabled,
+    disableOnAttributes: [...LIBRARY_SETTINGS.typoTolerance.disableOnAttributes],
+  },
+} satisfies Settings;
 
 /** The index's current ranking rules (its defaults on a new index) with popularity last. */
 export function withPopularityRule(current: readonly string[]): string[] {
