@@ -40,7 +40,9 @@ export default function NotificationsScreen() {
   function open(item: Notification) {
     if (item.read_at === null) markRead.mutate([item.id]);
     const route = routeForNotification(item);
-    if (route) router.navigate(route);
+    // The target lives in a tab: this screen is left and the tab's stack gets its root below the
+    // target (anchor), so the target has a back button and the tab bar stays usable.
+    if (route) router.navigate(route, { withAnchor: true });
   }
 
   const header = (
