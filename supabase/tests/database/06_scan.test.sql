@@ -67,7 +67,7 @@ select throws_ok(
 insert into public.scan_items (session_id, raw_title, raw_author, match_status, proposed_work_id, resolution)
 values ('f0000000-0000-4000-8000-000000000001', 'Le Hussard sur le toit', 'Jean Giono', 'matched', 'OL1W', 'accepted');
 select results_eq(
-  $$ select source, match_status, proposed_work_id, resolution from public.scan_items where raw_title = 'Le Hussard sur le toit' $$,
+  $$ select source, match_status, proposed_work_id, resolution from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Le Hussard sur le toit' $$,
   $$ values ('manual'::text, null::text, null::text, null::text) $$,
   'a client adds manual items only, without match or resolution');
 select throws_ok(
@@ -101,7 +101,7 @@ select is(
   ),
   '{"items": 4, "applied": true}'::jsonb, 'the result of the current run is applied');
 select is((select status from public.scan_photos where id = 'f0000000-0000-4000-8000-000000000011'), 'done', 'the photo is done');
-select is((select existing_copy_id::text from public.scan_items where raw_title = 'Germinal'), current_setting('test.owned_copy'), 'a book already owned is flagged');
+select is((select existing_copy_id::text from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Germinal'), current_setting('test.owned_copy'), 'a book already owned is flagged');
 select results_eq(
   $$ select status, model, input_tokens, items_count from public.scan_photo_runs where photo_id = 'f0000000-0000-4000-8000-000000000011' $$,
   $$ values ('done'::text, 'fixture/shelf-v1'::text, 3000, 4) $$,
@@ -162,42 +162,42 @@ select pg_temp.logout();
 select pg_temp.login('b0000000-0000-4000-8000-00000000000a');
 select throws_ok(
   format($$ select public.commit_scan_session('f0000000-0000-4000-8000-000000000001', null, '[{"item_id":"%s","action":"accepted"}]') $$,
-    (select id from public.scan_items where raw_title = 'Inconnu')),
+    (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Inconnu')),
   '22023', 'invalid_decision', 'only a matched item can be accepted');
 select throws_ok(
   format($$ select public.commit_scan_session('f0000000-0000-4000-8000-000000000001', null, '[{"item_id":"%s","action":"saved_custom"}]') $$,
-    (select id from public.scan_items where unreadable)),
+    (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and unreadable)),
   '22023', 'title_required', 'an unreadable spine needs a title to be saved');
 select set_config('test.commit', public.commit_scan_session(
   'f0000000-0000-4000-8000-000000000001', 'Bureau',
   jsonb_build_array(
-    jsonb_build_object('item_id', (select id from public.scan_items where raw_title = 'Candide'), 'action', 'accepted'),
-    jsonb_build_object('item_id', (select id from public.scan_items where raw_title = 'Bel-Ami'), 'action', 'chose_candidate', 'work_id', 'OL93842W', 'location', 'Chambre'),
-    jsonb_build_object('item_id', (select id from public.scan_items where raw_title = 'Inconnu'), 'action', 'saved_custom', 'authors', jsonb_build_array('Anonyme')),
-    jsonb_build_object('item_id', (select id from public.scan_items where raw_title = 'Le Hussard sur le toit'), 'action', 'chose_candidate', 'work_id', 'OL2W', 'title', 'Le Hussard sur le toit', 'authors', jsonb_build_array('Jean Giono'))
+    jsonb_build_object('item_id', (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Candide'), 'action', 'accepted'),
+    jsonb_build_object('item_id', (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Bel-Ami'), 'action', 'chose_candidate', 'work_id', 'OL93842W', 'location', 'Chambre'),
+    jsonb_build_object('item_id', (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Inconnu'), 'action', 'saved_custom', 'authors', jsonb_build_array('Anonyme')),
+    jsonb_build_object('item_id', (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Le Hussard sur le toit'), 'action', 'chose_candidate', 'work_id', 'OL2W', 'title', 'Le Hussard sur le toit', 'authors', jsonb_build_array('Jean Giono'))
   ))::text, true);
 select is(
   current_setting('test.commit')::jsonb - 'sessionId',
   '{"added": 3, "custom": 1, "skipped": 0, "alreadyOwned": 1, "unreadable": 1}'::jsonb,
   'the commit summarises the session');
 select results_eq(
-  $$ select title_snapshot, location, added_via from public.copies where ol_work_id in ('OL100672W', 'OL93842W', 'OL2W') order by title_snapshot $$,
+  $$ select title_snapshot, location, added_via from public.copies where household_id = (select active_household_id from public.profiles where id = 'b0000000-0000-4000-8000-00000000000a') and ol_work_id in ('OL100672W', 'OL93842W', 'OL2W') order by title_snapshot $$,
   $$ values ('Bel-Ami'::text, 'Chambre'::text, 'scan_shelf'::text), ('Candide', 'Bureau', 'scan_shelf'), ('Le Hussard sur le toit', 'Bureau', 'scan_shelf') $$,
   'catalogue copies are created with the snapshot and location');
 select is(
-  (select b.source || ':' || b.title || ':' || array_to_string(b.authors, ',') from public.copies c join public.custom_books b on b.id = c.custom_book_id where c.added_via = 'scan_shelf'),
+  (select b.source || ':' || b.title || ':' || array_to_string(b.authors, ',') from public.copies c join public.custom_books b on b.id = c.custom_book_id where c.household_id = (select active_household_id from public.profiles where id = 'b0000000-0000-4000-8000-00000000000a') and c.added_via = 'scan_shelf'),
   'scan:Inconnu:Anonyme', 'a custom book is created from the reading');
 select is((select count(*)::int from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and resolution is null), 0, 'every item is resolved');
-select is((select resolution from public.scan_items where raw_title = 'Germinal' and duplicate_of_item_id is null), 'skipped', 'undecided items are skipped');
+select is((select resolution from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Germinal' and duplicate_of_item_id is null), 'skipped', 'undecided items are skipped');
 select results_eq(
   $$ select status, location from public.scan_sessions where id = 'f0000000-0000-4000-8000-000000000001' $$,
   $$ values ('completed'::text, 'Bureau'::text) $$,
   'the session is completed');
 select is(
   public.commit_scan_session('f0000000-0000-4000-8000-000000000001', null,
-    jsonb_build_array(jsonb_build_object('item_id', (select id from public.scan_items where raw_title = 'Germinal' and duplicate_of_item_id is null), 'action', 'accepted'))),
+    jsonb_build_array(jsonb_build_object('item_id', (select id from public.scan_items where session_id = 'f0000000-0000-4000-8000-000000000001' and raw_title = 'Germinal' and duplicate_of_item_id is null), 'action', 'accepted'))),
   current_setting('test.commit')::jsonb, 'a second commit changes nothing');
-select is((select count(*)::int from public.copies where added_via = 'scan_shelf'), 4, 'no copy is created twice');
+select is((select count(*)::int from public.copies where household_id = (select active_household_id from public.profiles where id = 'b0000000-0000-4000-8000-00000000000a') and added_via = 'scan_shelf'), 4, 'no copy is created twice');
 
 -- A session with a photo still uploading cannot be committed.
 insert into public.scan_sessions (id, household_id) values ('f0000000-0000-4000-8000-000000000002', current_setting('test.hh_a')::uuid);
@@ -206,14 +206,14 @@ select throws_ok(
   $$ select public.commit_scan_session('f0000000-0000-4000-8000-000000000002') $$,
   '22023', 'photos_pending', 'photos still to analyse block the commit');
 select pg_temp.logout();
-select is((select count(*)::int from private.library_outbox o join public.copies c on c.id = o.copy_id where c.added_via = 'scan_shelf'), 4, 'the copies are queued for the library index');
+select is((select count(*)::int from private.library_outbox o join public.copies c on c.id = o.copy_id where c.household_id = (select active_household_id from public.profiles where id = 'b0000000-0000-4000-8000-00000000000a') and c.added_via = 'scan_shelf'), 4, 'the copies are queued for the library index');
 
 -- ---------------------------------------------------------------------------------------------
 -- Storage and realtime
 -- ---------------------------------------------------------------------------------------------
 select pg_temp.login('b0000000-0000-4000-8000-00000000000a');
 insert into storage.objects (bucket_id, name) values ('scans', current_setting('test.hh_a') || '/s/p.jpg');
-select is((select count(*)::int from storage.objects where bucket_id = 'scans'), 1, 'Alice writes and reads her household folder');
+select is((select count(*)::int from storage.objects where bucket_id = 'scans' and name like current_setting('test.hh_a') || '/%'), 1, 'Alice writes and reads her household folder');
 select throws_ok(
   format($$ insert into storage.objects (bucket_id, name) values ('scans', '%s/s/p.jpg') $$, current_setting('test.hh_c')),
   '42501', null, 'Alice cannot write in another household folder');
