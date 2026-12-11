@@ -17,7 +17,8 @@ export type LoanType = z.infer<typeof LoanTypeSchema>;
  *   through whom it was visible left it, the borrower joined it or deleted their account) /
  *   `expired` (unanswered for 14 days). A request does not block the copy: several friends may
  *   ask for the same copy (one request each); after a decline by a member the same person cannot
- *   ask for that copy for 7 days (`request_cooldown`).
+ *   ask that library for that book (any copy) for 7 days (`request_cooldown`), after withdrawing
+ *   a request for 24 hours (`too_many_attempts`).
  * - loan: `pending` (offered to a friend or by invite) → `active` (accepted) → `returned`;
  *   `pending` → `declined` (recipient) or `cancelled` (lender).
  * - gift: `pending` → `completed` (accepted: the copy moved) / `declined` / `cancelled`.

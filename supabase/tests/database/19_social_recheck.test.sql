@@ -3,7 +3,7 @@
 --   (owner), Flora (member).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(21);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -97,6 +97,35 @@ reset role;
 update private.loan_request_declines set at = now() - interval '8 days' where work_key = 'ol:OL940002W';
 select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
 select is(public.request_loan(current_setting('test.c2b')::uuid)->>'status', 'requested', 'after 7 days, asking again works');
+
+-- =============================================================================================
+-- 3. Request / withdraw loops: 24-hour cooldown, notices capped per requester and library
+-- =============================================================================================
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select set_config('test.c3', pg_temp.copy('Thérèse Raquin', 'OL940003W')::text, true);
+select pg_temp.login('f6000000-0000-4000-8000-000000000003');
+select set_config('test.r3', public.request_loan(current_setting('test.c3')::uuid)->>'id', true);
+select is(public.cancel_loan_request(current_setting('test.r3')::uuid)->>'status', 'cancelled', 'Hugo withdraws his request');
+select throws_ok(format('select public.request_loan(%L)', current_setting('test.c3')), 'PT429', 'too_many_attempts', 'and cannot ask for the book again within 24 hours');
+select throws_ok(format('select public.request_loan(p_household_id => %L, p_work_key => ''ol:OL940003W'')', current_setting('test.hh_l')), 'PT429', 'too_many_attempts', 'nor by its work key');
+select is((select r->>'can_request' from jsonb_array_elements(public.friends_with_work('ol:OL940003W')) r), 'false', 'can_request says so');
+-- Three more rounds a day apart: the fourth notice and later ones are not sent.
+reset role;
+update private.loan_request_cancels set at = now() - interval '25 hours';
+select pg_temp.login('f6000000-0000-4000-8000-000000000003');
+select public.cancel_loan_request((public.request_loan(current_setting('test.c3')::uuid)->>'id')::uuid) is not null;
+reset role;
+update private.loan_request_cancels set at = now() - interval '25 hours';
+select pg_temp.login('f6000000-0000-4000-8000-000000000003');
+select public.cancel_loan_request((public.request_loan(current_setting('test.c3')::uuid)->>'id')::uuid) is not null;
+reset role;
+update private.loan_request_cancels set at = now() - interval '25 hours';
+select pg_temp.login('f6000000-0000-4000-8000-000000000003');
+select is(public.request_loan(current_setting('test.c3')::uuid)->>'status', 'requested', 'the fourth request is created');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select is((select count(*)::int from public.notifications where type = 'loan_requested' and payload->>'by_name' = 'Hugo'), 3, 'but the library is told 3 times at most');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000b');
+select is((select count(*)::int from public.notifications where type = 'loan_requested' and payload->>'by_name' = 'Hugo'), 3, 'each of its members');
 
 select * from finish();
 rollback;

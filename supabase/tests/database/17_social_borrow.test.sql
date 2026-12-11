@@ -110,6 +110,9 @@ select throws_ok(format('select public.respond_to_loan_request(%L, true)', curre
 -- ---------------------------------------------------------------------------------------------
 -- Unfriending, library made private
 -- ---------------------------------------------------------------------------------------------
+-- (The withdrawal above blocks asking for the book again for 24 hours.)
+reset role;
+update private.loan_request_cancels set at = now() - interval '25 hours';
 select pg_temp.login('f3000000-0000-4000-8000-00000000000f');
 select set_config('test.r4', (select public.request_loan(current_setting('test.nana')::uuid)->>'id'), true);
 select pg_temp.login('f3000000-0000-4000-8000-00000000000a');
