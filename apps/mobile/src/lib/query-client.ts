@@ -23,4 +23,16 @@ export const queryKeys = {
   openScans: (householdId: string) => ['scans', householdId, 'open'] as const,
   scanSession: (sessionId: string) => ['scan', sessionId] as const,
   scanUrls: (paths: readonly string[]) => ['scan-urls', ...paths] as const,
+  // Phase 3
+  /** Copies per library, for the library switcher. */
+  libraryCounts: (householdIds: readonly string[]) => ['library-counts', ...householdIds] as const,
+  readingStats: (householdId: string) => ['library', householdId, 'reading-stats'] as const,
+  libraryTotals: (householdId: string) => ['library', householdId, 'totals'] as const,
+  myInvites: ['me', 'invites'] as const,
+  invitePreview: (tokenOrCode: string) => ['invite', tokenOrCode] as const,
+  myLoans: ['me', 'loans'] as const,
+  friends: ['me', 'friends'] as const,
+  provenance: (copyId: string) => ['copy', copyId, 'provenance'] as const,
+  notifications: ['me', 'notifications'] as const,
+  coverUrl: (path: string) => ['cover-url', path] as const,
 };

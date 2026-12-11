@@ -1,39 +1,29 @@
-import {
-  LIBRARY_VISIBILITIES,
-  type HouseholdMember,
-  type LibraryVisibility,
-} from '@exlibris/shared';
+import { LIBRARY_VISIBILITIES, type LibraryVisibility } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { ChoiceList } from '@/components/choice-list';
-import { Icon } from '@/components/icon';
+import { SettingsRow, SettingsSection } from '@/components/settings-list';
+import { useMyContext } from '@/hooks/use-my-context';
 import { errorMessage } from '@/lib/error-message';
-import { deleteManagedProfile, updateMyProfile } from '@/lib/household';
+import { updateMyProfile } from '@/lib/household';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { useHousehold } from '@/providers/household';
 import { useSession } from '@/providers/session';
 import { strings } from '@/strings';
-import { hairline, MIN_TOUCH, spacing, typography, useColors } from '@/theme';
-
-function editName(
-  kind: 'household' | 'member' | 'new-member' | 'account',
-  id?: string,
-  name?: string,
-) {
-  router.push({ pathname: '/edit-name', params: { kind, id, name } });
-}
+import { spacing, typography, useColors } from '@/theme';
 
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
   const { profile, household, me, isOwner } = useHousehold();
+  const { data: context } = useMyContext();
+  const libraries = context?.households.length ?? 1;
+  const members = household.members.filter((member) => !member.is_managed).length;
 
   const visibility = useMutation({
     mutationFn: (value: LibraryVisibility) => updateMyProfile({ libraryVisibility: value }),
@@ -54,39 +44,6 @@ export default function SettingsScreen() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
   });
 
-  const removeProfile = useMutation({
-    mutationFn: (memberId: string) => deleteManagedProfile(memberId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
-    onError: (error) => Alert.alert(errorMessage(error)),
-  });
-
-  function memberActions(member: HouseholdMember) {
-    Alert.alert(strings.settings.actionsFor(member.display_name), undefined, [
-      {
-        text: strings.settings.rename,
-        onPress: () => editName('member', member.id, member.display_name),
-      },
-      {
-        text: strings.common.delete,
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert(
-            strings.settings.deleteProfileTitle(member.display_name),
-            strings.settings.deleteProfileMessage,
-            [
-              { text: strings.common.cancel, style: 'cancel' },
-              {
-                text: strings.common.delete,
-                style: 'destructive',
-                onPress: () => removeProfile.mutate(member.id),
-              },
-            ],
-          ),
-      },
-      { text: strings.common.cancel, style: 'cancel' },
-    ]);
-  }
-
   function confirmSignOut() {
     Alert.alert(strings.settings.signOutTitle, strings.settings.signOutMessage, [
       { text: strings.common.cancel, style: 'cancel' },
@@ -106,53 +63,39 @@ export default function SettingsScreen() {
         {strings.settings.title}
       </Text>
 
-      <Section title={strings.settings.household}>
-        <Row
+      <SettingsSection title={strings.settings.household}>
+        <SettingsRow
           label={strings.settings.householdName}
           value={household.name}
-          onPress={isOwner ? () => editName('household', household.id, household.name) : undefined}
+          onPress={
+            isOwner
+              ? () =>
+                  router.push({
+                    pathname: '/edit-name',
+                    params: { kind: 'household', id: household.id, name: household.name },
+                  })
+              : undefined
+          }
           actionLabel={strings.settings.rename}
         />
-      </Section>
-
-      <Section title={strings.settings.members} hint={strings.settings.membersHint}>
-        {household.members.map((member) => {
-          const isMe = member.id === me.id;
-          const detail = isMe
-            ? strings.settings.you
-            : member.is_managed
-              ? strings.settings.managed
-              : member.role === 'owner'
-                ? strings.settings.owner
-                : undefined;
-          return (
-            <Row
-              key={member.id}
-              avatar={member.display_name}
-              label={member.display_name}
-              value={detail}
-              onPress={
-                isMe
-                  ? () => editName('account', member.id, profile.display_name)
-                  : member.is_managed
-                    ? () => memberActions(member)
-                    : undefined
-              }
-              actionLabel={
-                isMe ? strings.settings.rename : strings.settings.actionsFor(member.display_name)
-              }
-            />
-          );
-        })}
-        <Button
-          label={strings.settings.addProfile}
-          icon="person.badge.plus"
-          variant="secondary"
-          onPress={() => editName('new-member')}
+        <SettingsRow
+          label={strings.members.title}
+          value={`${strings.libraries.members(members)} · ${strings.settings.sharingHint}`}
+          onPress={() => router.push('/settings/library')}
         />
-      </Section>
+        <SettingsRow
+          label={strings.readings.title}
+          value={strings.settings.readingsHint}
+          onPress={() => router.push('/readings')}
+        />
+        <SettingsRow
+          label={strings.libraries.title}
+          value={strings.settings.librariesCount(libraries)}
+          onPress={() => router.push('/libraries')}
+        />
+      </SettingsSection>
 
-      <Section title={strings.settings.visibility} hint={strings.settings.visibilityHint}>
+      <SettingsSection title={strings.settings.visibility} hint={strings.settings.visibilityHint}>
         <ChoiceList
           choices={LIBRARY_VISIBILITIES.map((value) => ({
             value,
@@ -162,59 +105,24 @@ export default function SettingsScreen() {
           selected={profile.library_visibility}
           onSelect={(value) => visibility.mutate(value)}
         />
-      </Section>
+      </SettingsSection>
 
-      <Section title={strings.settings.account}>
-        <Row label={strings.settings.email} value={session?.user.email ?? '—'} />
+      <SettingsSection title={strings.settings.account}>
+        <SettingsRow
+          label={strings.settings.displayName}
+          value={profile.display_name}
+          onPress={() =>
+            router.push({
+              pathname: '/edit-name',
+              params: { kind: 'account', id: me.id, name: profile.display_name },
+            })
+          }
+          actionLabel={strings.settings.rename}
+        />
+        <SettingsRow label={strings.settings.email} value={session?.user.email ?? '—'} />
         <Button label={strings.settings.signOut} variant="danger" onPress={confirmSignOut} />
-      </Section>
+      </SettingsSection>
     </ScrollView>
-  );
-}
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  const colors = useColors();
-  return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
-        {title}
-      </Text>
-      {hint ? <Text style={[typography.meta, { color: colors.inkMuted }]}>{hint}</Text> : null}
-      {children}
-    </View>
-  );
-}
-
-function Row({
-  label,
-  value,
-  avatar,
-  onPress,
-  actionLabel,
-}: {
-  label: string;
-  value?: string;
-  avatar?: string;
-  onPress?: () => void;
-  actionLabel?: string;
-}) {
-  const colors = useColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={value ? `${label}, ${value}` : label}
-      accessibilityHint={onPress ? actionLabel : undefined}
-      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
-    >
-      {avatar ? <Avatar name={avatar} size={36} /> : null}
-      <View style={styles.rowText}>
-        <Text style={[typography.body, { color: colors.ink }]}>{label}</Text>
-        {value ? <Text style={[typography.meta, { color: colors.inkFaint }]}>{value}</Text> : null}
-      </View>
-      {onPress ? <Icon name="chevron.right" size={14} color={colors.inkFaint} /> : null}
-    </Pressable>
   );
 }
 
@@ -222,20 +130,5 @@ const styles = StyleSheet.create({
   content: {
     gap: spacing.xl,
     paddingHorizontal: spacing.xl,
-  },
-  section: {
-    gap: spacing.md,
-    paddingTop: spacing.lg,
-    borderTopWidth: hairline,
-  },
-  row: {
-    minHeight: MIN_TOUCH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  rowText: {
-    flex: 1,
-    gap: 2,
   },
 });

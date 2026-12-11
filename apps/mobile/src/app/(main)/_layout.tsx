@@ -1,8 +1,9 @@
 import { router, Stack } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { useMyContext } from '@/hooks/use-my-context';
 import { takePendingScanStart } from '@/lib/onboarding';
+import { pendingInvite } from '@/lib/pending-invite';
 import { scanQueue } from '@/lib/scan-queue';
 import { activeHouseholdOf, HouseholdProvider } from '@/providers/household';
 import { useColors } from '@/theme';
@@ -16,6 +17,7 @@ export default function MainLayout() {
   const { data: context } = useMyContext();
   const household = context ? activeHouseholdOf(context) : null;
   const ready = !!context?.profile && !!household;
+  const invite = useSyncExternalStore(pendingInvite.subscribe, pendingInvite.get);
 
   useEffect(() => {
     if (!ready) return;
@@ -23,7 +25,15 @@ export default function MainLayout() {
     scanQueue.start();
     // "Commencer le scan" at the end of the onboarding.
     if (takePendingScanStart()) router.push('/scan-capture');
+    void pendingInvite.restore();
   }, [ready]);
+
+  // An invitation link opened before or while the app was running.
+  useEffect(() => {
+    if (!ready || invite === null) return;
+    const token = pendingInvite.take();
+    if (token) router.push({ pathname: '/join', params: { token } });
+  }, [ready, invite]);
 
   // Briefly null while signing out, before the root navigator unmounts this group.
   if (!context?.profile || !household) return null;
@@ -36,6 +46,14 @@ export default function MainLayout() {
     contentStyle: { backgroundColor: colors.paperRaised },
   } as const;
 
+  const pushed = {
+    headerShown: true,
+    headerStyle: { backgroundColor: colors.paper },
+    headerTintColor: colors.wood,
+    headerShadowVisible: false,
+    headerBackButtonDisplayMode: 'minimal',
+  } as const;
+
   return (
     <HouseholdProvider profile={context.profile} household={household}>
       <Stack
@@ -46,6 +64,13 @@ export default function MainLayout() {
         <Stack.Screen name="add-confirm" options={sheet} />
         <Stack.Screen name="edit-name" options={sheet} />
         <Stack.Screen name="library-filter" options={sheet} />
+        <Stack.Screen name="libraries" options={sheet} />
+        <Stack.Screen name="join" options={sheet} />
+        <Stack.Screen name="invite-share" options={sheet} />
+        <Stack.Screen name="lend" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
+        <Stack.Screen name="transfer-ownership" options={sheet} />
+        <Stack.Screen name="readings" options={pushed} />
+        <Stack.Screen name="notifications" options={pushed} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen
           name="scan-review"
