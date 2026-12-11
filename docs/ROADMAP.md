@@ -181,7 +181,13 @@ décisions prises en route et les points à trancher.
   un livre après avoir retiré sa demande, titre d'un avis caché aux amis qui ne voient pas la
   bibliothèque d'où il vient, et retrait de sa propre demande d'ami soumis au délai de 24 heures.
 - Les 20 migrations des Phases 3 et 4 sont appliquées au projet distant `ex-libris` (26 en tout).
-  Les fonctions, les secrets du Vault et les tâches planifiées distantes restent à déployer.
+- Déploiement du 2026-12-11 sur le projet distant : les six fonctions, leurs secrets (Meilisearch
+  Cinemax : index `exlibris_library` créé, clé backend et clé parente des jetons), les secrets du
+  Vault et les quatre tâches planifiées (elles tournent sans erreur). L'ancienne clé de recherche
+  de l'app sur Cinemax est supprimée. Restent à faire : la configuration Auth du projet distant
+  (e-mail avec code à 6 chiffres, mot de passe de 12 caractères, Apple), la clé de l'AI Gateway
+  pour le scan (sans elle, `scan-shelf` et `photo-search` échouent à distance), et un essai
+  complet avec un vrai compte.
 
 ## Catalogue sur Cinemax (2026-12-11)
 

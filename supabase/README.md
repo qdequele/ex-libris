@@ -372,9 +372,12 @@ The functions search the catalogue with `MEILI_TENANT_PARENT_KEY` (the backend k
 `search` action). Changing `functions/.env` needs `supabase stop && supabase start`.
 Quality is measured with `pnpm eval:scan` (`scripts/eval-scan/README.md`).
 
-## Deploying later
+## Deploying
 
-Nothing here has been deployed. On a hosted project:
+Project `ex-libris` (`rkeairieorgvxzuvvfht`) was set up this way on 2026-12-11: migrations,
+Vault secrets (`library_sync_url`, `library_sync_secret`, `notify_url`), function secrets pointing
+at Cinemax, the six functions. Not done there yet: step 4 (Auth) and the vision key. On a hosted
+project:
 
 1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening
    migration schedules the retry job (or schedule it afterwards with the `cron.schedule` call of
