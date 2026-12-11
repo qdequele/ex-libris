@@ -1,0 +1,24 @@
+node_modules/
+.DS_Store
+*.log
+
+# Secrets: only the *.example files are committed
+.env
+.env.*
+!.env.example
+
+# Open Library dumps and ingestion build artefacts (tens of GB)
+data/
+
+# Expo / React Native (native projects are generated: Continuous Native Generation)
+.expo/
+dist/
+web-build/
+apps/mobile/ios/
+apps/mobile/android/
+*.tsbuildinfo
+expo-env.d.ts
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/

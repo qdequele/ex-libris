@@ -1,0 +1,4 @@
+// Source-only package: consumed as TypeScript by Metro (app), tsx (scripts) and Deno
+// (Edge Functions). Relative imports keep their `.ts` extension so Deno can resolve them.
+export * from './book.ts';
+export * from './isbn.ts';

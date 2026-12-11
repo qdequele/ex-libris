@@ -1,0 +1,24 @@
+{
+  "name": "@exlibris/ingest-openlibrary",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "cli": "tsx --env-file-if-exists=../../.env src/cli.ts",
+    "cli:cloud": "tsx --env-file=../../.env.local src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^2.0.1-r.1",
+    "@exlibris/shared": "workspace:*",
+    "meilisearch": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

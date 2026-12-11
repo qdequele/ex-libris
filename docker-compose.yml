@@ -1,0 +1,17 @@
+# Local Meilisearch for development. The remote catalogue lives on Meilisearch Lab;
+# this instance lets the ingestion script and the app run without touching it.
+services:
+  meilisearch:
+    image: getmeili/meilisearch:v1.60
+    ports:
+      - '7711:7700'
+    environment:
+      MEILI_ENV: development
+      # Local-only development key, not a secret. Never reuse it on a remote instance.
+      MEILI_MASTER_KEY: exlibris-local-dev-master-key
+      MEILI_NO_ANALYTICS: 'true'
+    volumes:
+      - meili_data:/meili_data
+
+volumes:
+  meili_data:

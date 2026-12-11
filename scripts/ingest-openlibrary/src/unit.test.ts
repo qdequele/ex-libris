@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import { parseCliArgs } from './args.ts';
+import { shouldRunStep, stepSignature } from './build.ts';
+import { checkpointKey, pushRange } from './checkpoint.ts';
+import { pickDumpDate } from './paths.ts';
+import { BOOKS_SETTINGS, POPULARITY_RULE, settingsDiff, withPopularityRule } from './settings.ts';
+
+describe('parseCliArgs', () => {
+  it('prints help without a command or with --help', () => {
+    expect(parseCliArgs([])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['push', '--help'])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['-h'])).toEqual({ command: 'help' });
+  });
+
+  it('applies defaults', () => {
+    expect(parseCliArgs(['push'])).toEqual({
+      command: 'push',
+      options: {
+        date: 'latest',
+        index: 'exlibris_books',
+        limit: null,
+        batchSize: 10_000,
+        force: false,
+        dataDir: null,
+        memoryLimit: null,
+        threads: null,
+      },
+    });
+  });
+
+  it('parses options', () => {
+    const parsed = parseCliArgs([
+      'push',
+      '--index',
+      'books_test',
+      '--limit',
+      '500000',
+      '--batch-size=2000',
+      '--data-dir',
+      '/tmp/x',
+    ]);
+    expect(parsed).toMatchObject({
+      command: 'push',
+      options: { index: 'books_test', limit: 500_000, batchSize: 2000, dataDir: '/tmp/x' },
+    });
+    expect(
+      parseCliArgs([
+        'build',
+        '--force',
+        '--date',
+        '2026-11-30',
+        '--threads',
+        '4',
+        '--memory-limit',
+        '8GB',
+      ]),
+    ).toMatchObject({
+      command: 'build',
+      options: { force: true, date: '2026-11-30', threads: 4, memoryLimit: '8GB' },
+    });
+  });
+
+  it('rejects invalid input', () => {
+    expect(() => parseCliArgs(['deploy'])).toThrow(/Unknown command/);
+    expect(() => parseCliArgs(['push', '--limit', '0'])).toThrow(/positive integer/);
+    expect(() => parseCliArgs(['push', '--limit', '1e3'])).toThrow(/positive integer/);
+    expect(() => parseCliArgs(['push', '--nope'])).toThrow();
+    expect(() => parseCliArgs(['push', 'extra'])).toThrow(/Unexpected argument/);
+    expect(() => parseCliArgs(['push', '--index', 'a/b'])).toThrow(/Invalid --index/);
+  });
+});
+
+describe('pickDumpDate', () => {
+  const files = [
+    'ol_dump_authors_2026-10-31.txt.gz',
+    'ol_dump_works_2026-10-31.txt.gz',
+    'ol_dump_editions_2026-10-31.txt.gz',
+    'ol_dump_authors_2026-11-30.txt.gz',
+    'ol_dump_works_2026-11-30.txt.gz',
+    'ol_dump_editions_2026-11-30.txt.gz.part',
+    'notes.txt',
+  ];
+
+  it('picks the latest date available for all three kinds', () => {
+    expect(pickDumpDate(files, 'latest')).toBe('2026-10-31');
+    expect(pickDumpDate([...files, 'ol_dump_editions_2026-11-30.txt.gz'], 'latest')).toBe(
+      '2026-11-30',
+    );
+  });
+
+  it('honours an explicit date', () => {
+    expect(pickDumpDate(files, '2026-10-31')).toBe('2026-10-31');
+    expect(pickDumpDate(files, '2026-11-30')).toBeNull();
+    expect(pickDumpDate([], 'latest')).toBeNull();
+  });
+});
+
+describe('build step resume decisions', () => {
+  const step = { name: 'works', sql: 'CREATE TABLE works AS …' };
+  const file = { size: 100, mtimeMs: 1 };
+
+  it('changes the signature when an input changes', () => {
+    const base = stepSignature(step, { works: file }, {}, 'M1');
+    expect(stepSignature(step, { works: file }, {}, 'M1')).toBe(base);
+    expect(stepSignature(step, { works: { size: 101, mtimeMs: 1 } }, {}, 'M1')).not.toBe(base);
+    expect(stepSignature(step, { works: { size: 100, mtimeMs: 2 } }, {}, 'M1')).not.toBe(base);
+    expect(
+      stepSignature({ ...step, sql: 'CREATE TABLE works AS … v2' }, { works: file }, {}, 'M1'),
+    ).not.toBe(base);
+    expect(stepSignature(step, { works: file }, { editions: 'abc' }, 'M1')).not.toBe(base);
+    expect(stepSignature(step, { works: file }, {}, 'M2')).not.toBe(base);
+  });
+
+  it('skips only an existing output with the same signature', () => {
+    const run = (o: Partial<Parameters<typeof shouldRunStep>[0]>) =>
+      shouldRunStep({
+        force: false,
+        outputExists: true,
+        recordedSignature: 'a',
+        signature: 'a',
+        ...o,
+      });
+    expect(run({})).toBe(false);
+    expect(run({ force: true })).toBe(true);
+    expect(run({ outputExists: false })).toBe(true);
+    expect(run({ recordedSignature: null })).toBe(true);
+    expect(run({ recordedSignature: 'b' })).toBe(true);
+  });
+});
+
+describe('push checkpoint', () => {
+  it('keys the checkpoint by instance, index and parquet identity', () => {
+    const parquet = { size: 10, mtimeMs: 5 };
+    const key = checkpointKey('http://localhost:7711/', 'books', parquet);
+    expect(key).toBe(checkpointKey('http://localhost:7711', 'books', parquet));
+    expect(key).not.toBe(checkpointKey('https://cloud.example', 'books', parquet));
+    expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books_test', parquet));
+    expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books', { size: 11, mtimeMs: 5 }));
+  });
+
+  it('resumes after the confirmed documents, within the limit', () => {
+    expect(pushRange({ pushed: 0, total: 1000, limit: null })).toEqual({ start: 0, end: 1000 });
+    expect(pushRange({ pushed: 300, total: 1000, limit: null })).toEqual({ start: 300, end: 1000 });
+    expect(pushRange({ pushed: 300, total: 1000, limit: 500 })).toEqual({ start: 300, end: 500 });
+    expect(pushRange({ pushed: 800, total: 1000, limit: 500 })).toEqual({ start: 500, end: 500 });
+    expect(pushRange({ pushed: 1000, total: 1000, limit: null })).toEqual({
+      start: 1000,
+      end: 1000,
+    });
+    expect(pushRange({ pushed: 0, total: 1000, limit: 5000 })).toEqual({ start: 0, end: 1000 });
+  });
+});
+
+describe('index settings', () => {
+  const defaults = [
+    'words',
+    'typo',
+    'proximity',
+    'attributeRank',
+    'sort',
+    'wordPosition',
+    'exactness',
+  ];
+
+  it('appends popularity to the instance rules, idempotently', () => {
+    const once = withPopularityRule(defaults);
+    expect(once).toEqual([...defaults, POPULARITY_RULE]);
+    expect(withPopularityRule(once)).toEqual(once);
+    expect(withPopularityRule(['words', 'popularity:asc', 'exactness'])).toEqual([
+      'words',
+      'exactness',
+      POPULARITY_RULE,
+    ]);
+  });
+
+  it('only sends the settings that differ', () => {
+    const desired = { ...BOOKS_SETTINGS, rankingRules: withPopularityRule(defaults) };
+    const fresh = {
+      searchableAttributes: ['*'],
+      filterableAttributes: [],
+      sortableAttributes: [],
+      rankingRules: defaults,
+      typoTolerance: { enabled: true, disableOnAttributes: [] },
+      proximityPrecision: 'byWord' as const,
+    };
+    expect(Object.keys(settingsDiff(fresh, desired)).sort()).toEqual([
+      'filterableAttributes',
+      'proximityPrecision',
+      'rankingRules',
+      'searchableAttributes',
+      'sortableAttributes',
+      'typoTolerance',
+    ]);
+    // Meilisearch returns filterable and sortable attributes sorted.
+    const applied = {
+      ...desired,
+      filterableAttributes: ['first_publish_year', 'isbns', 'languages'],
+      sortableAttributes: ['first_publish_year', 'popularity'],
+      typoTolerance: {
+        enabled: true,
+        minWordSizeForTypos: { oneTypo: 5 },
+        disableOnAttributes: ['isbns'],
+      },
+    };
+    expect(settingsDiff(applied, desired)).toEqual({});
+    expect(
+      settingsDiff(
+        { ...applied, searchableAttributes: ['authors', 'title', 'subtitle', 'isbns'] },
+        desired,
+      ),
+    ).toEqual({
+      searchableAttributes: BOOKS_SETTINGS.searchableAttributes,
+    });
+  });
+});

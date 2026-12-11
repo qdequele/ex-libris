@@ -1,0 +1,243 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { DuckDBInstance } from '@duckdb/node-api';
+import { BookDocSchema, normalizeIsbn } from '@exlibris/shared';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { build, type BuildResult } from './build.ts';
+import { resolvePaths, type Paths } from './paths.ts';
+import { MAX_ISBNS_PER_WORK, sqlString } from './sql.ts';
+
+const DATE = '2026-11-30';
+
+function line(type: string, key: string, json: Record<string, unknown>): string {
+  return [type, key, '1', '2026-01-01T00:00:00', JSON.stringify({ key, ...json })].join('\t');
+}
+
+function isbn13(first12: string): string {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(first12[i]) * (i % 2 === 0 ? 1 : 3);
+  return `${first12}${(10 - (sum % 10)) % 10}`;
+}
+
+/** More ISBNs than the cap, for OL4W. */
+const manyIsbns = Array.from({ length: MAX_ISBNS_PER_WORK + 5 }, (_, i) =>
+  isbn13(`979${String(i).padStart(9, '0')}`),
+);
+/** Larger than DuckDB's default 2 MB maximum line size. */
+const hugeText = 'x'.repeat(3 * 1024 * 1024);
+
+const authors = [
+  line('/type/author', '/authors/OL1A', { name: 'Ada Author' }),
+  line('/type/author', '/authors/OL2A', { name: ' Bob Writer ' }),
+  line('/type/author', '/authors/OL3A', { name: '' }),
+  line('/type/redirect', '/authors/OL9A', { location: '/authors/OL1A' }),
+];
+
+const works = [
+  line('/type/work', '/works/OL1W', {
+    title: ' The Book ',
+    subtitle: 'A Novel',
+    // Both shapes of `authors[]`, an unresolved author and a duplicate.
+    authors: [
+      { type: { key: '/type/author_role' }, author: { key: '/authors/OL2A' } },
+      { author: '/authors/OL1A' },
+      { author: { key: '/authors/OL404A' } },
+      { author: { key: '/authors/OL3A' } },
+      { author: { key: '/authors/OL2A' } },
+    ],
+    covers: [-1, 555],
+    subjects: [' Fiction ', '', 'History'],
+    first_publish_date: '1950',
+  }),
+  line('/type/work', '/works/OL2W', {
+    title: 'Lonely Work',
+    first_publish_date: 'March 1901',
+    subjects: Array.from({ length: 25 }, (_, i) => `Subject ${i}`),
+  }),
+  line('/type/work', '/works/OL3W', { subtitle: 'No title here' }),
+  line('/type/work', '/works/OL4W', {
+    title: 'Long',
+    authors: [{ author: '/authors/OL1A' }],
+    description: { type: '/type/text', value: hugeText },
+  }),
+  line('/type/redirect', '/works/OL5W', { location: '/works/OL1W' }),
+  line('/type/delete', '/works/OL6W', {}),
+];
+
+const lang = (code: string) => ({ key: `/languages/${code}` });
+const editions = [
+  line('/type/edition', '/books/OL1M', {
+    works: [{ key: '/works/OL1W' }],
+    isbn_13: ['978-0-306-40615-7'],
+    isbn_10: ['0306406152'], // the same book as the ISBN-13
+    languages: [lang('eng')],
+    publish_date: '1998',
+    covers: [111],
+  }),
+  line('/type/edition', '/books/OL2M', {
+    works: [{ key: '/works/OL1W' }],
+    isbn_10: ['0-19-852663-6', '123'],
+    isbn_13: ['9780306406158'], // bad check digit
+    languages: [lang('fre')],
+    publish_date: 'c1975',
+    covers: [111],
+  }),
+  line('/type/edition', '/books/OL3M', {
+    works: [{ key: '/works/OL1W' }],
+    languages: [lang('fre'), lang('fre')],
+    publish_date: '0999 or 3000',
+  }),
+  line('/type/edition', '/books/OL4M', {
+    works: [{ key: '/works/OL1W' }],
+    languages: [lang('fre')],
+    publish_date: '1975-1980',
+    covers: [222],
+  }),
+  // OL4W has no cover of its own: the most frequent edition cover wins.
+  line('/type/edition', '/books/OL5M', {
+    works: [{ key: '/works/OL4W' }, { key: '/works/OL1W' }],
+    covers: [8],
+    isbn_10: [' 0-306-40615-2 '],
+    notes: hugeText,
+  }),
+  line('/type/edition', '/books/OL6M', { works: [{ key: '/works/OL4W' }], covers: [8, 7] }),
+  line('/type/edition', '/books/OL7M', {
+    works: [{ key: '/works/OL4W' }],
+    covers: [-1, 7],
+    isbn_13: manyIsbns,
+  }),
+  line('/type/edition', '/books/OL8M', { title: 'No work' }),
+  line('/type/edition', '/books/OL9M', { works: [{ key: '/works/OL999W' }] }),
+  line('/type/redirect', '/books/OL10M', { location: '/books/OL1M' }),
+];
+
+let tmp: string;
+let paths: Paths;
+let first: BuildResult;
+let rows: Record<string, unknown>[];
+
+function writeDump(kind: string, lines: string[]) {
+  writeFileSync(
+    path.join(paths.dumpsDir, `ol_dump_${kind}_${DATE}.txt.gz`),
+    gzipSync(`${lines.join('\n')}\n`),
+  );
+}
+
+beforeAll(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  tmp = mkdtempSync(path.join(os.tmpdir(), 'ingest-openlibrary-'));
+  paths = resolvePaths(tmp);
+  mkdirSync(paths.dumpsDir, { recursive: true });
+  writeDump('authors', authors);
+  writeDump('works', works);
+  writeDump('editions', editions);
+
+  first = await build(paths, { date: 'latest', force: false, memoryLimit: '1GB', threads: 2 });
+  const instance = await DuckDBInstance.create(':memory:');
+  const connection = await instance.connect();
+  rows = (
+    await connection.runAndReadAll(`SELECT * FROM read_parquet(${sqlString(paths.parquet)})`)
+  ).getRowObjectsJS();
+  connection.closeSync();
+  instance.closeSync();
+}, 60_000);
+
+afterAll(() => {
+  vi.restoreAllMocks();
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('build', () => {
+  it('writes one document per titled work, most-edited first', () => {
+    const isbnBook = '9780306406157';
+    const oxford = normalizeIsbn('0-19-852663-6');
+    expect(oxford).toBe('9780198526636');
+
+    expect(rows).toEqual([
+      {
+        id: 'OL1W',
+        title: 'The Book',
+        subtitle: 'A Novel',
+        authors: ['Bob Writer', 'Ada Author'],
+        first_publish_year: 1975,
+        languages: ['fre', 'eng'],
+        isbns: [oxford, isbnBook], // sorted
+        editions_count: 4,
+        cover_id: 555,
+        subjects: ['Fiction', 'History'],
+        popularity: 1,
+      },
+      {
+        id: 'OL4W',
+        title: 'Long',
+        subtitle: null,
+        authors: ['Ada Author'],
+        first_publish_year: null,
+        languages: [],
+        isbns: [isbnBook, ...manyIsbns].sort().slice(0, MAX_ISBNS_PER_WORK),
+        editions_count: 3,
+        cover_id: 8,
+        subjects: [],
+        popularity: Math.round((Math.log(4) / Math.log(5)) * 1e4) / 1e4,
+      },
+      {
+        id: 'OL2W',
+        title: 'Lonely Work',
+        subtitle: null,
+        authors: [],
+        first_publish_year: 1901,
+        languages: [],
+        isbns: [],
+        editions_count: 0,
+        cover_id: null,
+        subjects: Array.from({ length: 20 }, (_, i) => `Subject ${i}`),
+        popularity: 0,
+      },
+    ]);
+    for (const row of rows) BookDocSchema.parse(row);
+  });
+
+  it('reports the build statistics', () => {
+    expect(first.ran).toEqual(['authors', 'works', 'editions', 'work_editions', 'export']);
+    expect(first.stats).toEqual({
+      work_rows: 4,
+      documents: 3,
+      documents_with_editions: 2,
+      works_skipped_without_title: 1,
+      works_skipped_invalid_id: 0,
+      edition_rows: 9,
+      editions_without_work: 2,
+      works_isbns_truncated: 1,
+    });
+  });
+
+  it('skips up-to-date steps and rebuilds what depends on a changed dump', async () => {
+    const again = await build(paths, {
+      date: 'latest',
+      force: false,
+      memoryLimit: '1GB',
+      threads: 2,
+    });
+    expect(again.ran).toEqual([]);
+
+    writeDump('works', works.slice(0, 2));
+    const partial = await build(paths, {
+      date: 'latest',
+      force: false,
+      memoryLimit: '1GB',
+      threads: 2,
+    });
+    expect(partial.ran).toEqual(['works', 'export']);
+    expect(partial.stats.documents).toBe(2);
+
+    const forced = await build(paths, {
+      date: 'latest',
+      force: true,
+      memoryLimit: '1GB',
+      threads: 2,
+    });
+    expect(forced.ran).toHaveLength(5);
+  }, 60_000);
+});

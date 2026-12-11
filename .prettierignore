@@ -1,0 +1,9 @@
+node_modules
+pnpm-lock.yaml
+data
+dist
+.expo
+apps/mobile/ios
+apps/mobile/android
+supabase/.temp
+supabase/config.jsonc

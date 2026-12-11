@@ -1,0 +1,94 @@
+import { parseArgs } from 'node:util';
+import { BOOKS_INDEX } from '@exlibris/shared';
+
+export const COMMANDS = ['download', 'build', 'setup', 'push', 'all'] as const;
+export type Command = (typeof COMMANDS)[number];
+
+export interface Options {
+  /** `latest` or a dump date (`YYYY-MM-DD`, or any token used in the file names). */
+  date: string;
+  index: string;
+  limit: number | null;
+  batchSize: number;
+  force: boolean;
+  dataDir: string | null;
+  memoryLimit: string | null;
+  threads: number | null;
+}
+
+export type ParsedArgs = { command: 'help' } | { command: Command; options: Options };
+
+export const USAGE = `Usage: pnpm ingest <command> [options]
+
+Commands:
+  download   Download (or resume) the Open Library authors, works and editions dumps
+  build      Transform the dumps into data/build/books.parquet (DuckDB, resumable)
+  setup      Create the index, apply its settings and the app's search-only key
+  push       Send the parquet documents to Meilisearch (resumable)
+  all        download, build, setup, then push
+
+Options:
+  --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
+  --index <uid>               Target index (setup, push; default: exlibris_books)
+  --limit <n>                 Push only the n most-edited works (push)
+  --batch-size <n>            Documents per batch (push; default: 10000)
+  --force                     Rebuild every build step (build)
+  --data-dir <path>           Data directory (default: <repo>/data)
+  --memory-limit <size>       DuckDB memory_limit, e.g. 12GB (build; default: half the RAM)
+  --threads <n>               DuckDB threads (build; default: all cores)
+  -h, --help                  Show this help
+
+Environment: MEILI_URL, MEILI_ADMIN_KEY (read from the repository's .env).`;
+
+function positiveInt(name: string, value: string | undefined): number | null {
+  if (value === undefined) return null;
+  if (!/^\d+$/.test(value) || Number(value) <= 0) {
+    throw new Error(`--${name} must be a positive integer, got "${value}"`);
+  }
+  return Number(value);
+}
+
+export function parseCliArgs(argv: readonly string[]): ParsedArgs {
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    strict: true,
+    options: {
+      date: { type: 'string' },
+      index: { type: 'string' },
+      limit: { type: 'string' },
+      'batch-size': { type: 'string' },
+      force: { type: 'boolean' },
+      'data-dir': { type: 'string' },
+      'memory-limit': { type: 'string' },
+      threads: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+
+  const [command, ...extra] = positionals;
+  if (values.help || command === undefined || command === 'help') return { command: 'help' };
+  if (!(COMMANDS as readonly string[]).includes(command)) {
+    throw new Error(`Unknown command "${command}"`);
+  }
+  if (extra.length > 0) throw new Error(`Unexpected argument "${extra[0]}"`);
+
+  const date = values.date ?? 'latest';
+  if (date !== 'latest' && !/^[\w-]+$/.test(date)) throw new Error(`Invalid --date "${date}"`);
+  const index = values.index ?? BOOKS_INDEX;
+  if (!/^[\w-]+$/.test(index)) throw new Error(`Invalid --index "${index}"`);
+
+  return {
+    command: command as Command,
+    options: {
+      date,
+      index,
+      limit: positiveInt('limit', values.limit),
+      batchSize: positiveInt('batch-size', values['batch-size']) ?? 10_000,
+      force: values.force ?? false,
+      dataDir: values['data-dir'] ?? null,
+      memoryLimit: values['memory-limit'] ?? null,
+      threads: positiveInt('threads', values.threads),
+    },
+  };
+}

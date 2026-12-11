@@ -1,0 +1,229 @@
+/**
+ * SQL of the build. Pure strings, so the macros can be unit-tested against an
+ * in-memory DuckDB and compared with their TypeScript references.
+ */
+
+/** Maximum number of ISBNs kept per work (a handful of works have tens of thousands). */
+export const MAX_ISBNS_PER_WORK = 3000;
+
+/** Some records are several MB long (huge tables of contents); the default limit is 2 MB. */
+export const MAX_LINE_SIZE = 64 * 1024 * 1024;
+/** DuckDB defaults the read buffer to 16 × max_line_size (1 GB here); 2 × is enough. */
+const CSV_BUFFER_SIZE = 2 * MAX_LINE_SIZE;
+
+export function sqlString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/**
+ * One dump file as a table: 5 tab-separated columns, no header, no quoting. The JSON
+ * column never contains a raw tab or newline (JSON escapes them). Malformed lines are
+ * not fatal: they land in `rejectsTable` and are reported. The steps also skip rows whose
+ * JSON does not parse (`json_valid`), which would otherwise abort a multi-hour build.
+ */
+export function dumpReader(file: string, rejectsTable: string): string {
+  return `read_csv(${sqlString(file)},
+    delim = '\t', quote = '', escape = '', header = false, auto_detect = false,
+    columns = {'type': 'VARCHAR', 'key': 'VARCHAR', 'revision': 'VARCHAR', 'last_modified': 'VARCHAR', 'json': 'VARCHAR'},
+    max_line_size = ${MAX_LINE_SIZE}, buffer_size = ${CSV_BUFFER_SIZE}, compression = 'gzip',
+    store_rejects = true, rejects_table = ${sqlString(rejectsTable)}, rejects_scan = ${sqlString(`${rejectsTable}_scan`)})`;
+}
+
+/** What JavaScript's `\s` matches (ASCII and Unicode spaces), plus hyphens: see `normalizeIsbn`. */
+const ISBN_SEPARATORS =
+  '[\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}-]';
+
+const digit = (expr: string, position: number) => `(ascii(substr(${expr}, ${position}, 1)) - 48)`;
+
+function isbn13CheckDigit(first12: string): string {
+  const terms = Array.from(
+    { length: 12 },
+    (_, i) => `${digit(first12, i + 1)} * ${i % 2 === 0 ? 1 : 3}`,
+  );
+  return `((10 - ((${terms.join(' + ')}) % 10)) % 10)`;
+}
+
+const isbn10Sum = Array.from({ length: 10 }, (_, i) =>
+  i === 9
+    ? `(CASE WHEN substr(c, 10, 1) = 'X' THEN 10 ELSE ${digit('c', 10)} END) * 1`
+    : `${digit('c', i + 1)} * ${10 - i}`,
+).join(' + ');
+
+/**
+ * `ol_isbn13(raw)` reproduces `normalizeIsbn` from `@exlibris/shared` exactly (checked by
+ * `sql.test.ts`). `ol_year(text, max_year)` is the smallest 4-digit number of `text` in
+ * 1000..max_year: the dumps' dates are free text ("c1998", "November 21, 1998", "1998-2001").
+ */
+export function macros(maxYear: number): string {
+  const prefix = `('978' || substr(c, 1, 9))`;
+  return `
+CREATE OR REPLACE TEMP MACRO ol_isbn13_compact(c) AS CASE
+  WHEN regexp_full_match(c, '97[89][0-9]{10}') THEN
+    CASE WHEN ${isbn13CheckDigit('c')} = ${digit('c', 13)} THEN c END
+  WHEN regexp_full_match(c, '[0-9]{9}[0-9X]') THEN
+    CASE WHEN (${isbn10Sum}) % 11 = 0 THEN ${prefix} || CAST(${isbn13CheckDigit(prefix)} AS VARCHAR) END
+END;
+CREATE OR REPLACE TEMP MACRO ol_isbn13(raw) AS ol_isbn13_compact(upper(regexp_replace(raw, '${ISBN_SEPARATORS}', '', 'g')));
+CREATE OR REPLACE TEMP MACRO ol_year(text, max_year) AS list_min(list_filter(
+  list_transform(regexp_extract_all(text, '[0-9]+'), lambda d: CASE WHEN length(d) = 4 THEN CAST(d AS INTEGER) END),
+  lambda y: y BETWEEN 1000 AND max_year));
+CREATE OR REPLACE TEMP MACRO ol_max_year() AS ${maxYear};
+`;
+}
+
+export interface BuildFiles {
+  authors: string;
+  works: string;
+  editions: string;
+  parquet: string;
+}
+
+export interface Step {
+  name: string;
+  /** Dump files the step reads; other steps depend on earlier steps only. */
+  reads: (keyof BuildFiles)[];
+  dependsOn: string[];
+  sql: string;
+  /** Rows the step produced, for the log. */
+  countSql: string;
+}
+
+export function buildSteps(files: BuildFiles): Step[] {
+  return [
+    {
+      name: 'authors',
+      reads: ['authors'],
+      dependsOn: [],
+      sql: `CREATE OR REPLACE TABLE authors AS
+SELECT key AS author_key, name FROM (
+  SELECT key, nullif(trim(json_extract_string(json, '$.name')), '') AS name
+  FROM ${dumpReader(files.authors, 'rejects_authors')}
+  WHERE type = '/type/author' AND json_valid(json)
+) WHERE name IS NOT NULL`,
+      countSql: 'SELECT count(*) FROM authors',
+    },
+    {
+      name: 'works',
+      reads: ['works'],
+      dependsOn: [],
+      // `authors[]` entries are `{"author": {"key": …}}` or, in old records, `{"author": "…"}`.
+      sql: `CREATE OR REPLACE TABLE works AS
+SELECT
+  regexp_extract(key, '^/works/(.+)$', 1) AS id,
+  nullif(trim(json_extract_string(json, '$.title')), '') AS title,
+  nullif(trim(json_extract_string(json, '$.subtitle')), '') AS subtitle,
+  list_transform(json_extract(json, '$.authors[*]'), lambda a: coalesce(
+    json_extract_string(a, '$.author.key'),
+    CASE WHEN json_type(a, '$.author') = 'VARCHAR' THEN json_extract_string(a, '$.author') END
+  )) AS author_keys,
+  ol_year(json_extract_string(json, '$.first_publish_date'), ol_max_year()) AS publish_year,
+  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id,
+  list_filter(list_transform(json_extract_string(json, '$.subjects[*]'), lambda s: trim(s)), lambda s: s <> '')[1:20] AS subjects
+FROM ${dumpReader(files.works, 'rejects_works')}
+WHERE type = '/type/work' AND json_valid(json)`,
+      countSql: 'SELECT count(*) FROM works',
+    },
+    {
+      name: 'editions',
+      reads: ['editions'],
+      dependsOn: [],
+      // Raw ISBNs: normalising them here would slow down the single-threaded gzip scan.
+      sql: `CREATE OR REPLACE TABLE editions AS
+SELECT
+  nullif(regexp_extract(json_extract_string(json, '$.works[0].key'), '^/works/(.+)$', 1), '') AS work_id,
+  list_concat(json_extract_string(json, '$.isbn_13[*]'), json_extract_string(json, '$.isbn_10[*]')) AS isbns,
+  list_filter(list_distinct(list_transform(
+    json_extract_string(json, '$.languages[*].key'), lambda l: regexp_extract(l, '^/languages/(.+)$', 1)
+  )), lambda l: l <> '') AS languages,
+  ol_year(json_extract_string(json, '$.publish_date'), ol_max_year()) AS publish_year,
+  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id
+FROM ${dumpReader(files.editions, 'rejects_editions')}
+WHERE type = '/type/edition' AND json_valid(json)`,
+      countSql: 'SELECT count(*) FROM editions',
+    },
+    {
+      name: 'work_editions',
+      reads: [],
+      dependsOn: ['editions'],
+      sql: `CREATE OR REPLACE TABLE work_editions AS
+WITH
+attached AS (SELECT * FROM editions WHERE work_id IS NOT NULL),
+counts AS (
+  SELECT work_id, CAST(count(*) AS INTEGER) AS editions_count, min(publish_year) AS publish_year
+  FROM attached GROUP BY work_id),
+isbn_pairs AS (
+  SELECT DISTINCT work_id, isbn FROM (SELECT work_id, ol_isbn13(unnest(isbns)) AS isbn FROM attached)
+  WHERE isbn IS NOT NULL),
+isbn_lists AS (SELECT work_id, list(isbn ORDER BY isbn) AS isbns FROM isbn_pairs GROUP BY work_id),
+language_counts AS (
+  SELECT work_id, language, count(*) AS n
+  FROM (SELECT work_id, unnest(languages) AS language FROM attached) GROUP BY work_id, language),
+language_lists AS (
+  SELECT work_id, list(language ORDER BY n DESC, language) AS languages FROM language_counts GROUP BY work_id),
+cover_counts AS (
+  SELECT work_id, cover_id, count(*) AS n FROM attached WHERE cover_id IS NOT NULL GROUP BY work_id, cover_id),
+covers AS (SELECT work_id, first(cover_id ORDER BY n DESC, cover_id) AS cover_id FROM cover_counts GROUP BY work_id)
+SELECT
+  work_id, editions_count, publish_year,
+  coalesce(isbn_lists.isbns[1:${MAX_ISBNS_PER_WORK}], []) AS isbns,
+  coalesce(len(isbn_lists.isbns), 0) AS isbn_total,
+  coalesce(language_lists.languages, []) AS languages,
+  covers.cover_id
+FROM counts
+LEFT JOIN isbn_lists USING (work_id)
+LEFT JOIN language_lists USING (work_id)
+LEFT JOIN covers USING (work_id)`,
+      countSql: 'SELECT count(*) FROM work_editions',
+    },
+    {
+      name: 'export',
+      reads: [],
+      dependsOn: ['authors', 'works', 'work_editions'],
+      // Written to a temporary file and renamed by the caller, so a crash never leaves a
+      // truncated books.parquet behind.
+      sql: `COPY (
+WITH
+work_authors AS (
+  SELECT id, unnest(author_keys) AS author_key, unnest(range(1, len(author_keys) + 1)) AS position FROM works),
+author_names AS (
+  SELECT id, list(name ORDER BY position) AS authors FROM (
+    SELECT id, name, min(position) AS position
+    FROM work_authors JOIN authors USING (author_key) GROUP BY id, name)
+  GROUP BY id),
+documents AS (
+  SELECT
+    w.id, w.title, w.subtitle,
+    coalesce(n.authors, []) AS authors,
+    coalesce(e.publish_year, w.publish_year) AS first_publish_year,
+    coalesce(e.languages, []) AS languages,
+    coalesce(e.isbns, []) AS isbns,
+    coalesce(e.editions_count, 0) AS editions_count,
+    coalesce(w.cover_id, e.cover_id) AS cover_id,
+    coalesce(w.subjects, []) AS subjects
+  FROM works w
+  LEFT JOIN work_editions e ON e.work_id = w.id
+  LEFT JOIN author_names n ON n.id = w.id
+  WHERE w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W'))
+SELECT *, CASE WHEN max(editions_count) OVER () = 0 THEN 0.0
+  ELSE round(ln(1 + editions_count) / ln(1 + max(editions_count) OVER ()), 4) END AS popularity
+FROM documents
+ORDER BY editions_count DESC, id
+) TO ${sqlString(`${files.parquet}.tmp`)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)`,
+      countSql: `SELECT count(*) FROM read_parquet(${sqlString(`${files.parquet}.tmp`)})`,
+    },
+  ];
+}
+
+export function statsSql(parquet: string): string {
+  const docs = `read_parquet(${sqlString(parquet)})`;
+  return `SELECT
+  (SELECT count(*) FROM works) AS work_rows,
+  (SELECT count(*) FROM ${docs}) AS documents,
+  (SELECT count(*) FROM ${docs} WHERE editions_count > 0) AS documents_with_editions,
+  (SELECT count(*) FROM works WHERE title IS NULL) AS works_skipped_without_title,
+  (SELECT count(*) FROM works WHERE title IS NOT NULL AND NOT regexp_full_match(id, 'OL[0-9]+W')) AS works_skipped_invalid_id,
+  (SELECT count(*) FROM editions) AS edition_rows,
+  (SELECT count(*) FROM editions e WHERE work_id IS NULL OR NOT EXISTS (SELECT 1 FROM works w WHERE w.id = e.work_id)) AS editions_without_work,
+  (SELECT count(*) FROM work_editions e JOIN works w ON w.id = e.work_id
+     WHERE e.isbn_total > ${MAX_ISBNS_PER_WORK} AND w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W')) AS works_isbns_truncated`;
+}

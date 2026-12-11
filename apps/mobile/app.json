@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Ex-libris",
+    "slug": "ex-libris",
+    "version": "0.1.0",
+    "scheme": "exlibris",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F1E7",
+    "ios": {
+      "bundleIdentifier": "com.qdequele.exlibris",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.qdequele.exlibris",
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F1E7",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F1E7",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

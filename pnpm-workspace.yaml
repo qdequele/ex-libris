@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+  - scripts/*
+
+# Packages allowed to run install scripts (managed by `pnpm approve-builds`).
+allowBuilds:
+  esbuild: true
+
+# Single source of truth for versions shared by several workspaces.
+catalog:
+  typescript: ~6.0.3
+  zod: ^4.6.7
+  vitest: ^5.1.2
+  meilisearch: ^0.64.0
