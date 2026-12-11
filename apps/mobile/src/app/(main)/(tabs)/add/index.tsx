@@ -2,7 +2,15 @@ import type { BookHit } from '@exlibris/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState, type ReactElement } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookRow } from '@/components/book-row';
@@ -11,12 +19,13 @@ import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { StateMessage } from '@/components/state-message';
 import { useBookSearch } from '@/hooks/use-book-search';
+import { useOpenScanSessions } from '@/hooks/use-scan';
 import { bookFromHit, encodeConfirmBook } from '@/lib/add-params';
 import { searchErrorKind } from '@/lib/catalogue';
 import { fetchOwnedWorkIds } from '@/lib/library';
 import { queryKeys } from '@/lib/query-client';
 import { useHousehold } from '@/providers/household';
-import { strings } from '@/strings';
+import { formatDate, strings } from '@/strings';
 import { hairline, radius, spacing, typography, useColors } from '@/theme';
 
 const NO_BOOKS: BookHit[] = [];
@@ -35,6 +44,9 @@ export default function AddScreen() {
   const ids = books.map((book) => book.id);
 
   // "Déjà dans ta bibliothèque": read from Postgres, so it works without the library index.
+  const openScans = useOpenScanSessions(household.id);
+  const resumable = openScans.data?.[0];
+
   const owned = useQuery({
     queryKey: [...queryKeys.owned(household.id), ids],
     queryFn: () => fetchOwnedWorkIds(household.id, ids),
@@ -112,6 +124,47 @@ export default function AddScreen() {
         </View>
         <View style={styles.actions}>
           <Button
+            label={strings.scanEntry.scanShelf}
+            icon="books.vertical"
+            style={styles.action}
+            onPress={() => router.push('/scan-capture')}
+          />
+          <Button
+            label={strings.scanEntry.photoSearch}
+            icon="camera.viewfinder"
+            variant="secondary"
+            style={styles.action}
+            onPress={() => router.push('/photo-search')}
+          />
+        </View>
+        {resumable ? (
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: '/scan-review', params: { sessionId: resumable.id } })
+            }
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.resume,
+              { backgroundColor: colors.woodWash, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Icon name="arrow.uturn.forward" size={16} color={colors.wood} />
+            <View style={styles.resumeText}>
+              <Text style={[typography.label, { color: colors.ink }]}>
+                {strings.scanEntry.resume}
+              </Text>
+              <Text style={[typography.meta, { color: colors.inkMuted }]}>
+                {strings.scanEntry.resumeDetail(
+                  resumable.photoCount,
+                  formatDate(resumable.created_at),
+                )}
+              </Text>
+            </View>
+            <Icon name="chevron.right" size={14} color={colors.inkFaint} />
+          </Pressable>
+        ) : null}
+        <View style={styles.actions}>
+          <Button
             label={strings.add.scanIsbn}
             icon="barcode.viewfinder"
             variant="secondary"
@@ -150,6 +203,19 @@ export default function AddScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  resume: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+  },
+  resumeText: {
+    flex: 1,
+    gap: 2,
   },
   header: {
     gap: spacing.xs,

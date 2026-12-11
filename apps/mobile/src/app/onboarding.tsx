@@ -9,6 +9,7 @@ import { TextField } from '@/components/text-field';
 import { useMyContext } from '@/hooks/use-my-context';
 import { takeAppleName } from '@/lib/apple-name';
 import { errorMessage } from '@/lib/error-message';
+import { requestScanAfterOnboarding, takePendingScanStart } from '@/lib/onboarding';
 import { renameHousehold, updateMyProfile } from '@/lib/household';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { cleanName } from '@/lib/validation';
@@ -18,7 +19,8 @@ import { spacing, typography, useColors } from '@/theme';
 
 /**
  * First run: the database already created the profile, a default household and the owner
- * member at sign-up. The person confirms the two names, then lands in the library.
+ * member at sign-up. The person confirms the two names, is offered the shelf scan (BRIEF §11.1,
+ * skippable), then lands in the library, or in the scan.
  */
 export default function OnboardingScreen() {
   const colors = useColors();
@@ -28,6 +30,7 @@ export default function OnboardingScreen() {
   const [name, setName] = useState(() => takeAppleName() ?? context?.profile?.display_name ?? '');
   const [householdName, setHouseholdName] = useState(household?.name ?? '');
   const [submitted, setSubmitted] = useState(false);
+  const [step, setStep] = useState<'names' | 'scan'>('names');
 
   const cleanedName = cleanName(name);
   const cleanedHouseholdName = cleanName(householdName);
@@ -42,12 +45,63 @@ export default function OnboardingScreen() {
       await updateMyProfile({ displayName: cleanedName });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
+    onError: () => {
+      takePendingScanStart();
+    },
   });
 
   function submit() {
     setSubmitted(true);
     if (!cleanedName || !cleanedHouseholdName) return;
+    setStep('scan');
+  }
+
+  function complete(scan: boolean) {
+    if (scan) requestScanAfterOnboarding();
     finish.mutate();
+  }
+
+  if (step === 'scan') {
+    return (
+      <FormScreen padTop>
+        <View style={styles.hero}>
+          <ScreenTitle
+            kicker={strings.onboardingScan.kicker}
+            title={strings.onboardingScan.title}
+            intro={strings.onboardingScan.intro}
+          />
+        </View>
+        <Text style={[typography.body, { color: colors.inkMuted }]}>
+          {strings.onboardingScan.detail}
+        </Text>
+        {finish.isError ? (
+          <Text
+            style={[typography.body, { color: colors.danger }]}
+            accessibilityLiveRegion="polite"
+          >
+            {errorMessage(finish.error)}
+          </Text>
+        ) : null}
+        <Button
+          label={strings.onboardingScan.start}
+          icon="camera"
+          onPress={() => complete(true)}
+          loading={finish.isPending}
+        />
+        <Button
+          label={strings.onboardingScan.later}
+          variant="secondary"
+          disabled={finish.isPending}
+          onPress={() => complete(false)}
+        />
+        <Button
+          label={strings.onboardingScan.back}
+          variant="plain"
+          disabled={finish.isPending}
+          onPress={() => setStep('names')}
+        />
+      </FormScreen>
+    );
   }
 
   return (
@@ -82,14 +136,7 @@ export default function OnboardingScreen() {
         error={submitted && !cleanedHouseholdName ? strings.onboarding.nameRequired : null}
       />
 
-      {/* Phase 2: the shelf-scan proposal (BRIEF §11.1) comes here, before landing in the library. */}
-
-      {finish.isError ? (
-        <Text style={[typography.body, { color: colors.danger }]} accessibilityLiveRegion="polite">
-          {errorMessage(finish.error)}
-        </Text>
-      ) : null}
-      <Button label={strings.onboarding.submit} onPress={submit} loading={finish.isPending} />
+      <Button label={strings.common.continue} onPress={submit} />
     </FormScreen>
   );
 }

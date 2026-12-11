@@ -12,10 +12,20 @@ type Props = {
   loading?: boolean;
   onRetry?: () => void;
   action?: { label: string; onPress: () => void };
+  /** A second, quieter action under the first one. */
+  secondaryAction?: { label: string; onPress: () => void };
 };
 
 /** Centered message for the empty, loading, no-result and error states. */
-export function StateMessage({ message, hint, tone = 'neutral', loading, onRetry, action }: Props) {
+export function StateMessage({
+  message,
+  hint,
+  tone = 'neutral',
+  loading,
+  onRetry,
+  action,
+  secondaryAction,
+}: Props) {
   const colors = useColors();
 
   return (
@@ -37,6 +47,13 @@ export function StateMessage({ message, hint, tone = 'neutral', loading, onRetry
         <Button label={strings.common.retry} variant="secondary" onPress={onRetry} />
       ) : null}
       {action ? <Button label={action.label} onPress={action.onPress} /> : null}
+      {secondaryAction ? (
+        <Button
+          label={secondaryAction.label}
+          variant="secondary"
+          onPress={secondaryAction.onPress}
+        />
+      ) : null}
     </View>
   );
 }

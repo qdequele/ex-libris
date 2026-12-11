@@ -80,7 +80,6 @@ export const strings = {
     nameHint: 'C’est ainsi que les autres membres de ton foyer te verront.',
     householdLabel: 'Nom de ta bibliothèque',
     householdHint: 'Elle est partagée par tout ton foyer.',
-    submit: 'Entrer dans ma bibliothèque',
     nameRequired: 'Ce champ est obligatoire.',
   },
   tabs: {
@@ -99,8 +98,6 @@ export const strings = {
       `${numberFormat.format(count)} ${count <= 1 ? 'exemplaire' : 'exemplaires'}`,
     fallbackNotice: 'Recherche indisponible : liste simplifiée, recherche sur le titre seulement.',
     emptyTitle: 'Ta bibliothèque est vide',
-    emptyHint: 'Ajoute ton premier livre par une recherche, un code-barres ou à la main.',
-    emptyAction: 'Ajouter un livre',
     noResult: 'Aucun livre ne correspond.',
     noResultHint: 'Essaie un autre mot ou retire un filtre.',
     clearFilters: 'Retirer les filtres',
@@ -368,8 +365,7 @@ export const strings = {
     committing: 'Ajout en cours…',
     unsettled: (items: number) =>
       `${count(items, 'livre à préciser sera ignoré', 'livres à préciser seront ignorés')}.`,
-    stillAnalysing:
-      'Des photos sont encore en cours d’analyse : leurs livres ne seront pas ajoutés.',
+    stillAnalysing: 'Attends la fin de l’analyse des photos pour valider.',
     emptyTitle: 'Aucun livre détecté',
     emptyHint: 'Ajoute d’autres photos, ou ajoute les livres oubliés à la main.',
     loadError: 'Impossible de charger ce scan.',
@@ -439,7 +435,6 @@ export const strings = {
     skipped: (items: number) => `${count(items, 'livre ignoré', 'livres ignorés')}`,
     unreadable: (spines: number) => count(spines, 'tranche illisible', 'tranches illisibles'),
     location: (location: string) => `Rangés dans : ${location}`,
-    syncing: 'Mise à jour de la recherche…',
     viewLibrary: 'Voir ma bibliothèque',
     scanAnother: 'Scanner une autre étagère',
   },

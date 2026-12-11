@@ -81,8 +81,12 @@ export default function LibraryScreen() {
     emptyState = (
       <StateMessage
         message={strings.library.emptyTitle}
-        hint={strings.library.emptyHint}
-        action={{ label: strings.library.emptyAction, onPress: () => router.navigate('/add') }}
+        hint={strings.scanEntry.emptyLibraryHint}
+        action={{ label: strings.scanEntry.scanShelf, onPress: () => router.push('/scan-capture') }}
+        secondaryAction={{
+          label: strings.scanEntry.addOne,
+          onPress: () => router.navigate('/add'),
+        }}
       />
     );
   } else {

@@ -1,4 +1,4 @@
-import type { ScanCandidate, ScanDecision, ScanItem } from '@exlibris/shared';
+import type { BookHit, ScanCandidate, ScanDecision, ScanItem } from '@exlibris/shared';
 
 /**
  * The review of a shelf scan (BRIEF §6.5), pure: grouping of the detected items into sections,
@@ -67,6 +67,11 @@ export function chosenWorkFromCandidate(candidate: ScanCandidate): ChosenWork {
     authors: candidate.authors,
     coverId: candidate.cover_id,
   };
+}
+
+/** A catalogue search result chosen for an item. */
+export function workFromHit(hit: BookHit): ChosenWork {
+  return { workId: hit.id, title: hit.title, authors: hit.authors, coverId: hit.cover_id };
 }
 
 /** The work an item will add, if any (for its cover and title in the lists). */
