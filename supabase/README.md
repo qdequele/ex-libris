@@ -211,8 +211,9 @@ schemas of every result are in `packages/shared/src` (`invites.ts`, `loans.ts`,
 
 Migrations `20261211190000_phase4_friends.sql`, `…190100_phase4_visibility_reviews.sql` and
 `…190200_phase4_borrow_requests.sql`, then the security review fixes `…200000_phase4_fix_snapshots_covers.sql`,
-`…200100_phase4_fix_borrow_requests.sql` and `…200200_phase4_fix_people.sql`; their header
-comments list the RPCs and error codes. Zod schemas in `packages/shared/src/household.ts` (Phase
+`…200100_phase4_fix_borrow_requests.sql` and `…200200_phase4_fix_people.sql`, and the re-check
+fixes `…200300_phase4_fix_loan_covers.sql` to `…200700_phase4_fix_remove_friend_cancel.sql`; their
+header comments list the RPCs and error codes. Zod schemas in `packages/shared/src/household.ts` (Phase
 4 section), `loans.ts` (statuses `requested`, `expired`), `notifications.ts` (`friend_request`,
 `friend_accepted`, `loan_requested`).
 
@@ -222,9 +223,10 @@ comments list the RPCs and error codes. Zod schemas in `packages/shared/src/hous
   `relation`; a trigram index on `private.search_text(display_name)` serves it). A person with
   `profiles.discoverable = false` (`update_my_profile(p_discoverable)`) is found by their friends
   only. Requests: `send_friend_request`, `respond_to_friend_request`, `cancel_friend_request`,
-  `my_friend_requests`; a declined request cannot be resent for 30 days, a withdrawn one for 24
-  hours (`too_many_attempts`), and a person is notified of requests from the same asker at most
-  3 times in 30 days (later requests are created without notification).
+  `my_friend_requests`; a declined request cannot be resent for 30 days, a withdrawn one
+  (`cancel_friend_request`, or `remove_friend` on my own pending request) for 24 hours
+  (`too_many_attempts`), and a person is notified of requests from the same asker at most 3
+  times in 30 days (later requests are created without notification).
   Throttles in `private.rate_events`: 60 searches per 10 minutes, 20 friend requests and 20
   borrow requests per day (`too_many_attempts`, PT429). These RPCs write: call them with POST
   (`read_only_transaction`, 405, on GET).
@@ -250,29 +252,38 @@ comments list the RPCs and error codes. Zod schemas in `packages/shared/src/hous
 - Covers shown outside the library (friends' copies, who has this book, review snapshots,
   `friend_profile`, loans): `private.public_cover` keeps `https://covers.openlibrary.org/…` URLs
   only (there is no public Storage bucket); anything else is null. The library's own copies keep
-  their value. Loans store the filtered cover on every path (trigger on `loans`), so a borrower
-  never receives the lender's Storage path through a loan (`borrowed_copy` still gives an active
-  borrower the copy's own cover, as in Phase 3).
+  their value. Loans store the filtered cover on every path (trigger on `loans`), so reading
+  `loans` never gives a Storage path. A loan's JSON (`my_loans`, `lend_copy`,
+  `respond_to_loan_request`, …) reads the copy's own cover (a custom cover's Storage path
+  included, signed by the app) for the members of the lending library and, while the loan is
+  `active`, for the borrower and their library (who also get it from `borrowed_copy`, as in
+  Phase 3); everyone else (requester, recipient of a pending offer, past borrower) gets the
+  stored public cover.
 - Reviews: `upsert_review` (rating 1–5 and/or comment ≤ 2000 characters, `p_private`), with a
   snapshot of the book (from a copy of the member's own libraries, else the arguments, never
   another library's copy); `delete_review`; `work_reviews(p_work_key)` = my libraries' reviews +
   one per friend. The RPCs are the only way to write `reviews`: `authenticated` has no INSERT,
   UPDATE or DELETE on the table. `friend_profile` names works from libraries the caller sees
   (visible as a friend's, or shared) only; a review of a catalogue work otherwise falls back to
-  its own snapshot, a custom work stays unnamed.
+  its own snapshot only when the review's library (the reviewer's member row) is one of those
+  (the snapshot comes from a copy whose title any member may edit); any other work stays
+  unnamed (`title` null). `work_reviews` returns no book snapshot.
 - Borrowing from a friend: `friends_with_work(p_work_key)` lists the copies of the work in the
   libraries I see as a friend's, with `availability`, `can_request` and my own open request;
   `request_loan(p_copy_id | p_household_id + p_work_key, p_note?, p_to_household_id?)` creates a
-  loan `requested`, every account member of the owning library gets `loan_requested`; one of
+  loan `requested`, every account member of the owning library gets `loan_requested` (at most 3
+  times per requester and library in 30 days; later requests are created without
+  notification); one of
   them `respond_to_loan_request(p_loan_id, p_accept, p_due_date?)` (accepted: `active`, they are
   the lender, the borrower gets `loan_accepted`; declined: `loan_declined`); the borrower may
   `cancel_loan_request`. A request does not block the copy: several friends may ask for it, one
   open request each (asking again returns mine). Accepting re-checks, with the copy row locked,
   that the copy is at home without pending offer or active loan. The other requests are declined
   (`loan_declined`, no cooldown) when the library accepts one, lends, offers, gives, moves or
-  deletes the copy. A member's decline blocks the same person from asking for that copy for 7
-  days (`request_cooldown`, PT429; `can_request` is false meanwhile, and while my request is
-  open). Unanswered requests become `expired` after 14 days (pg_cron
+  deletes the copy. A member's decline blocks the same person from asking that library for that
+  book (any of its copies, by copy id or work key) for 7 days (`request_cooldown`, PT429); a
+  `cancel_loan_request` blocks it for 24 hours (`too_many_attempts`, PT429). `can_request` is
+  false meanwhile, and while my request is open. Unanswered requests become `expired` after 14 days (pg_cron
   `exlibris_expire_loan_requests`, 07:30 UTC, no notification). Requests are `cancelled` (no
   notification) when they are no longer visible: unfriending, library made private, the friend
   through whom it was visible leaving it, the requester joining it, the requester's account
