@@ -1,9 +1,9 @@
 -- Phase 4 security re-check fixes.
 --   Library L: Léa (owner), Marc (member). Fred, Gaby, Hugo: Léa's friends. Library F: Fred
---   (owner), Flora (member).
+--   (owner), Flora (member). Library P (private): Paul (owner), Mia (member, Fred's friend).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(26);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -126,6 +126,37 @@ select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
 select is((select count(*)::int from public.notifications where type = 'loan_requested' and payload->>'by_name' = 'Hugo'), 3, 'but the library is told 3 times at most');
 select pg_temp.login('f6000000-0000-4000-8000-00000000000b');
 select is((select count(*)::int from public.notifications where type = 'loan_requested' and payload->>'by_name' = 'Hugo'), 3, 'each of its members');
+
+-- =============================================================================================
+-- 4. A review's snapshot reaches friends only from a library they see
+-- =============================================================================================
+reset role;
+insert into auth.users (id, email, raw_user_meta_data, aud, role) values
+  ('f6000000-0000-4000-8000-000000000004', 'paul-r@example.com', '{"display_name": "Paul"}', 'authenticated', 'authenticated'),
+  ('f6000000-0000-4000-8000-000000000005', 'mia-r@example.com', '{"display_name": "Mia"}', 'authenticated', 'authenticated');
+select set_config('test.hh_p', (select active_household_id::text from public.profiles where id = 'f6000000-0000-4000-8000-000000000004'), true);
+insert into public.household_members (household_id, user_id, display_name) values
+  (current_setting('test.hh_p')::uuid, 'f6000000-0000-4000-8000-000000000005', 'Mia');
+insert into public.friendships (user_a, user_b, status) values
+  ('f6000000-0000-4000-8000-000000000005', 'f6000000-0000-4000-8000-00000000000f', 'accepted');
+update public.profiles set library_visibility = 'friends'
+where id in ('f6000000-0000-4000-8000-000000000005', 'f6000000-0000-4000-8000-00000000000a');
+select pg_temp.login('f6000000-0000-4000-8000-000000000004');
+select public.set_household_friends_visibility(current_setting('test.hh_p')::uuid, 'private') is not null;
+select public.add_copy(p_title => 'Le Petit Prince', p_ol_work_id => 'OL940004W', p_household_id => current_setting('test.hh_p')::uuid) is not null;
+update public.copies set title_snapshot = 'Cadeau de mamie, coffre 3' where work_key = 'ol:OL940004W';
+select pg_temp.login('f6000000-0000-4000-8000-000000000005');
+select is(public.upsert_review((select id from public.household_members where user_id = 'f6000000-0000-4000-8000-000000000005' and household_id = current_setting('test.hh_p')::uuid), 'ol:OL940004W', 4)->>'title', 'Cadeau de mamie, coffre 3', 'Mia''s review takes the snapshot of her private library''s copy');
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+create temporary table fp4 as select public.friend_profile('f6000000-0000-4000-8000-000000000005') as j;
+select is((select r->'book'->>'title' from fp4, jsonb_array_elements(j->'reviews') r where r->>'work_key' = 'ol:OL940004W'), null, 'a friend does not get the snapshot of a library they do not see');
+select ok((select j::text !~ 'mamie' from fp4), 'the edited title appears nowhere');
+select ok((select public.work_reviews('ol:OL940004W')::text !~ 'mamie'), 'nor in the reviews of the work');
+-- A library the friend sees: its snapshot is shown.
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select public.upsert_review((select id from public.household_members where user_id = 'f6000000-0000-4000-8000-00000000000a'), 'ol:OL940005W', 5, null, false, 'Bel-Ami', '{Maupassant}') is not null;
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select is((select r->'book'->>'title' from jsonb_array_elements(public.friend_profile('f6000000-0000-4000-8000-00000000000a')->'reviews') r where r->>'work_key' = 'ol:OL940005W'), 'Bel-Ami', 'the snapshot of a library the friend sees is shown');
 
 select * from finish();
 rollback;
