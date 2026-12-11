@@ -615,6 +615,10 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Events of one transaction (accepting a gift writes several) keep their order.
+  if new.at = now() then
+    new.at := clock_timestamp();
+  end if;
   new.from_household_name := coalesce(new.from_household_name, private.household_name(new.from_household_id));
   new.to_household_name := coalesce(new.to_household_name, private.household_name(new.to_household_id));
   if new.type = 'added' then

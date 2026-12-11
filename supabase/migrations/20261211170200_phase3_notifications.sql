@@ -461,6 +461,11 @@ revoke all on function
   public.notify_ack(uuid[], uuid[], uuid[], text[])
 from public, anon;
 
+revoke all on function
+  public.notify_claim(integer),
+  public.notify_ack(uuid[], uuid[], uuid[], text[])
+from authenticated;
+
 grant execute on function
   public.register_push_token(text, text),
   public.unregister_push_token(text),
