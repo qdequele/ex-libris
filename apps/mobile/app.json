@@ -49,7 +49,8 @@
           "cameraPermission": "Ex-libris utilise l’appareil photo pour photographier tes étagères et lire le code-barres de tes livres.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
