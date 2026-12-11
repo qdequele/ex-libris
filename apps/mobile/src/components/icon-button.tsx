@@ -13,6 +13,8 @@ type Props = {
   disabled?: boolean;
   /** A small count on the icon (unread notifications); hidden at 0. */
   badge?: number;
+  /** `filled`: the icon on an accent disc, for the screen's main action (Ajouter). */
+  variant?: 'plain' | 'filled';
 };
 
 export function IconButton({
@@ -22,6 +24,7 @@ export function IconButton({
   selected,
   disabled,
   badge,
+  variant = 'plain',
 }: Props) {
   const colors = useColors();
   return (
@@ -34,7 +37,13 @@ export function IconButton({
       accessibilityState={{ disabled, selected }}
       style={({ pressed }) => [styles.button, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
     >
-      <Icon name={icon} size={22} color={colors.text} />
+      {variant === 'filled' ? (
+        <View style={[styles.disc, { backgroundColor: colors.accent }]}>
+          <Icon name={icon} size={18} color={colors.onAccent} />
+        </View>
+      ) : (
+        <Icon name={icon} size={22} color={colors.text} />
+      )}
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
           <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
@@ -50,6 +59,13 @@ const styles = StyleSheet.create({
   button: {
     minWidth: MIN_TOUCH,
     minHeight: MIN_TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  disc: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },

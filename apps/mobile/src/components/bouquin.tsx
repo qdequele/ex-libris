@@ -10,7 +10,7 @@ type Props = {
 
 /**
  * Bouquin, the mascot: a tomato book with dot eyes and rosy cheeks, on a butter disc.
- * Only for big moments (scan results, empty screens, welcome), never in lists or the tab bar.
+ * Only for big moments (scan results, empty screens, welcome), never in lists or headers.
  * Decorative: the text next to it always says what matters.
  */
 export function Bouquin({ size = 160, mood = 'calm' }: Props) {

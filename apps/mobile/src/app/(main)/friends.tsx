@@ -20,7 +20,7 @@ import { hairline, spacing, typography, useColors } from '@/theme';
 
 /**
  * "Amis": requests to answer or withdraw, my friends, and the ways to add one (by name, or by a
- * link). Opened from Réglages and from the Prêts header; a notification about a friend request
+ * link). Opened from Profil and from the Mes prêts header; a notification about a friend request
  * lands here (the requests are on top).
  */
 export default function FriendsScreen() {

@@ -194,6 +194,16 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
         />
       </Section>
 
+      {/* Lending is the book page's main action after reading: no Prêts tab any more. */}
+      <Section title={strings.loan.section}>
+        <CopyLoanSection
+          copyId={copy.id}
+          copyStatus={copy.status}
+          bookTitle={copy.title_snapshot}
+        />
+        <CopyRequests copyId={copy.id} />
+      </Section>
+
       <Section title={strings.copy.householdReadings}>
         {otherMembers.length === 0 ? (
           <Text style={[typography.body, { color: colors.textFaint }]}>
@@ -222,15 +232,6 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
         <Text style={[typography.meta, { color: colors.textFaint }]}>
           {strings.copy.addedOn(formatDate(copy.created_at))}
         </Text>
-      </Section>
-
-      <Section title={strings.loan.section}>
-        <CopyLoanSection
-          copyId={copy.id}
-          copyStatus={copy.status}
-          bookTitle={copy.title_snapshot}
-        />
-        <CopyRequests copyId={copy.id} />
       </Section>
 
       <Section title={strings.provenance.section}>

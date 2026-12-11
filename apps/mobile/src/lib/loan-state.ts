@@ -108,7 +108,7 @@ export function daysLate(loan: LoanLike, today: string = todayIso()): number | n
   return Math.round((now - due) / 86_400_000);
 }
 
-/** The segments of the Prêts tab. */
+/** The segments of the Mes prêts screen. */
 export const LOAN_SEGMENTS = ['lent', 'borrowed', 'overdue'] as const;
 export type LoanSegment = (typeof LOAN_SEGMENTS)[number];
 
@@ -137,7 +137,7 @@ export function needsMyAnswer(loan: Pick<LoanLike, 'status'> & { direction: 'len
 }
 
 /**
- * Sorts my loans into the tab's lists. Open loans by due date (soonest first, no date last),
+ * Sorts my loans into the Mes prêts lists. Open loans by due date (soonest first, no date last),
  * then newest first; history newest first.
  */
 export function segmentLoans<

@@ -239,7 +239,7 @@ export function CopyRequests({ copyId }: { copyId: string }) {
   );
 }
 
-/** Accept / decline a proposal sent to me (Prêts tab and the borrowed copy sheet). */
+/** Accept / decline a proposal sent to me (Mes prêts and the borrowed copy sheet). */
 export function useRespondToLoan() {
   return useMutation({
     mutationFn: ({ loanId, accept }: { loanId: string; accept: boolean }) =>

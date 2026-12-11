@@ -8,9 +8,13 @@ import { scanQueue } from '@/lib/scan-queue';
 import { activeHouseholdOf, HouseholdProvider } from '@/providers/household';
 import { radius, typography, useColors } from '@/theme';
 
+// Without it the first route in alphabetical order (accept-request) would open first.
+export const unstable_settings = { anchor: 'library' };
+
 /**
- * Signed-in and onboarded: the tabs, plus the sheets opened from several tabs. The household
- * provider gives every screen below a non-null household and active profile.
+ * Signed-in and onboarded: one stack, no tab bar. The library is the home screen; Ajouter opens
+ * as a modal from its top bar, Profil (the settings, Mes prêts, Amis) is pushed from the avatar.
+ * The household provider gives every screen below a non-null household and active profile.
  */
 export default function MainLayout() {
   const colors = useColors();
@@ -58,7 +62,13 @@ export default function MainLayout() {
   return (
     <HouseholdProvider profile={context.profile} household={household}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="library" />
+        <Stack.Screen name="add" options={{ presentation: 'modal' }} />
+        {/* Profil and Mes prêts are plain screens of this stack, so they get the back button. */}
+        <Stack.Screen name="settings/index" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="settings/library" options={pushed} />
+        <Stack.Screen name="loans/index" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="loans/[copyId]" options={pushed} />
         <Stack.Screen name="profiles" options={sheet} />
         <Stack.Screen name="add-confirm" options={sheet} />
         <Stack.Screen name="edit-name" options={sheet} />
@@ -77,7 +87,6 @@ export default function MainLayout() {
         <Stack.Screen name="friend/[userId]" options={pushed} />
         <Stack.Screen name="friend-library/[householdId]" options={pushed} />
         <Stack.Screen name="readings" options={pushed} />
-        <Stack.Screen name="notifications" options={pushed} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen
           name="scan-review"

@@ -53,7 +53,7 @@ export default function ProfilesSheet() {
         variant="plain"
         onPress={() => {
           router.back();
-          router.navigate('/settings');
+          router.push('/settings/library');
         }}
       />
     </Sheet>

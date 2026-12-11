@@ -90,8 +90,10 @@ export default function AddConfirmSheet() {
           <Button
             label={strings.confirm.viewCopy}
             onPress={() => {
-              router.back();
-              router.navigate({ pathname: '/library/[copyId]', params: { copyId: added.id } });
+              // Close this sheet and the Ajouter modal below it, then open the book over the
+              // library: otherwise it would open inside the modal.
+              router.dismissAll();
+              router.push({ pathname: '/library/[copyId]', params: { copyId: added.id } });
             }}
           />
           <Button

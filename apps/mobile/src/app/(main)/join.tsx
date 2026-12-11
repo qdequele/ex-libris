@@ -22,7 +22,7 @@ export default function JoinSheet() {
           if (result.type === 'household') {
             Alert.alert(strings.join.joined(preview.household?.name ?? ''));
           } else if (result.type === 'loan' || result.type === 'gift') {
-            router.navigate('/loans');
+            router.push('/loans');
           } else {
             Alert.alert(strings.join.accepted);
           }

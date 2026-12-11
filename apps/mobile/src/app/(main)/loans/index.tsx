@@ -18,7 +18,7 @@ import { daysLate, LOAN_SEGMENTS, roleOf, segmentLoans, type LoanSegment } from 
 import { formatDate, strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
 
-/** "Prêts": what I lent, what I borrowed, what is late; proposals to answer; history. */
+/** "Mes prêts", opened from Profil and from notifications: what I lent, what I borrowed, what is late; proposals to answer; history. */
 export default function LoansScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -59,7 +59,7 @@ export default function LoansScreen() {
 
   if (loans.isPending || loans.isError) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+      <View style={[styles.screen, { backgroundColor: colors.bg }]}>
         <View style={styles.padded}>{header}</View>
         {loans.isPending ? (
           <StateMessage message={strings.common.loading} loading />
@@ -89,7 +89,7 @@ export default function LoansScreen() {
       contentContainerStyle={[
         styles.padded,
         styles.content,
-        { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl * 2 },
+        { paddingTop: spacing.sm, paddingBottom: insets.bottom + spacing.xxl * 2 },
       ]}
       refreshControl={
         <RefreshControl
@@ -225,7 +225,7 @@ export default function LoansScreen() {
   );
 }
 
-/** Opens the copy inside the Prêts stack (the tab does not change). */
+/** Opens the copy inside the Mes prêts stack, so back returns to the list. */
 function openLoan(loan: Loan) {
   router.push({
     pathname: '/loans/[copyId]',

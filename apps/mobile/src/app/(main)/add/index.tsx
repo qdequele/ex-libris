@@ -17,6 +17,7 @@ import { BookRow } from '@/components/book-row';
 import { COVER_WIDTH } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
 import { StateMessage } from '@/components/state-message';
 import { useBookSearch } from '@/hooks/use-book-search';
 import { useOpenScanSessions } from '@/hooks/use-scan';
@@ -95,9 +96,19 @@ export default function AddScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+    // A modal sheet: it starts below the status bar, so no top inset.
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <View style={[styles.header, { borderBottomColor: colors.line }]}>
-        <Text style={[typography.kicker, { color: colors.textMuted }]}>{strings.add.kicker}</Text>
+        <View style={styles.topRow}>
+          <Text style={[typography.kicker, styles.kicker, { color: colors.textMuted }]}>
+            {strings.add.kicker}
+          </Text>
+          <IconButton
+            icon="xmark"
+            accessibilityLabel={strings.common.close}
+            onPress={() => router.back()}
+          />
+        </View>
         <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {strings.add.title}
         </Text>
@@ -216,6 +227,14 @@ const styles = StyleSheet.create({
   resumeText: {
     flex: 1,
     gap: 2,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: -spacing.sm,
+  },
+  kicker: {
+    flex: 1,
   },
   header: {
     gap: spacing.xs,

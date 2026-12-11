@@ -6,7 +6,7 @@ import { hairline, MIN_TOUCH, spacing, typography, useColors } from '@/theme';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 
-/** A titled group of rows, under a hairline (Réglages, Membres et partage). */
+/** A titled group of rows, under a hairline (Profil, Membres et partage). */
 export function SettingsSection({
   title,
   hint,
