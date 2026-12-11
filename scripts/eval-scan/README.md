@@ -3,20 +3,54 @@
 Measures the shelf scan on real, annotated photos: the same code as the `scan-shelf` Edge
 Function (tiling of `packages/shared`, vision provider and pipeline of
 `supabase/functions/_shared`), run from Node with `sharp` cutting the tiles like the app does.
+The plan it serves is `docs/SCAN-CALIBRATION.md`.
 
 ```sh
-export VISION_API_KEY=…                     # AI Gateway key (never commit it)
-pnpm meili:up                               # the local catalogue (exlibris_books)
-pnpm eval:scan                              # photos of eval/shelves/
-pnpm eval:scan path/to/photos --json report.json
-pnpm eval:scan --provider fixture           # dry run without key (canned answers)
+pnpm eval:scan --help
+
+# 1. Draft the book lists of new photos (Opus 5.5), then correct them by hand
+pnpm eval:scan --draft-annotations
+
+# 2. Measure a model on the tuning photos, saving its answers (paid, once per model)
+pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --save-vision
+
+# 3. Everything after that replays the saved answers: no key, no call, no cost
+pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --from-vision
+pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --from-vision \
+  --sweep --write-thresholds thresholds.json
+
+# 4. Check the chosen thresholds once on the held-out photos
+pnpm eval:scan --split holdout --model anthropic/claude-sonnet-5-5 --save-vision \
+  --thresholds thresholds.json
+
+# Dry run without a key (canned answers)
+pnpm eval:scan --provider fixture
 ```
 
-Other variables, as for the functions: `VISION_BASE_URL` (default
-`https://ai-gateway.meilisearch.com/v1`), `VISION_MODEL` (`anthropic/claude-sonnet-5-5`),
-`VISION_FALLBACK_MODEL` (`openai/gpt-5.5`), `VISION_TIMEOUT_MS`. The Meilisearch key
-(`MEILI_TENANT_PARENT_KEY`) and URL (`MEILI_PUBLIC_URL`) are read from the environment, then from
-`supabase/functions/.env`. `VISION_PROVIDER=fixture` in that file is ignored: pass `--provider`.
+## Configuration
+
+Read, first value found, from the environment, the root `.env.local` (only the names below; that
+file also holds the ingestion's admin key, never used here), then `supabase/functions/.env`:
+
+- `GATEWAY_API_KEY` (or `VISION_API_KEY`): the AI Gateway key. Never written to a report or a
+  saved answer.
+- `EVAL_MEILI_URL` / `EVAL_MEILI_KEY`: the catalogue the matching searches, a search-only key.
+  Point them at the production catalogue: the local one holds a fifth of the works, and a book
+  missing from it would count against the scan. Without them, the local Meilisearch
+  (`MEILI_PUBLIC_URL`, `MEILI_TENANT_PARENT_KEY` of `supabase/functions/.env`).
+- `VISION_MODEL`, `VISION_FALLBACK_MODEL`, `VISION_BASE_URL`, `VISION_TIMEOUT_MS`: as for the
+  functions. `--model` overrides the model and drops the fallback (a comparison must not mix
+  models) unless `--fallback` names one. `VISION_PROVIDER=fixture` in `supabase/functions/.env` is
+  ignored: pass `--provider fixture`.
+
+## Saved answers
+
+`--save-vision` writes each tile's answer to `<dir>/.cache/vision/<model>/<prompt
+version>/<photo>/<tile>.json` (`--cache` to put them elsewhere); `--from-vision` reads them back
+instead of calling the model. An answer is reused only for the same photo file and the same tile:
+a replaced photo, a new tiling or a new prompt version (`VISION_PROMPT_VERSION`) makes the replay
+fail rather than score stale answers. `--draft-annotations` always saves, so the drafting model is
+measured for free afterwards.
 
 ## Annotation format
 
@@ -38,18 +72,34 @@ One JSON file next to each photo, same name: `salon-1.jpg` + `salon-1.json`.
   counts as the book when its title is similar (≥ 0.85, same normalisation as the matching) and
   its authors are consistent.
 - Books outside the catalogue (family books, small publishers) stay in the list: they lower the
-  recall, as they do for the user.
+  recall, as they do for the user. The report says which ones the catalogue lacks (searched with
+  the matching's own queries) and gives the recall on the others too.
+
+## Tuning and held-out photos
+
+`--split train` and `--split holdout` pick two thirds and one third of the photos, by a hash of
+their name: a photo never changes side when others are added. Tune on `train`; check the result
+once on `holdout`. Thresholds tuned and checked on the same photos look better than they are.
 
 ## Metrics
 
 Per photo and overall:
 
 - **recall**: annotated books found, i.e. `matched` to the right work, or `ambiguous` with the
-  right work among the candidates (target ≥ 85 %);
+  right work among the candidates (target ≥ 85 %), over all books and over the books the
+  catalogue holds;
 - **precision**: `matched` items whose work is on the photo (target ≥ 95 %); a duplicate
   detection of a right book is not an error;
+- **no choice to make**: books `matched` right, over all books: what the user gets for free;
 - counts of `ambiguous` (and how many contain the right book), `not_found`, unreadable spines;
-- vision calls, input/output tokens, latency, fallback use.
+  the missed books and the wrong matches one by one;
+- vision calls, input/output tokens, model time, fallback use. The cost in money is read in the
+  Gateway's usage, not computed here.
 
-The matching thresholds (`packages/shared/src/scan-matching.ts`) are not calibrated: they were set
-on synthetic cases and the fixture shelf. Calibrate them here before trusting the targets.
+## Sweep
+
+`--sweep` scores the photos with a grid of thresholds (`src/sweep.ts`), on the answers and
+catalogue hits fetched once: first the `matched` thresholds (keeps the settings with precision
+≥ 95 %, picks the one matching the most books right), then the `ambiguous` thresholds on top of it
+(picks the best recall). Ties go to the setting closest to the current defaults. The chosen
+thresholds go into `packages/shared/src/scan-matching.ts` only after the held-out check.

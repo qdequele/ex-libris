@@ -1,4 +1,8 @@
+# Photos of a home library and the list of its books are personal: kept out of git.
 *.jpg
 *.jpeg
 *.png
 *.heic
+*.json
+# Saved model answers (pnpm eval:scan --save-vision).
+.cache/

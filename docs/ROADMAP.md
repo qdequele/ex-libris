@@ -241,6 +241,6 @@ décisions prises en route et les points à trancher.
 ## Questions ouvertes
 
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway
-  fournie le 2026-12-11 ; il manque les photos annotées.
+  fournie et outillage prêt le 2026-12-11 ; il manque les photos annotées.
 - **Popularité** : enrichir avec les dumps `ratings` et `reading-log` d'Open Library ?
 - Nom définitif, modèle de vision par défaut et coût par scan, Android (voir le brief).

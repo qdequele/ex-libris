@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildMatchQueries, classifyMatch, type CatalogueHit } from './scan-matching.ts';
+import {
+  DEFAULT_MATCH_THRESHOLDS,
+  buildMatchQueries,
+  classifyMatch,
+  type CatalogueHit,
+} from './scan-matching.ts';
 
 let next = 1;
 function hit(
@@ -129,5 +134,14 @@ describe('classifyMatch', () => {
       status: 'not_found',
       reason: 'unreadable',
     });
+  });
+
+  it('takes other thresholds (evaluation sweep), the defaults otherwise', () => {
+    const work = hit('Germinal', ['Émile Zola'], 0.6);
+    const book = { title: 'Germinal', author: 'Zola' };
+    expect(classifyMatch(book, [work]).status).toBe('matched');
+    expect(
+      classifyMatch(book, [work], { ...DEFAULT_MATCH_THRESHOLDS, minRankingScore: 0.7 }),
+    ).toMatchObject({ status: 'ambiguous', reason: 'ranking score' });
   });
 });

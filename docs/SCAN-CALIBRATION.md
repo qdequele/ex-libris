@@ -36,37 +36,43 @@ coût par photo.
    Compter 5 minutes par photo. Cette relecture est la partie qui compte le plus : une erreur
    d'annotation fausse les mesures.
 
-Les annotations listent des livres de ta maison : on les garde hors de git, sauf si tu préfères les
-publier (le dépôt est public).
+Les annotations listent des livres de ta maison : `eval/shelves/` les garde hors de git (photos,
+annotations, brouillons et réponses gardées), le dépôt étant public.
 
-## Ce que je construis avant (sans clé, dès maintenant)
+## L'outillage (fait le 2026-12-11)
 
-L'outil `pnpm eval:scan` existe, mais il rappelle le modèle à chaque essai. Régler des seuils
-demanderait des dizaines de passages payants sur les mêmes photos. Donc :
+`pnpm eval:scan` (mode d'emploi dans `scripts/eval-scan/README.md`) :
 
-1. **Garder les réponses du modèle** : `--save-vision <dossier>` enregistre la réponse de chaque
-   tuile (par photo, modèle et version du prompt) ; `--from-vision <dossier>` les relit au lieu
-   d'appeler le modèle. Un réglage de seuils ne coûte alors plus rien.
-2. **Choisir le modèle en ligne de commande** (`--model`), pour comparer plusieurs modèles sur les
-   mêmes photos.
-3. **Seuils réglables** : le rapprochement prend ses seuils en paramètre (les valeurs actuelles
-   restent celles par défaut), et `--sweep` essaie une grille de valeurs sur les réponses gardées.
-   Il retient le réglage qui maximise le rappel tant que la précision reste ≥ 95 %.
-4. **Rapprocher avec le vrai catalogue** : l'évaluation interroge Cinemax (2,4 millions d'œuvres),
-   pas le Meilisearch local (500 000), sinon le rappel mesuré serait faussement bas.
-5. **Le brouillon d'annotation** (`--draft-annotations`) : une liste par photo, à relire.
-6. **Lire la clé où elle est** : l'outil prend `VISION_API_KEY`, ou à défaut `GATEWAY_API_KEY` du
-   `.env.local` de la racine, sans jamais l'écrire dans un rapport ou une sortie.
-7. **Un rapport lisible** : rappel et précision par photo et au total, à part pour les livres du
-   catalogue et pour les autres, les erreurs une par une (« trouvé » à tort, oubliés), jetons et
-   temps par photo.
+1. **Réponses du modèle gardées** : `--save-vision` enregistre la réponse de chaque tuile (par
+   photo, modèle et version du prompt, dans `eval/shelves/.cache/vision`) ; `--from-vision` les
+   relit sans clé ni appel. Une photo remplacée ou un découpage changé fait échouer la relecture
+   plutôt que de noter de vieilles réponses.
+2. **Modèle en ligne de commande** : `--model` ; un modèle nommé est mesuré seul, sans repli.
+3. **Seuils réglables** : `classifyMatch` prend ses seuils en paramètre (l'app garde les valeurs
+   actuelles). `--sweep` essaie 1 125 réglages des seuils de « trouvé », garde ceux qui tiennent
+   95 % de précision et retient celui qui trouve le plus de livres sans choix à faire ; puis 9
+   réglages des seuils de « à préciser » pour le rappel. `--write-thresholds` l'écrit dans un
+   fichier, `--thresholds` le relit.
+4. **Le vrai catalogue** : `EVAL_MEILI_URL` / `EVAL_MEILI_KEY` dans le `.env.local` de la racine
+   pointent sur Cinemax (clé de recherche seule, la même que celle des tenant tokens).
+5. **Brouillons d'annotation** : `--draft-annotations` (Opus 5.5 par défaut), réponses gardées, donc
+   la mesure d'Opus est ensuite gratuite.
+6. **La clé** : `VISION_API_KEY`, sinon `GATEWAY_API_KEY` du `.env.local` de la racine ; de ce
+   fichier l'outil ne lit que ces noms, pas la clé d'administration de l'ingestion.
+7. **Le rapport** : rappel au total et sur les seuls livres que le catalogue contient (l'outil le
+   vérifie pour chaque livre annoté), précision, part des livres ajoutés sans choix, oubliés et
+   « trouvé » à tort un par un, appels, jetons et temps du modèle par photo.
+8. **Le tiers mis de côté** : `--split train|holdout`, fixé par le nom de chaque photo (une photo
+   ne change jamais de groupe quand on en ajoute).
 
-Tout cela est testé avec les réponses simulées, sans appel payant.
+Vérifié : tests sur les réponses simulées, parcours complet sur une photo de synthèse (sauvegarde,
+relecture, réglage, brouillon) et un vrai appel à `anthropic/claude-haiku-5-5` via le Gateway,
+rapproché sur Cinemax.
 
 ## Les mesures (avec la clé et les photos)
 
-1. **Tirage au sort** : deux tiers des photos servent au réglage, un tiers est mis de côté pour
-   vérifier à la fin. Sans ce tiers, on règle les seuils sur les mêmes photos qu'on mesure, et les
+1. **Deux groupes** : deux tiers des photos servent au réglage (`--split train`), un tiers est mis
+   de côté pour vérifier à la fin (`--split holdout`). Sans ce tiers, on règle les seuils sur les mêmes photos qu'on mesure, et les
    chiffres sont trop beaux.
 2. **Comparaison de modèles**, sur les photos de réglage, réponses gardées :
    - `anthropic/claude-sonnet-5-5` (défaut actuel) ;
@@ -102,7 +108,7 @@ de seuils, eux, ne coûtent rien grâce aux réponses gardées.
 
 | Étape                                                       | Qui                        | Dépend de                                 |
 | ----------------------------------------------------------- | -------------------------- | ----------------------------------------- |
-| Outillage (réponses gardées, seuils, rapport, Cinemax, clé) | moi                        | rien, dès maintenant                      |
+| Outillage (réponses gardées, seuils, rapport, Cinemax, clé) | moi                        | fait                                      |
 | Photos dans `eval/shelves/`                                 | toi                        | rien                                      |
 | Clé AI Gateway                                              | toi                        | fait                                      |
 | Brouillons d'annotation                                     | moi                        | photos                                    |
