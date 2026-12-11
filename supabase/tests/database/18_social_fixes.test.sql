@@ -146,7 +146,7 @@ select throws_ok(format('select public.request_loan(%L)', current_setting('test.
 select throws_ok(format('select public.request_loan(p_household_id => %L, p_work_key => ''ol:OL930009W'')', current_setting('test.hh_l')), 'PT429', 'request_cooldown', 'nor through the work');
 select is((select r->>'can_request' from jsonb_array_elements(public.friends_with_work('ol:OL930009W')) r), 'false', 'can_request says so');
 reset role;
-update private.loan_request_declines set at = now() - interval '8 days' where copy_id = current_setting('test.c9')::uuid;
+update private.loan_request_declines set at = now() - interval '8 days' where work_key = 'ol:OL930009W';
 select pg_temp.login('f5000000-0000-4000-8000-00000000000f');
 select is(public.request_loan(current_setting('test.c9')::uuid)->>'status', 'requested', 'after 7 days, asking again works');
 

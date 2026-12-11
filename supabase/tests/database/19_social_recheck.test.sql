@@ -3,7 +3,7 @@
 --   (owner), Flora (member).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(14);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -76,6 +76,27 @@ select public.return_loan(current_setting('test.r1f')::uuid);
 select is(pg_temp.my_loan_cover('history', current_setting('test.r1f')), current_setting('test.cover'), 'after the return, the lender still sees it');
 select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
 select is(pg_temp.my_loan_cover('history', current_setting('test.r1f')), null, 'the past borrower no longer does');
+
+-- =============================================================================================
+-- 2. The cooldown after a decline covers the book in that library, not only the copy
+-- =============================================================================================
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select set_config('test.c2', pg_temp.copy('Nana', 'OL940002W')::text, true);
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select set_config('test.r2', public.request_loan(current_setting('test.c2')::uuid)->>'id', true);
+select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
+select public.respond_to_loan_request(current_setting('test.r2')::uuid, false) is not null;
+select set_config('test.c2b', pg_temp.copy('Nana', 'OL940002W')::text, true);
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select throws_ok(format('select public.request_loan(%L)', current_setting('test.c2b')), 'PT429', 'request_cooldown', 'after a decline, the library''s other copy of the book cannot be asked for');
+select throws_ok(format('select public.request_loan(p_household_id => %L, p_work_key => ''ol:OL940002W'')', current_setting('test.hh_l')), 'PT429', 'request_cooldown', 'nor the book by its work key');
+select is((select count(*)::int from jsonb_array_elements(public.friends_with_work('ol:OL940002W')) r where (r->>'can_request')::boolean), 0, 'can_request is false for every copy of it');
+select pg_temp.login('f6000000-0000-4000-8000-000000000002');
+select is(public.request_loan(p_household_id => current_setting('test.hh_l')::uuid, p_work_key => 'ol:OL940002W')->>'status', 'requested', 'another friend can still ask');
+reset role;
+update private.loan_request_declines set at = now() - interval '8 days' where work_key = 'ol:OL940002W';
+select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
+select is(public.request_loan(current_setting('test.c2b')::uuid)->>'status', 'requested', 'after 7 days, asking again works');
 
 select * from finish();
 rollback;
