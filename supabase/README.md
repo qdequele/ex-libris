@@ -146,7 +146,8 @@ arrays are one-dimensional without nulls (at most 50 of 300 characters), timesta
    budget), so a search right after sees the write.
 
 Search: the app calls `search-token`, which returns a Meilisearch tenant token (HS256, signed
-with the tenant parent key, one hour) whose rules allow `exlibris_books` and `exlibris_library`
+with the tenant parent key, ten minutes: a member removed from a library stops searching it soon
+after) whose rules allow `exlibris_books` and `exlibris_library`
 restricted to `household_id IN [<the caller's households>] OR borrower_household_id IN [<same>]`:
 the caller's copies and the copies lent to their libraries (`borrower_household_id` is set while a
 loan is active). The households are read with the caller's JWT, never from the request.

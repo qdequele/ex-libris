@@ -72,7 +72,9 @@ describe('search-token', () => {
     expect(body.url).toBe('http://localhost:7711');
     expect(body.indexes).toEqual({ books: 'exlibris_books', library: 'exlibris_library' });
     expect(body.householdIds).toEqual(MINE);
-    expect(body.expiresAt).toBe(new Date(NOW.getTime() + TOKEN_TTL_SECONDS * 1000).toISOString());
+    // Ten minutes: a removed member loses the library search quickly.
+    expect(TOKEN_TTL_SECONDS).toBe(600);
+    expect(body.expiresAt).toBe(new Date(NOW.getTime() + 600_000).toISOString());
 
     const { payload } = decodeJwt(body.token);
     expect(payload).toEqual({

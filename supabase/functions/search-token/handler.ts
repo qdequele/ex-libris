@@ -12,7 +12,8 @@ import { json, readBody, type Handler } from '../_shared/http.ts';
 import { bearerToken, getUser, rpc, type SupabaseConfig } from '../_shared/supabase.ts';
 import { createTenantToken } from '../_shared/tenant-token.ts';
 
-export const TOKEN_TTL_SECONDS = 3600;
+/** Ten minutes: a member removed from a library stops searching it soon after. */
+export const TOKEN_TTL_SECONDS = 600;
 
 export interface SearchTokenDeps {
   supabase: SupabaseConfig;
