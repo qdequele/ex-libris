@@ -420,16 +420,11 @@ export const strings = {
   },
   scanSummary: {
     kicker: 'Scan terminé',
-    headline: (added: number, custom: number) => {
-      if (added === 0 && custom === 0) return 'Aucun livre ajouté';
-      const parts: string[] = [];
-      if (added > 0) parts.push(count(added, 'livre ajouté', 'livres ajoutés'));
-      if (custom > 0)
-        parts.push(
-          `${numberFormat.format(custom)} ${custom <= 1 ? 'enregistré' : 'enregistrés'} hors catalogue`,
-        );
-      return parts.join(', ');
-    },
+    /** Leads with every book added to the library (catalogue and hors catalogue). */
+    headline: (added: number) =>
+      added === 0 ? 'Aucun livre ajouté' : count(added, 'livre ajouté', 'livres ajoutés'),
+    custom: (custom: number) =>
+      `dont ${numberFormat.format(custom)} ${custom <= 1 ? 'enregistré' : 'enregistrés'} hors catalogue`,
     alreadyOwned: (items: number) =>
       `${count(items, 'livre était', 'livres étaient')} déjà dans ta bibliothèque`,
     skipped: (items: number) => `${count(items, 'livre ignoré', 'livres ignorés')}`,

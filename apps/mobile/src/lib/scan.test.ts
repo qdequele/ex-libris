@@ -389,8 +389,9 @@ describe('scan summary', () => {
     expect(
       scanSummary({ added: 143, custom: 6, alreadyOwned: 2, skipped: 1, unreadable: 3 }, 'Salon'),
     ).toEqual({
-      headline: '143 livres ajoutés, 6 enregistrés hors catalogue',
+      headline: '149 livres ajoutés',
       details: [
+        'dont 6 enregistrés hors catalogue',
         'Rangés dans : Salon',
         '2 livres étaient déjà dans ta bibliothèque',
         '1 livre ignoré',
@@ -404,6 +405,11 @@ describe('scan summary', () => {
     expect(
       scanSummary({ added: 0, custom: 0, alreadyOwned: 0, skipped: 4 }, 'Salon').headline,
     ).toBe('Aucun livre ajouté');
+    // A scan that only saved books outside the catalogue still leads with what was added.
+    expect(scanSummary({ added: 0, custom: 1, alreadyOwned: 0, skipped: 0 }, null)).toEqual({
+      headline: '1 livre ajouté',
+      details: ['dont 1 enregistré hors catalogue'],
+    });
   });
 });
 

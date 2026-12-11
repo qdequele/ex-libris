@@ -3,8 +3,8 @@ import type { CommitScanSessionResult } from '@exlibris/shared';
 import { strings } from '../strings';
 
 /**
- * The summary shown after committing a scan: "143 livres ajoutés, 6 enregistrés hors
- * catalogue", then the details worth knowing. Pure.
+ * The summary shown after committing a scan: "149 livres ajoutés, dont 6 enregistrés
+ * hors catalogue", then the details worth knowing. Pure.
  */
 export type ScanSummary = {
   headline: string;
@@ -18,6 +18,7 @@ export function scanSummary(
   location: string | null,
 ): ScanSummary {
   const details: string[] = [];
+  if (result.custom > 0) details.push(strings.scanSummary.custom(result.custom));
   if (location && result.added + result.custom > 0) {
     details.push(strings.scanSummary.location(location));
   }
@@ -26,5 +27,5 @@ export function scanSummary(
   if (result.unreadable && result.unreadable > 0) {
     details.push(strings.scanSummary.unreadable(result.unreadable));
   }
-  return { headline: strings.scanSummary.headline(result.added, result.custom), details };
+  return { headline: strings.scanSummary.headline(result.added + result.custom), details };
 }
