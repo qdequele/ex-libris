@@ -3,7 +3,7 @@
 --   Léa (library L, the lender), Fred (library F, her friend), Sam (library S, no friend).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(86);
+select plan(89);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -237,6 +237,16 @@ select pg_temp.login('d0000000-0000-4000-8000-00000000000e');
 select is((select count(*) from public.copies where id = current_setting('test.x')::uuid), 0::bigint, 'Léa no longer sees the given copy');
 select is((select count(*) from public.reads where member_id = current_setting('test.me_l')::uuid and work_key = 'ol:OL118986W'), 1::bigint, 'but keeps her reading status');
 select is((select jsonb_array_length(public.my_loans()->'history')), 8, 'and her history');
+
+-- Storage: the recipient of a gift reads the visuals of its custom book in the giver's folder.
+select pg_temp.logout();
+update public.custom_books set spine_crop_path = current_setting('test.hh_l') || '/spines/z.jpg'
+where id = (select custom_book_id from public.copies where id = current_setting('test.z')::uuid);
+select pg_temp.login('d0000000-0000-4000-8000-00000000000f');
+select ok(private.can_read_copy_visual(current_setting('test.hh_l') || '/spines/z.jpg'), 'the gift recipient reads the spine crop of the given book');
+select ok(not private.can_read_copy_visual(current_setting('test.hh_l') || '/spines/other.jpg'), 'and nothing else of the giver''s folder');
+select pg_temp.login('d0000000-0000-4000-8000-000000000005');
+select ok(not private.can_read_copy_visual(current_setting('test.hh_l') || '/spines/z.jpg'), 'others do not');
 
 -- ---------------------------------------------------------------------------------------------
 -- Notifications and push tokens

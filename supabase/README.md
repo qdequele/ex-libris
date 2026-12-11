@@ -9,7 +9,7 @@ migrations/           schema, RLS, RPCs, library sync (outbox + triggers)
 seed.sql              local-only settings: Vault secrets of the sync trigger
 templates/otp.html    sign-in email carrying the 6-digit code
 functions/            Edge Functions (Deno): search-token, isbn-lookup, sync-library, scan-shelf,
-                      photo-search, _shared/
+                      photo-search, notify, _shared/
 tests/database/       pgTAP tests (`supabase test db`)
 tests/functions/      function unit tests (`pnpm test`) and integration tests (`pnpm test:functions`)
 ```
@@ -64,7 +64,8 @@ Edge Functions (`supabase/functions/.env` locally, `supabase secrets set` on a h
 | `MEILI_PUBLIC_URL`        | search-token (sent to app) | `http://localhost:7711`               |
 | `MEILI_BACKEND_KEY`       | isbn-lookup, sync-library  | printed by `pnpm ingest setup`        |
 | `MEILI_TENANT_PARENT_KEY` | search-token               | printed by `pnpm ingest setup`        |
-| `SYNC_LIBRARY_SECRET`     | sync-library               | `exlibris-local-dev-sync-secret`      |
+| `SYNC_LIBRARY_SECRET`     | sync-library, notify       | `exlibris-local-dev-sync-secret`      |
+| `EXPO_ACCESS_TOKEN`       | notify (optional)          | unset                                 |
 | `OPENLIBRARY_URL`         | isbn-lookup (optional)     | `https://openlibrary.org`             |
 | `GOOGLE_BOOKS_URL`        | isbn-lookup (optional)     | `https://www.googleapis.com/books/v1` |
 | `GOOGLE_BOOKS_API_KEY`    | isbn-lookup (optional)     | unset                                 |
@@ -146,8 +147,37 @@ arrays are one-dimensional without nulls (at most 50 of 300 characters), timesta
 
 Search: the app calls `search-token`, which returns a Meilisearch tenant token (HS256, signed
 with the tenant parent key, one hour) whose rules allow `exlibris_books` and `exlibris_library`
-restricted to `household_id IN [<the caller's households>]`. The households are read with the
-caller's JWT, never from the request.
+restricted to `household_id IN [<the caller's households>] OR borrower_household_id IN [<same>]`:
+the caller's copies and the copies lent to their libraries (`borrower_household_id` is set while a
+loan is active). The households are read with the caller's JWT, never from the request.
+
+## Sharing, loans and notifications (Phase 3)
+
+Migrations `20261211170000_phase3_households_invites.sql`, `…170100_phase3_loans.sql` and
+`…170200_phase3_notifications.sql`; their header comments list the RPCs and error codes. The zod
+schemas of every result are in `packages/shared/src` (`invites.ts`, `loans.ts`,
+`notifications.ts`, `household.ts`, `rpc-errors.ts`).
+
+- Libraries: any member invites (`create_household_invite`); the owner removes members, transfers
+  the ownership and deletes the library. Leaving or losing one's last library creates a fresh
+  default one (`private.ensure_active_household`).
+- Invitations: a 48-hex token for links (`exlibris://invite/{token}`) and a 10-character code
+  (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`). Single use, 14 days, revocable. Ten unknown tokens or codes
+  in 15 minutes block a user's lookups (`PT429`).
+- Loans and gifts attach to a copy; one open (pending or active) loan per copy. `copies.status`
+  is server-owned (RPCs only). An active loan lets the borrower read the copy (RLS), its covers
+  in Storage and its provenance; an accepted gift moves the copy (and a copy of its custom book).
+  `copy_events` is written by triggers with the names of the time.
+- Loan changes, library renames and display-name changes queue the affected copies in the library
+  outbox, for the lender's and the borrower's libraries.
+- Notifications: triggers insert rows in `public.notifications`; a statement trigger wakes the
+  `notify` function (URL from Vault `notify_url`, else `library_sync_url` with `sync-library`
+  replaced by `notify`; secret `library_sync_secret`). `notify` claims pending rows
+  (`notify_claim`), sends them to `https://exp.host/--/api/v2/push/send` (100 per request), and
+  reports (`notify_ack`): sent, failed, retried later, and device tokens Expo answered
+  `DeviceNotRegistered` for, which are deleted. Push receipts are not polled. pg_cron jobs:
+  `exlibris_notify_retry` (every minute while rows are pending) and `exlibris_return_reminders`
+  (08:00 UTC: due tomorrow, overdue the day after the due date then weekly).
 
 ## Shelf scan and photo search
 
@@ -237,9 +267,11 @@ Nothing here has been deployed. On a hosted project:
    `select vault.create_secret('<random secret>', 'library_sync_secret');`
 2. `pnpm ingest:cloud setup` against the production Meilisearch, then
    `supabase secrets set MEILI_URL=… MEILI_PUBLIC_URL=… MEILI_BACKEND_KEY=… MEILI_TENANT_PARENT_KEY=… SYNC_LIBRARY_SECRET=<same random secret>`.
-3. `supabase functions deploy search-token isbn-lookup sync-library` (each function has its own
-   `deno.json` import map pointing at `packages/shared`; `sync-library` has `verify_jwt = false`
-   in `config.jsonc`).
+3. `supabase functions deploy search-token isbn-lookup sync-library scan-shelf photo-search notify`
+   (each function has its own `deno.json` import map pointing at `packages/shared`;
+   `sync-library` and `notify` have `verify_jwt = false` in `config.jsonc`). `notify` uses the
+   same secret as `sync-library`; set `EXPO_ACCESS_TOKEN` if push security is enabled on the
+   Expo project.
 4. Auth: enable the email provider with "Confirm email" on, the 6-digit code template
    (`templates/otp.html`) for both "Confirm signup" and "Magic Link", a minimum password length
    of 12, and Apple with client id `com.qdequele.exlibris`.
