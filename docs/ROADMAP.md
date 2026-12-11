@@ -184,8 +184,9 @@ décisions prises en route et les points à trancher.
 - Déploiement du 2026-12-11 sur le projet distant : les six fonctions, leurs secrets (Meilisearch
   Cinemax : index `exlibris_library` créé, clé backend et clé parente des jetons), les secrets du
   Vault et les quatre tâches planifiées (elles tournent sans erreur). L'ancienne clé de recherche
-  de l'app sur Cinemax est supprimée. Restent à faire : la configuration Auth du projet distant
-  (e-mail avec code à 6 chiffres, mot de passe de 12 caractères, Apple), la clé de l'AI Gateway
+  de l'app sur Cinemax est supprimée. La configuration Auth y est aussi : code à 6 chiffres par
+  e-mail, mot de passe de 12 caractères, Apple (l'app et Expo Go ; retirer Expo Go avant la sortie).
+  Restent à faire : un serveur SMTP (l'envoi intégré de Supabase n'écrit qu'à l'équipe du projet), la clé de l'AI Gateway
   pour le scan (sans elle, `scan-shelf` et `photo-search` échouent à distance), et un essai
   complet avec un vrai compte.
 

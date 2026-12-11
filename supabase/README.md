@@ -376,7 +376,11 @@ Quality is measured with `pnpm eval:scan` (`scripts/eval-scan/README.md`).
 
 Project `ex-libris` (`rkeairieorgvxzuvvfht`) was set up this way on 2026-12-11: migrations,
 Vault secrets (`library_sync_url`, `library_sync_secret`, `notify_url`), function secrets pointing
-at Cinemax, the six functions. Not done there yet: step 4 (Auth) and the vision key. On a hosted
+at Cinemax, the six functions. Auth (step 4) was pushed the same day with `supabase config push` from a config that declares
+only those Auth settings, so the local-only values of `config.jsonc` (site URL, pool sizes, e-mail
+interval) stay off production. Apple accepts `com.qdequele.exlibris` and, for testing in Expo Go,
+`host.exp.Exponent`: drop the latter before release. Not done there yet: the vision key, and
+an SMTP server (Supabase's built-in sender only mails the project's team, a few times an hour). On a hosted
 project:
 
 1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening

@@ -393,7 +393,7 @@
       // bundle id. The secret is only needed for the web OAuth flow; see supabase/README.md.
       "apple": {
         "enabled": true,
-        "client_id": "com.qdequele.exlibris",
+        "client_id": "com.qdequele.exlibris,host.exp.Exponent",
         // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
         "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
         // Overrides the default auth callback URL derived from auth.external_url.
