@@ -132,6 +132,28 @@ décisions prises en route et les points à trancher.
   (sans l'emplacement ni les lectures du prêteur), jeton de recherche valable 10 minutes au lieu
   d'une heure, déplacement d'un exemplaire entre ses bibliothèques par une fonction dédiée.
 
+## Corrections de sécurité de la Phase 3 et backend de la Phase 4 (2026-12-11)
+
+- Les 14 constats de la revue sont corrigés, chacun avec un test : propriétaire unique par
+  bibliothèque (index unique) et promotion du plus ancien membre si le propriétaire supprime son
+  compte ; chemins de stockage vérifiés ; invitations et prêts en attente d'un membre parti annulés ;
+  file des notifications bornée (10 appareils par personne, abandon après 5 essais) ; appels GET
+  refusés sur les invitations ; document de recherche séparé pour l'emprunteur (`doc_kind`,
+  `copy_id`, sans emplacement ni lectures du prêteur) ; déplacement d'un exemplaire par
+  `move_copy` ; jeton de recherche de 10 minutes ; textes des notifications au tutoiement.
+- Phase 4 (backend) : amis par recherche de nom (désactivable : `profiles.discoverable`) ou par
+  lien, demandes d'ami ; visibilité d'une bibliothèque pour les amis de ses membres
+  (`households.friends_visibility`, réglée par le propriétaire, `friends` par défaut, `private`
+  pour les bibliothèques dont un membre avait choisi « privé ») ; partage de ses lectures et avis
+  (`profiles.library_visibility`, réglage de la personne) ; bibliothèque d'un ami en lecture seule
+  (titre, auteurs, couverture, disponible ou prêté ; jamais l'emplacement, la provenance ni les
+  lectures des enfants) ; notes et avis par œuvre ; « qui parmi mes amis l'a » et demande
+  d'emprunt (statut `requested`, acceptée ou refusée par un membre de la bibliothèque).
+- La recherche dans la bibliothèque d'un ami passe par Postgres, pas par Meilisearch : suffisant
+  pour des bibliothèques de quelques milliers de livres, à revoir au-delà.
+- Une demande d'emprunt compte comme le prêt ouvert de l'exemplaire : le propriétaire doit la
+  refuser avant de prêter ce livre à quelqu'un d'autre.
+
 ## Catalogue sur Cinemax (2026-12-11)
 
 - L'instance a 32 Go de disque et 4 Go de mémoire. Chargé : les œuvres ayant au moins 3 éditions
