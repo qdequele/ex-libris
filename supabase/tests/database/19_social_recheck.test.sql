@@ -3,7 +3,7 @@
 --   (owner), Flora (member). Library P (private): Paul (owner), Mia (member, Fred's friend).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(30);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -157,6 +157,20 @@ select pg_temp.login('f6000000-0000-4000-8000-00000000000a');
 select public.upsert_review((select id from public.household_members where user_id = 'f6000000-0000-4000-8000-00000000000a'), 'ol:OL940005W', 5, null, false, 'Bel-Ami', '{Maupassant}') is not null;
 select pg_temp.login('f6000000-0000-4000-8000-00000000000f');
 select is((select r->'book'->>'title' from jsonb_array_elements(public.friend_profile('f6000000-0000-4000-8000-00000000000a')->'reviews') r where r->>'work_key' = 'ol:OL940005W'), 'Bel-Ami', 'the snapshot of a library the friend sees is shown');
+
+-- =============================================================================================
+-- 5. remove_friend on my own pending request starts the same cooldown as cancel_friend_request
+-- =============================================================================================
+select pg_temp.login('f6000000-0000-4000-8000-000000000002');
+select public.send_friend_request('f6000000-0000-4000-8000-000000000003') is not null;
+select ok(public.remove_friend('f6000000-0000-4000-8000-000000000003'), 'Gaby withdraws her request through remove_friend');
+select throws_ok($$select public.send_friend_request('f6000000-0000-4000-8000-000000000003')$$, 'PT429', 'too_many_attempts', 'and cannot ask again within 24 hours');
+-- Removing a request received, or a friend, starts no cooldown.
+select pg_temp.login('f6000000-0000-4000-8000-000000000004');
+select public.send_friend_request('f6000000-0000-4000-8000-000000000002') is not null;
+select pg_temp.login('f6000000-0000-4000-8000-000000000002');
+select ok(public.remove_friend('f6000000-0000-4000-8000-000000000004'), 'Gaby removes a request she received');
+select is(public.send_friend_request('f6000000-0000-4000-8000-000000000004')->>'relation', 'request_sent', 'and may still ask that person');
 
 select * from finish();
 rollback;
