@@ -9,16 +9,26 @@ const BookHitsSchema = z.array(BookHitSchema);
 
 export const SEARCH_PAGE_SIZE = 20;
 
+/**
+ * The index ranks popularity last, after exact matches, which suits the shelf-scan matching
+ * (a generic spine such as "Mémoires" stays ambiguous). For a typed search the famous work must
+ * come first: "petit prince" or "tintin" should not open on obscure duplicates titled exactly so.
+ * A search-time sort applies at the `sort` rule, after attributeRank and before exactness.
+ */
+export const CATALOGUE_SEARCH_SORT = ['popularity:desc'];
+
 /** Search the world catalogue. `signal` cancels the HTTP request when the query changes. */
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookHit[]> {
   return withSearchClient(async (client) => {
-    const response = await client
-      .index(BOOKS_INDEX)
-      .search(
-        query,
-        { attributesToRetrieve: [...BOOK_HIT_ATTRIBUTES], limit: SEARCH_PAGE_SIZE },
-        { signal },
-      );
+    const response = await client.index(BOOKS_INDEX).search(
+      query,
+      {
+        attributesToRetrieve: [...BOOK_HIT_ATTRIBUTES],
+        limit: SEARCH_PAGE_SIZE,
+        sort: CATALOGUE_SEARCH_SORT,
+      },
+      { signal },
+    );
     return BookHitsSchema.parse(response.hits);
   });
 }

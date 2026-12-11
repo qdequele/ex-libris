@@ -139,6 +139,14 @@ décisions prises en route et les points à trancher.
 - Mesuré entre 500 000 et 1,5 million : environ 1,9 ko d'index et 3,3 ko de fichier par œuvre.
   Extrapolation pour les 42 millions : environ 70 Go d'index, jusqu'à 120 Go de fichier ; il
   faudrait 150 à 200 Go de disque et plus de mémoire. Décision d'agrandir l'instance à prendre.
+- Classement : avec 2,4 millions d'œuvres, « petit prince » renvoyait d'abord des doublons
+  obscurs titrés exactement « Petit Prince ». Décision du 2026-12-11 : la recherche tapée dans
+  l'app trie par popularité au moment de la requête (après la pertinence des mots, avant
+  l'exactitude) ; l'index garde la popularité en dernier, car l'ordre inverse rendait le
+  rapprochement du scan moins sûr sur les titres génériques (« Stendhal », « Mémoires » passaient
+  à tort en « trouvé »). Mesuré sur 30 requêtes : le premier résultat change pour 11, en mieux pour
+  les titres connus (Harry Potter, Tintin, Astérix) ; les noms d'auteur seuls restent mal servis
+  dans les deux ordres (on trouve des livres sur l'auteur, pas ses œuvres).
 - Le push envoie jusqu'à 16 lots d'avance (1 100 documents/s contre 650 avec 3 lots et une file
   occupée).
 
