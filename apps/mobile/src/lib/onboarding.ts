@@ -21,3 +21,28 @@ export function takePendingScanStart(): boolean {
   pendingScanStart = false;
   return pending;
 }
+
+/** What `isUnusedDefaultLibrary` looks at: the library from `get_my_context` and its contents. */
+export type DefaultLibraryCheck = {
+  library: {
+    role: string;
+    my_member_id: string;
+    members: readonly { id: string }[];
+  };
+  copies: number;
+  customBooks: number;
+};
+
+/**
+ * The library created at sign-up is still untouched: the caller owns it, is its only member (no
+ * other account, no managed profile), and it holds no copy and no book saved hors catalogue.
+ * Only then may joining another library during the onboarding remove it.
+ */
+export function isUnusedDefaultLibrary({ library, copies, customBooks }: DefaultLibraryCheck) {
+  return (
+    library.role === 'owner' &&
+    library.members.every((member) => member.id === library.my_member_id) &&
+    copies === 0 &&
+    customBooks === 0
+  );
+}

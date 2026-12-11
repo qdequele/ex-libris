@@ -20,6 +20,7 @@ import {
 } from './loan-state';
 import { routeForNotification } from './notification-routes';
 import { notificationLine } from './notification-text';
+import { isUnusedDefaultLibrary } from './onboarding';
 import { provenanceLines } from './provenance';
 import { formatMemberStat, rankMembers, readPercent } from './reading-stats';
 
@@ -289,5 +290,29 @@ describe('notification text', () => {
         book_title: 'Nadja',
       }),
     ).toBe('Ton emprunteur devait te rendre « Nadja ».');
+  });
+});
+
+describe('unused default library (onboarding join)', () => {
+  const me = { id: 'm-me' };
+  const library = { role: 'owner', my_member_id: me.id, members: [me] };
+
+  it('is unused when I own it alone and it holds nothing', () => {
+    expect(isUnusedDefaultLibrary({ library, copies: 0, customBooks: 0 })).toBe(true);
+  });
+
+  it('is kept as soon as it holds a copy or a book saved hors catalogue', () => {
+    expect(isUnusedDefaultLibrary({ library, copies: 1, customBooks: 0 })).toBe(false);
+    expect(isUnusedDefaultLibrary({ library, copies: 0, customBooks: 1 })).toBe(false);
+  });
+
+  it('is kept with another member, account or managed profile', () => {
+    const other = { ...library, members: [me, { id: 'm-other' }] };
+    expect(isUnusedDefaultLibrary({ library: other, copies: 0, customBooks: 0 })).toBe(false);
+  });
+
+  it('is kept when I am not its owner', () => {
+    const member = { ...library, role: 'member' };
+    expect(isUnusedDefaultLibrary({ library: member, copies: 0, customBooks: 0 })).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import type { AcceptInviteResult } from '@exlibris/shared';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -8,8 +9,10 @@ import { JoinInvite } from '@/components/join-invite';
 import { ScreenTitle } from '@/components/screen-title';
 import { TextField } from '@/components/text-field';
 import { useMyContext } from '@/hooks/use-my-context';
+import { afterLibrariesChanged } from '@/hooks/use-phase3';
 import { takeAppleName } from '@/lib/apple-name';
 import { errorMessage } from '@/lib/error-message';
+import { dropUnusedDefaultLibrary } from '@/lib/onboarding-join';
 import { requestScanAfterOnboarding, takePendingScanStart } from '@/lib/onboarding';
 import { pendingInvite } from '@/lib/pending-invite';
 import { renameHousehold, updateMyProfile } from '@/lib/household';
@@ -31,6 +34,8 @@ export default function OnboardingScreen() {
 
   const [name, setName] = useState(() => takeAppleName() ?? context?.profile?.display_name ?? '');
   const [householdName, setHouseholdName] = useState(household?.name ?? '');
+  // The library created at sign-up, before a code may make another one active.
+  const [defaultLibraryId] = useState(() => household?.id ?? null);
   const [submitted, setSubmitted] = useState(false);
   // An invitation link opened before signing up goes straight to the invitation.
   const [inviteToken] = useState(() => pendingInvite.take());
@@ -61,7 +66,15 @@ export default function OnboardingScreen() {
   }
 
   const joined = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (result: AcceptInviteResult) => {
+      // Joining someone's library: the still empty library created at sign-up would only be in
+      // the way. Best effort, the person keeps both if it fails.
+      const defaultId = defaultLibraryId ?? household?.id;
+      if (result.type === 'household' && result.household_id && defaultId) {
+        if (await dropUnusedDefaultLibrary(defaultId, result.household_id)) {
+          await afterLibrariesChanged();
+        }
+      }
       // The invitation chose the library: only the person's name is left to confirm.
       const displayName = cleanedName ?? context?.profile?.display_name;
       await updateMyProfile({ displayName: displayName || undefined, onboarded: true });
@@ -96,7 +109,7 @@ export default function OnboardingScreen() {
           initialToken={inviteToken}
           activeLibraryName={household?.name ?? null}
           onCancel={() => setStep('names')}
-          onDone={() => joined.mutate()}
+          onDone={(result) => joined.mutate(result)}
         />
       </FormScreen>
     );
