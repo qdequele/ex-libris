@@ -5,6 +5,20 @@ export interface MeiliTask {
   taskUid: number;
 }
 
+export interface MeiliSearchQuery {
+  indexUid: string;
+  q: string;
+  limit?: number;
+  showRankingScore?: boolean;
+  attributesToRetrieve?: readonly string[];
+  filter?: string;
+}
+
+export interface MeiliSearchResult<T> {
+  indexUid: string;
+  hits: (T & { _rankingScore?: number })[];
+}
+
 interface TaskStatus {
   uid: number;
   status: 'enqueued' | 'processing' | 'succeeded' | 'failed' | 'canceled';
@@ -79,6 +93,21 @@ export class MeiliClient {
       { filter: query.filter, limit: query.limit, fields: query.fields },
     );
     return result?.results ?? [];
+  }
+
+  /**
+   * Several searches in one request (`POST /multi-search`, `search` action). Results come back
+   * in the order of the queries.
+   */
+  async multiSearch<T>(queries: readonly MeiliSearchQuery[]): Promise<MeiliSearchResult<T>[]> {
+    if (queries.length === 0) return [];
+    const result = await this.#request<{ results: MeiliSearchResult<T>[] }>(
+      'POST',
+      '/multi-search',
+      { queries },
+    );
+    if (!result) throw upstreamError('Meilisearch multi-search: index not found');
+    return result.results;
   }
 
   async getDocument<T>(index: string, id: string): Promise<T | null> {

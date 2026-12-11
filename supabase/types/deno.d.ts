@@ -6,3 +6,6 @@ declare namespace Deno {
   };
   function serve(handler: (request: Request) => Response | Promise<Response>): unknown;
 }
+
+// Supabase edge runtime: keeps the worker alive until the promise settles (background tasks).
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;

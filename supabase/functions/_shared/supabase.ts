@@ -80,3 +80,86 @@ export async function rpc<T>(
   }
   return (await response.json()) as T;
 }
+
+function authHeaders(config: SupabaseConfig, auth: RpcAuth): Record<string, string> {
+  if (auth === 'service_role') {
+    if (!config.serviceRoleKey) throw new HttpError(500, 'misconfigured', 'Missing service key');
+    return keyHeaders(config.serviceRoleKey);
+  }
+  return { apikey: config.anonKey, Authorization: `Bearer ${auth.accessToken}` };
+}
+
+/** GET on PostgREST (`/rest/v1/{path}`, e.g. `scan_photos?id=eq.…&select=id`). RLS applies. */
+export async function restSelect<T>(
+  config: SupabaseConfig,
+  path: string,
+  auth: RpcAuth,
+): Promise<T[]> {
+  const response = await fetchWithTimeout(
+    config.fetch,
+    `${config.url}/rest/v1/${path}`,
+    { headers: authHeaders(config, auth) },
+    TIMEOUT_MS,
+    'Postgres select',
+  );
+  if (response.status === 401) throw unauthorized();
+  if (!response.ok) {
+    console.error(
+      `select ${path.split('?')[0]} failed (${response.status}): ${(await response.text()).slice(0, 300)}`,
+    );
+    throw upstreamError(`Postgres select failed (${response.status})`);
+  }
+  return (await response.json()) as T[];
+}
+
+const STORAGE_TIMEOUT_MS = 20_000;
+
+function objectUrl(config: SupabaseConfig, bucket: string, path: string): string {
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  return `${config.url}/storage/v1/object/${encodeURIComponent(bucket)}/${encoded}`;
+}
+
+/** Downloads a Storage object. Returns null when it does not exist or is not readable. */
+export async function downloadObject(
+  config: SupabaseConfig,
+  bucket: string,
+  path: string,
+  auth: RpcAuth,
+): Promise<Uint8Array | null> {
+  const response = await fetchWithTimeout(
+    config.fetch,
+    objectUrl(config, bucket, path),
+    { headers: authHeaders(config, auth) },
+    STORAGE_TIMEOUT_MS,
+    'Storage',
+  );
+  // Storage answers 400 or 404 for a missing (or invisible under RLS) object.
+  if (response.status === 404 || response.status === 400 || response.status === 403) {
+    await response.body?.cancel();
+    return null;
+  }
+  if (response.status === 401) throw unauthorized();
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw upstreamError(`Storage download failed (${response.status})`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** Deletes a Storage object; true when it was deleted. */
+export async function deleteObject(
+  config: SupabaseConfig,
+  bucket: string,
+  path: string,
+  auth: RpcAuth,
+): Promise<boolean> {
+  const response = await fetchWithTimeout(
+    config.fetch,
+    objectUrl(config, bucket, path),
+    { method: 'DELETE', headers: authHeaders(config, auth) },
+    STORAGE_TIMEOUT_MS,
+    'Storage',
+  );
+  await response.body?.cancel();
+  return response.ok;
+}

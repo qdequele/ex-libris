@@ -22,6 +22,8 @@ export const MERGE_SAME_BOX_IOU = 0.5;
 export const MERGE_OVERLAP_RATIO = 0.5;
 /** Title similarity under which two overlapping detections are kept apart. */
 export const MERGE_MIN_TITLE_SIMILARITY = 0.6;
+/** Two pieces of a spine cut by a tile edge share at least this much of their width. */
+export const MERGE_SAME_SPINE_AXIS_OVERLAP = 0.6;
 
 /** A book detected on a photo, box in fractions of the full photo. */
 export interface DetectedBook {
@@ -64,18 +66,50 @@ export function toPhotoDetections(
   });
 }
 
-function titleSimilarity(a: string | null, b: string | null): number {
-  if (!a || !b) return 0;
-  return tokenSimilarity(normalizeTitle(a).tokens, normalizeTitle(b).tokens);
+/** Titles that may be two readings of one spine (a different volume number never is). */
+function titlesAgree(a: string | null, b: string | null): boolean {
+  if (!a || !b) return true;
+  const ta = normalizeTitle(a);
+  const tb = normalizeTitle(b);
+  if (ta.volume !== null && tb.volume !== null && ta.volume !== tb.volume) return false;
+  // A reading cut by a tile edge is a prefix of the full one ("Germ" / "Germinal").
+  const ja = ta.tokens.join(' ');
+  const jb = tb.tokens.join(' ');
+  const [shorter, longer] = ja.length <= jb.length ? [ja, jb] : [jb, ja];
+  if (shorter.length >= 3 && longer.startsWith(shorter)) return true;
+  return tokenSimilarity(ta.tokens, tb.tokens) >= MERGE_MIN_TITLE_SIMILARITY;
+}
+
+/** Different volume numbers: two books, however the boxes overlap. */
+function differentVolumes(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const va = normalizeTitle(a).volume;
+  const vb = normalizeTitle(b).volume;
+  return va !== null && vb !== null && va !== vb;
+}
+
+/** Overlap of two boxes along one axis, over the smaller extent (0..1). */
+function axisOverlap(a0: number, a1: number, b0: number, b1: number): number {
+  const overlap = Math.min(a1, b1) - Math.max(a0, b0);
+  return overlap <= 0 ? 0 : overlap / Math.min(a1 - a0, b1 - b0);
 }
 
 function sameBook(a: DetectedBook, b: DetectedBook): boolean {
   if (!a.bbox || !b.bbox) return false;
+  if (differentVolumes(a.title, b.title)) return false;
   if (bboxIoU(a.bbox, b.bbox) >= MERGE_SAME_BOX_IOU) return true;
-  if (bboxOverlapRatio(a.bbox, b.bbox) < MERGE_OVERLAP_RATIO) return false;
-  // Overlapping boxes: the same spine when the titles agree, or when one side could not read it.
-  if (!a.title || !b.title) return true;
-  return titleSimilarity(a.title, b.title) >= MERGE_MIN_TITLE_SIMILARITY;
+  if (!titlesAgree(a.title, b.title)) return false;
+  if (bboxOverlapRatio(a.bbox, b.bbox) >= MERGE_OVERLAP_RATIO) return true;
+  // Two pieces of one spine cut by a tile edge along its length: same column (or row, for a
+  // lying book) and overlapping lengthwise. Side-by-side spines share little width: kept apart.
+  const [ax, ay, aw, ah] = a.bbox;
+  const [bx, by, bw, bh] = b.bbox;
+  const across = axisOverlap(ax, ax + aw, bx, bx + bw);
+  const along = axisOverlap(ay, ay + ah, by, by + bh);
+  const standing = ah + bh >= aw + bw;
+  return standing
+    ? across >= MERGE_SAME_SPINE_AXIS_OVERLAP && along > 0
+    : along >= MERGE_SAME_SPINE_AXIS_OVERLAP && across > 0;
 }
 
 function reliability(d: DetectedBook): number[] {

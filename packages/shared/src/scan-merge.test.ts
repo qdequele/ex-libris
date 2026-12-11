@@ -83,3 +83,22 @@ describe('mergeDetections', () => {
     expect(merged.map((d) => d.title)).toEqual(['A', 'B', 'C']);
   });
 });
+
+describe('mergeDetections across a horizontal tile edge', () => {
+  it('joins the two pieces of a tall spine', () => {
+    const merged = mergeDetections([
+      detection('Germinal', [0.31, 0.05, 0.06, 0.32], { partial: true }),
+      detection('Germinal', [0.31, 0.31, 0.06, 0.12], { partial: true }),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.bbox).toEqual([0.31, 0.05, expect.closeTo(0.06), expect.closeTo(0.38)]);
+  });
+
+  it('keeps two volumes of a series apart', () => {
+    const merged = mergeDetections([
+      detection('Harry Potter T.1', [0.1, 0.1, 0.05, 0.4]),
+      detection('Harry Potter T.2', [0.1, 0.1, 0.05, 0.4]),
+    ]);
+    expect(merged).toHaveLength(2);
+  });
+});
