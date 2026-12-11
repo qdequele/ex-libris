@@ -34,7 +34,7 @@ select set_config('test.me_kid', (select id::text from public.household_members 
 select set_config('test.me_fred', (select id::text from public.household_members where user_id = 'f2000000-0000-4000-8000-00000000000f'), true);
 
 select pg_temp.login('f2000000-0000-4000-8000-00000000000a');
-select set_config('test.germinal', (public.add_copy(p_title => 'Germinal', p_authors => '{Émile Zola}', p_ol_work_id => 'OL900001W', p_location => 'Salon', p_cover_url => 'https://covers.example/g.jpg'))::text, true);
+select set_config('test.germinal', (public.add_copy(p_title => 'Germinal', p_authors => '{Émile Zola}', p_ol_work_id => 'OL900001W', p_location => 'Salon', p_cover_url => 'https://covers.openlibrary.org/b/id/1-M.jpg'))::text, true);
 select set_config('test.germinal', (select id::text from public.copies where title_snapshot = 'Germinal' and household_id = current_setting('test.hh_l')::uuid), true);
 select public.add_copy(p_title => 'Nana', p_authors => '{Émile Zola}', p_ol_work_id => 'OL900002W', p_location => 'Chambre', p_cover_url => current_setting('test.hh_l') || '/cover.jpg');
 select public.lend_copy((select id from public.copies where title_snapshot = 'Nana' and household_id = current_setting('test.hh_l')::uuid), 'loan', p_to_name => 'Paulette');
@@ -65,7 +65,7 @@ select is((select array(select distinct k from fl, jsonb_array_elements(j->'item
   array['authors', 'availability', 'copy_id', 'cover_url', 'ol_work_id', 'title', 'work_key'], 'book fields and availability only');
 select ok((select j::text !~ '(Salon|Chambre|Paulette)' from fl), 'no location, no borrower');
 select is((select i->>'cover_url' from fl, jsonb_array_elements(j->'items') i where i->>'title' = 'Nana'), null, 'never a Storage path');
-select is((select i->>'cover_url' from fl, jsonb_array_elements(j->'items') i where i->>'title' = 'Germinal'), 'https://covers.example/g.jpg', 'an http cover is kept');
+select is((select i->>'cover_url' from fl, jsonb_array_elements(j->'items') i where i->>'title' = 'Germinal'), 'https://covers.openlibrary.org/b/id/1-M.jpg', 'an Open Library cover is kept');
 select is((select public.friend_library_copies(current_setting('test.hh_l')::uuid, 'zola')->>'total'), '2', 'search on authors');
 select is((select public.friend_library_copies(current_setting('test.hh_l')::uuid, 'germ')->'items'->0->>'title'), 'Germinal', 'search on title');
 select is((select jsonb_array_length(public.friend_library_copies(current_setting('test.hh_l')::uuid, null, 1, 1)->'items')), 1, 'paginated');

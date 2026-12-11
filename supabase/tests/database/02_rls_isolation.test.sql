@@ -42,7 +42,7 @@ select set_config('test.custom_copy_a', (select (public.add_copy(p_title => 'Car
 select set_config('test.alice_member', (select id::text from public.household_members where user_id = 'a0000000-0000-4000-8000-00000000000a' and household_id = current_setting('test.hh_a')::uuid), true);
 select public.set_read_status(current_setting('test.alice_member')::uuid, 'ol:OL45883W', 'read');
 select public.set_read_status(current_setting('test.lea')::uuid, 'ol:OL45883W', 'to_read');
-insert into public.reviews (member_id, work_key, rating) values (current_setting('test.alice_member')::uuid, 'ol:OL45883W', 5);
+select public.upsert_review(current_setting('test.alice_member')::uuid, 'ol:OL45883W', 5);
 insert into public.scan_sessions (id, household_id) values ('e0000000-0000-4000-8000-000000000001', current_setting('test.hh_a')::uuid);
 insert into public.scan_photos (id, session_id, storage_path) values ('e0000000-0000-4000-8000-000000000002', 'e0000000-0000-4000-8000-000000000001', 'scans/a/1.jpg');
 insert into public.scan_items (photo_id, raw_title) values ('e0000000-0000-4000-8000-000000000002', 'Le Petit Prince');

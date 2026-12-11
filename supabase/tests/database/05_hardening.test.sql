@@ -202,8 +202,7 @@ select throws_ok(
   $$ update public.reads set work_key = 'ol:OL1W' where member_id = current_setting('test.alice')::uuid $$,
   '42501', null, 'a read cannot be moved to another work'
 );
-insert into public.reviews (member_id, work_key, rating, visibility)
-values (current_setting('test.alice')::uuid, 'ol:OL45883W', 1, 'private');
+select public.upsert_review(current_setting('test.alice')::uuid, 'ol:OL45883W', 1, null, true);
 select throws_ok(
   $$ update public.reviews set member_id = current_setting('test.lea')::uuid
      where member_id = current_setting('test.alice')::uuid $$,
@@ -217,12 +216,10 @@ select is(
 -- ---------------------------------------------------------------------------------------------
 -- 7. Private reviews
 -- ---------------------------------------------------------------------------------------------
-insert into public.reviews (member_id, work_key, rating, visibility)
-values (current_setting('test.lea')::uuid, 'ol:OL45883W', 2, 'private');
+select public.upsert_review(current_setting('test.lea')::uuid, 'ol:OL45883W', 2, null, true);
 select pg_temp.logout();
 select pg_temp.login('a0000000-0000-4000-8000-00000000000b');
-insert into public.reviews (member_id, work_key, rating, visibility)
-values (current_setting('test.bob')::uuid, 'ol:OL45883W', 5, 'friends');
+select public.upsert_review(current_setting('test.bob')::uuid, 'ol:OL45883W', 5);
 select results_eq(
   $$ select member_id::text from public.reviews order by member_id $$,
   $$ select unnest(array[current_setting('test.bob'), current_setting('test.lea')]) order by 1 $$,
@@ -251,7 +248,7 @@ select set_config('test.custom_key', 'custom:' || current_setting('test.custom_b
 select pg_temp.login('a0000000-0000-4000-8000-00000000000a');
 select public.set_read_status(current_setting('test.alice')::uuid, current_setting('test.custom_key'), 'read');
 select public.set_read_status(current_setting('test.lea')::uuid, current_setting('test.custom_key'), 'to_read');
-insert into public.reviews (member_id, work_key, comment) values (current_setting('test.alice')::uuid, current_setting('test.custom_key'), 'Souvenirs');
+select public.upsert_review(current_setting('test.alice')::uuid, current_setting('test.custom_key'), null, 'Souvenirs');
 delete from public.copies where id = current_setting('test.custom_copy')::uuid;
 delete from public.custom_books where id = current_setting('test.custom_book')::uuid;
 select pg_temp.logout();

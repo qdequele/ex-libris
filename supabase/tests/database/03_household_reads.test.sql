@@ -129,11 +129,11 @@ select throws_ok(
 );
 update public.reads set status = 'to_read' where member_id = current_setting('test.alice')::uuid;
 select throws_ok(
-  $$ insert into public.reviews (member_id, work_key, rating) values (current_setting('test.alice')::uuid, 'ol:OL45883W', 1) $$,
-  '42501', null, 'Bob cannot review in Alice''s name'
+  $$ select public.upsert_review(current_setting('test.alice')::uuid, 'ol:OL45883W', 1) $$,
+  'PT404', 'member_not_found', 'Bob cannot review in Alice''s name'
 );
 select lives_ok(
-  $$ insert into public.reviews (member_id, work_key, rating) values (current_setting('test.bob')::uuid, 'ol:OL45883W', 4) $$,
+  $$ select public.upsert_review(current_setting('test.bob')::uuid, 'ol:OL45883W', 4) $$,
   'Bob reviews in his own name'
 );
 select throws_ok(
