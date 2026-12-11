@@ -87,10 +87,10 @@ describe('loan state', () => {
     }
   });
 
-  it('offers "marquer comme rendu" to the lender of an active loan only', () => {
+  it('offers "marquer comme rendu" on an active loan, to both sides', () => {
     expect(loanActions({ type: 'loan', status: 'active' }, 'lender').markReturned).toBe(true);
     expect(loanActions({ type: 'loan', status: 'active' }, 'borrower')).toEqual({
-      markReturned: false,
+      markReturned: true,
       cancel: false,
       respond: false,
     });

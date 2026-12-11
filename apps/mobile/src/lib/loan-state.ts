@@ -41,10 +41,8 @@ export function loanActions(loan: Pick<LoanLike, 'type' | 'status'>, role: LoanR
     case 'pending':
       return role === 'lender' ? { ...NO_ACTION, cancel: true } : { ...NO_ACTION, respond: true };
     case 'active':
-      // Only a loan is ever active; the lender records the return.
-      return role === 'lender' && loan.type === 'loan'
-        ? { ...NO_ACTION, markReturned: true }
-        : NO_ACTION;
+      // Only a loan is ever active; either side may record the return.
+      return loan.type === 'loan' ? { ...NO_ACTION, markReturned: true } : NO_ACTION;
     case 'returned':
     case 'completed':
     case 'cancelled':

@@ -1,9 +1,11 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useMyLoans } from '@/hooks/use-phase3';
+import { afterLoanWrite, useMyLoans } from '@/hooks/use-phase3';
 import { errorMessage } from '@/lib/error-message';
-import { allLoans } from '@/lib/loans';
+import { allLoans, returnLoan } from '@/lib/loans';
 import { loanActions } from '@/lib/loan-state';
 import { strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
@@ -13,12 +15,23 @@ import { Button } from './button';
 import { loanStateLines, useRespondToLoan } from './copy-loan';
 import { StateMessage } from './state-message';
 
+/** Who lent it, for the confirmation. */
+function lenderOf(loan: { lender_name: string | null }): string {
+  return loan.lender_name ?? strings.notifications.yourFriend;
+}
+
 /** A copy lent to me: what it is, who lent it, until when. Not editable: it is not mine. */
 export function BorrowedCopy({ loanId }: { loanId: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const loans = useMyLoans();
   const respond = useRespondToLoan();
+  const giveBack = useMutation({
+    mutationFn: (id: string) => returnLoan(id),
+    onSuccess: () => router.back(),
+    onSettled: () => afterLoanWrite(),
+    onError: (error) => Alert.alert(errorMessage(error)),
+  });
 
   if (loans.isPending) return <StateMessage message={strings.common.loading} loading />;
   if (loans.isError) {
@@ -82,6 +95,24 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
               onPress={() => respond.mutate({ loanId: loan.id, accept: false })}
             />
           </View>
+        ) : null}
+        {actions.markReturned ? (
+          <Button
+            label={strings.loan.markReturned}
+            icon="arrow.uturn.backward"
+            variant="secondary"
+            loading={giveBack.isPending}
+            onPress={() =>
+              Alert.alert(
+                strings.loan.givenBackTitle,
+                strings.loan.givenBackMessage(lenderOf(loan)),
+                [
+                  { text: strings.common.cancel, style: 'cancel' },
+                  { text: strings.loan.markReturned, onPress: () => giveBack.mutate(loan.id) },
+                ],
+              )
+            }
+          />
         ) : null}
         <Text style={[typography.meta, { color: colors.inkFaint }]}>{strings.loan.readOnly}</Text>
       </View>

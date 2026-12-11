@@ -5,7 +5,7 @@ import { syncLibraryIndex } from '@/lib/copies';
 import { fetchMyInvites } from '@/lib/invites';
 import { countCopiesByHousehold, fetchFriends, setActiveHousehold } from '@/lib/libraries';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
-import { fetchMyLoans } from '@/lib/loans';
+import { allLoans, fetchMyLoans } from '@/lib/loans';
 import { fetchNotifications } from '@/lib/notifications';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { resetSearchClient } from '@/lib/search';
@@ -34,10 +34,17 @@ export function useLibraryCounts(householdIds: readonly string[]) {
   });
 }
 
+/** While a proposal waits on the other side, its answer is fetched sooner than the notification poll. */
+const PENDING_LOAN_POLL_MS = 10 * 1000;
+
 export function useMyLoans() {
   return useQuery({
     queryKey: queryKeys.myLoans,
     queryFn: ({ signal }) => fetchMyLoans(signal),
+    refetchInterval: (query) =>
+      query.state.data && allLoans(query.state.data).some((loan) => loan.status === 'pending')
+        ? PENDING_LOAN_POLL_MS
+        : false,
   });
 }
 
@@ -72,21 +79,28 @@ export function useNotifications() {
   useEffect(() => {
     if (query.data === undefined) return;
     const first = seen.current === undefined;
-    if (!first && newest !== seen.current) {
-      for (const queryKey of [
-        queryKeys.context,
-        queryKeys.myInvites,
-        queryKeys.myLoans,
-        queryKeys.friends,
-        ['library'],
-      ]) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-    }
+    if (!first && newest !== seen.current) void refreshAfterRemoteChange();
     seen.current = newest;
   }, [newest, query.data]);
 
   return query;
+}
+
+/**
+ * Someone else changed shared state (joined, accepted, returned...). Their write queued index
+ * updates for my libraries too: flush the outbox, then refetch what it may concern.
+ */
+async function refreshAfterRemoteChange(): Promise<void> {
+  await syncLibraryIndex();
+  const keys: (readonly unknown[])[] = [
+    queryKeys.context,
+    queryKeys.myInvites,
+    queryKeys.myLoans,
+    queryKeys.friends,
+    ['library'],
+    ['copy'],
+  ];
+  await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 /** Everything a loan changes: my loans, the copy, its provenance and the library list. */

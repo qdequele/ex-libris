@@ -101,7 +101,7 @@ export default function LendSheet() {
         />
         <TextField
           label={strings.lend.nameLabel}
-          hint={strings.lend.nameHint}
+          hint={type === 'gift' ? strings.lend.giftNameHint : strings.lend.nameHint}
           value={name}
           onChangeText={(text) => {
             setName(text);
