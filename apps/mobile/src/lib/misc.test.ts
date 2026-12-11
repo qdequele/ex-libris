@@ -24,10 +24,11 @@ describe('appErrorKind', () => {
 });
 
 describe('needsOnboarding', () => {
-  it('is true until the profile is updated', () => {
-    const created_at = '2026-12-11T10:00:00.000+00:00';
-    expect(needsOnboarding({ created_at, updated_at: '2026-12-11T10:00:00+00:00' })).toBe(true);
-    expect(needsOnboarding({ created_at, updated_at: '2026-12-11T10:05:00+00:00' })).toBe(false);
+  it('is true until onboarded_at is set', () => {
+    const profile = { id: 'p' };
+    expect(needsOnboarding({ profile, onboardedAt: null })).toBe(true);
+    expect(needsOnboarding({ profile, onboardedAt: '2026-12-11T10:05:00+00:00' })).toBe(false);
+    expect(needsOnboarding({ profile: null, onboardedAt: null })).toBe(false);
   });
 });
 

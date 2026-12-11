@@ -33,7 +33,7 @@ function RootNavigator() {
   const context = useMyContext(signedIn);
 
   const hasContext = !!context.data?.profile && context.data.households.length > 0;
-  const firstRun = context.data?.profile ? needsOnboarding(context.data.profile) : false;
+  const firstRun = context.data ? needsOnboarding(context.data) : false;
   const ready = status === 'signed-out' || (signedIn && !context.isPending);
 
   useEffect(() => {

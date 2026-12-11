@@ -101,8 +101,8 @@ export async function setReadStatus(
   const { error } = await supabase.rpc('set_read_status', {
     p_member_id: memberId,
     p_work_key: workKey,
-    // The RPC clears the status on null; the generated type does not say it is nullable.
-    p_status: status as string,
+    // Omitted (null): the RPC clears the status.
+    p_status: status ?? undefined,
   });
   if (error) throw error;
 }

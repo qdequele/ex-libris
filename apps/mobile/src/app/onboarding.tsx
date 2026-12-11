@@ -41,8 +41,8 @@ export default function OnboardingScreen() {
       if (household.role === 'owner' && cleanedHouseholdName !== household.name) {
         await renameHousehold(household.id, cleanedHouseholdName);
       }
-      // Always update the profile, even unchanged: it marks the onboarding as done.
-      await updateMyProfile({ displayName: cleanedName });
+      // Also marks the onboarding as done (`onboarded_at`).
+      await updateMyProfile({ displayName: cleanedName, onboarded: true });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
     onError: () => {
