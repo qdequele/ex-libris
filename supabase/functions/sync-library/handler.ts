@@ -17,7 +17,12 @@ export interface SyncLibraryDeps {
   triggerBudgetMs?: number;
 }
 
-const ClaimSchema = z.array(z.object({ claim_id: z.uuid(), copy_ids: z.array(z.uuid()) }));
+// `z.guid()`: any UUID-shaped id, as Postgres accepts (an RFC-only check would reject the whole
+// batch after it was leased).
+const ClaimSchema = z.array(z.object({ claim_id: z.guid(), copy_ids: z.array(z.guid()) }));
+const DocumentRowsSchema = z.array(
+  z.object({ copy_id: z.guid(), document: z.unknown(), error: z.string().nullable() }),
+);
 
 export function outboxStore(supabase: SupabaseConfig): OutboxStore {
   return {
@@ -35,7 +40,26 @@ export function outboxStore(supabase: SupabaseConfig): OutboxStore {
       return { claimId: row.claim_id, copyIds: row.copy_ids };
     },
     async documents(copyIds) {
-      return rpc<unknown[]>(supabase, 'library_documents', { p_copy_ids: copyIds }, 'service_role');
+      const rows = DocumentRowsSchema.safeParse(
+        await rpc(supabase, 'sync_library_documents', { p_copy_ids: copyIds }, 'service_role'),
+      );
+      if (!rows.success) throw upstreamError('Unexpected answer of sync_library_documents');
+      return rows.data.map((row) => ({
+        copyId: row.copy_id,
+        document: row.document ?? null,
+        error: row.error,
+      }));
+    },
+    async deadLetter(claimId, entries) {
+      return rpc<number>(
+        supabase,
+        'sync_library_dead_letter',
+        {
+          p_claim_id: claimId,
+          p_entries: entries.map((entry) => ({ copy_id: entry.copyId, reason: entry.reason })),
+        },
+        'service_role',
+      );
     },
     async ack(claimId) {
       return rpc<number>(supabase, 'sync_library_ack', { p_claim_id: claimId }, 'service_role');

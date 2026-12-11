@@ -76,9 +76,12 @@ export function parseWorkKey(key: string): ParsedWorkKey | null {
  * Member ids are `household_members.id` (a profile, possibly managed), not user ids.
  */
 export const LibraryDocSchema = z.object({
-  /** `copies.id`. */
-  id: z.uuid(),
-  household_id: z.uuid(),
+  /**
+   * `copies.id`. Any UUID-shaped id (`z.guid()`), not only RFC 9562 ones: Postgres accepts ids
+   * such as `11111111-1111-1111-1111-111111111111`, and one such row must not stop the sync.
+   */
+  id: z.guid(),
+  household_id: z.guid(),
   work_key: WorkKeySchema,
   ol_work_id: z.string().regex(OL_WORK_ID_REGEX).nullable(),
   isbn: z.string().nullable(),
@@ -90,9 +93,9 @@ export const LibraryDocSchema = z.object({
   added_via: AddedViaSchema,
   /** Unix seconds. */
   created_at: z.number().int(),
-  read_by: z.array(z.uuid()),
-  reading_by: z.array(z.uuid()),
-  to_read_by: z.array(z.uuid()),
+  read_by: z.array(z.guid()),
+  reading_by: z.array(z.guid()),
+  to_read_by: z.array(z.guid()),
   /** Average rating (1..5) of the household's reviews of the work; null without ratings. */
   rating_avg: z.number().nullable(),
   /** Name of the current borrower; always null before Phase 3. */
