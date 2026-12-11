@@ -5,7 +5,7 @@ import { DEFAULT_MATCH_THRESHOLDS, type CatalogueHit, type DetectedBook } from '
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FixtureVision } from '../../../supabase/functions/_shared/vision/fixture.ts';
 import type { VisionImageInput } from '../../../supabase/functions/_shared/vision/types.ts';
-import { splitOf } from './annotations.ts';
+import { listPhotos, splitOf } from './annotations.ts';
 import { catalogueConfig, loadEnv, parseEnvFile, visionApiKey } from './env.ts';
 import { resolveModels, scorePrepared, type PreparedPhoto } from './run.ts';
 import { AMBIGUOUS_GRID, MATCHED_GRID, combinations, parseThresholds, sweep } from './sweep.ts';
@@ -197,5 +197,23 @@ describe('sweep', () => {
       minMargin: 0.08,
     });
     expect(() => parseThresholds({ minMargn: 0.08 })).toThrow(/thresholds file/);
+  });
+});
+
+describe('listPhotos', () => {
+  it('keeps one file per photo, the JPEG rather than the HEIC', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'eval-photos-'));
+    try {
+      for (const file of ['IMG_1.HEIC', 'IMG_1.jpeg', 'IMG_2.heic', 'notes.txt']) {
+        await writeFile(join(dir, file), '');
+      }
+      const photos = await listPhotos(dir);
+      expect(photos.map((photo) => photo.imagePath.slice(dir.length + 1))).toEqual([
+        'IMG_1.jpeg',
+        'IMG_2.heic',
+      ]);
+    } finally {
+      await rm(dir, { recursive: true });
+    }
   });
 });

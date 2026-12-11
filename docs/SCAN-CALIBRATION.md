@@ -69,6 +69,24 @@ Vérifié : tests sur les réponses simulées, parcours complet sur une photo de
 relecture, réglage, brouillon) et un vrai appel à `anthropic/claude-haiku-5-5` via le Gateway,
 rapproché sur Cinemax.
 
+## Premiers constats (2026-12-11, 7 photos, brouillons Opus 5.5)
+
+- **Coût des brouillons** : 84 appels (12 tuiles par photo de 24 mégapixels), 293 000 jetons en
+  entrée et 58 000 en sortie, 3 min 30 en tout.
+- **Le découpage en tuiles double les livres hauts.** Une photo en portrait est coupée en 4 rangées :
+  un dos traverse le bord de deux tuiles, la tuile du haut lit le titre (« One Piece 15 »), celle du
+  bas l'auteur et le numéro (« ON... 15 — Eiichiro Oda »). La fusion n'assemble deux morceaux que si
+  leurs textes concordent : sur la photo IMG_7529 (20 livres), le brouillon en liste 39. C'est une
+  erreur du scan lui-même, pas seulement des brouillons : l'utilisateur verrait les doublons dans la
+  revue.
+- **Un premier essai de correction** (assembler deux morceaux coupés alignés dans la même colonne,
+  quels que soient leurs textes) ramène les 239 lignes à 134 mais perd des livres : la boîte fusionnée
+  s'élargit et happe des voisins, et les boîtes de deux tuiles voisines sont décalées d'environ une
+  demi-largeur de dos. Piste retenue : apparier les morceaux de part et d'autre de chaque bord de
+  tuile dans l'ordre de l'étagère (les dos gardent leur ordre d'une tuile à l'autre), puis mesurer
+  avec les annotations. Annulé en attendant ; les brouillons gardent donc des doublons à supprimer.
+- **7 photos** au lieu de 15 à 20 : une seule (IMG_7530) tombe dans le tiers mis de côté.
+
 ## Les mesures (avec la clé et les photos)
 
 1. **Deux groupes** : deux tiers des photos servent au réglage (`--split train`), un tiers est mis

@@ -32,6 +32,8 @@ export interface AnnotatedPhoto {
 }
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.heic']);
+/** Kept first when a photo exists in several formats (sharp may not decode HEIC). */
+const IMAGE_PREFERENCE = ['.jpg', '.jpeg', '.png', '.heic'];
 
 /** A photo of the directory, with its annotation when it has one. */
 export interface ShelfPhoto {
@@ -48,10 +50,22 @@ export async function listPhotos(dir: string): Promise<ShelfPhoto[]> {
   } catch {
     throw new Error(`Directory not found: ${dir}`);
   }
-  const photos: ShelfPhoto[] = [];
+  // One file per photo: the iPhone export often leaves a JPEG next to the HEIC, same name.
+  const byName = new Map<string, string>();
   for (const entry of entries.sort()) {
-    if (!IMAGE_EXTENSIONS.has(extname(entry).toLowerCase())) continue;
+    const extension = extname(entry).toLowerCase();
+    if (!IMAGE_EXTENSIONS.has(extension)) continue;
     const name = basename(entry, extname(entry));
+    const kept = byName.get(name);
+    if (
+      !kept ||
+      IMAGE_PREFERENCE.indexOf(extension) < IMAGE_PREFERENCE.indexOf(extname(kept).toLowerCase())
+    ) {
+      byName.set(name, entry);
+    }
+  }
+  const photos: ShelfPhoto[] = [];
+  for (const [name, entry] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     let raw: string | null = null;
     try {
       raw = await readFile(join(dir, `${name}.json`), 'utf8');
