@@ -85,6 +85,29 @@ rapproché sur Cinemax.
   demi-largeur de dos. Piste retenue : apparier les morceaux de part et d'autre de chaque bord de
   tuile dans l'ordre de l'étagère (les dos gardent leur ordre d'une tuile à l'autre), puis mesurer
   avec les annotations. Annulé en attendant ; les brouillons gardent donc des doublons à supprimer.
+- **Quatre modèles sur les 7 photos, avant annotation** (réponses gardées ; coût réel relevé dans
+  l'usage du Gateway). « Fragments » : lignes de moins de 6 lettres ou coupées par « … ».
+
+  | Modèle           | Coût par photo | Lignes lisibles | Fragments | Illisibles | Numéros de One Piece lus |
+  | ---------------- | -------------- | --------------- | --------- | ---------- | ------------------------ |
+  | Opus 5.5         | 0,33 $         | 239             | 102       | 37         | 22 morceaux sur 22       |
+  | Sonnet 5.5       | 0,15 $         | 270             | 89        | 27         | 14 sur 15                |
+  | Haiku 5.5        | 0,01 $         | 274             | 117       | 47         | 7 sur 21                 |
+  | Gemini 3.8 Flash | —              | —               | —         | —          | —                        |
+
+  Gemini 3.8 Flash a échoué sur 6 photos sur 7 (HTTP 429 et 503 du Gateway) : à refaire plus tard.
+  Sonnet lit autant qu'Opus pour moins de la moitié du prix ; Haiku perd les numéros de tome. À
+  confirmer avec les annotations.
+
+- **Le rapprochement est le goulot, pas le modèle** : quel que soit le modèle, 14 à 21 lignes
+  seulement sont « trouvé » d'office, et plusieurs à tort, sur des titres courts ou génériques
+  (« Last Man 2 » → Mary Shelley, « Clair Obscur: Expédition 33 » → Cocteau, « STAN » → Stan
+  Collymore). One Piece est rangé sous un nom d'auteur en japonais dans le catalogue.
+- **La reconnaissance de texte d'Apple** (Vision, sur l'appareil, essayée sur le Mac) lit presque
+  tous les dos imprimés normalement de IMG_7528, titre et auteur, sur la photo entière et en 0,3 s,
+  sans tuiles ni doublons ; elle rate les numéros de tome stylisés et les logos de IMG_7529. Piste :
+  elle d'abord, gratuitement et sans envoyer la photo, le modèle de vision pour le reste. Demande un
+  module natif (pas Expo Go) et un regroupement des lignes par dos.
 - **7 photos** au lieu de 15 à 20 : une seule (IMG_7530) tombe dans le tiers mis de côté.
 
 ## Les mesures (avec la clé et les photos)
