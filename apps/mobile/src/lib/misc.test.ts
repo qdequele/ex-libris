@@ -25,10 +25,10 @@ describe('appErrorKind', () => {
 
 describe('needsOnboarding', () => {
   it('is true until onboarded_at is set', () => {
-    const profile = { id: 'p' };
-    expect(needsOnboarding({ profile, onboardedAt: null })).toBe(true);
-    expect(needsOnboarding({ profile, onboardedAt: '2026-12-11T10:05:00+00:00' })).toBe(false);
-    expect(needsOnboarding({ profile: null, onboardedAt: null })).toBe(false);
+    expect(needsOnboarding({ profile: { onboarded_at: null } })).toBe(true);
+    expect(needsOnboarding({ profile: {} })).toBe(true);
+    expect(needsOnboarding({ profile: { onboarded_at: '2026-12-11T10:05:00+00:00' } })).toBe(false);
+    expect(needsOnboarding({ profile: null })).toBe(false);
   });
 });
 

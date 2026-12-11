@@ -1,71 +1,74 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   formatInviteCode,
   inviteLink,
   normalizeInviteCode,
-  parseInviteInput,
-  parseInviteLink,
-} from './invite-code';
+  type LoanStatus,
+  type LoanType,
+} from '@exlibris/shared';
+import { describe, expect, it } from 'vitest';
+
+import { parseInviteInput, parseInviteLink } from './invite-code';
 import {
   canLendCopy,
   daysLate,
   isOverdue,
   loanActions,
+  roleOf,
   segmentLoans,
   todayIso,
   type LoanRole,
-  type LoanStatus,
-  type LoanType,
 } from './loan-state';
 import { routeForNotification } from './notification-routes';
 import { formatMemberStat, rankMembers, readPercent } from './reading-stats';
 
-describe('invite codes', () => {
-  it('normalises spaces, case and dashes', () => {
-    expect(normalizeInviteCode(' k7qm-2xpa ')).toBe('K7QM2XPA');
-    expect(normalizeInviteCode('K7QM 2XPA')).toBe('K7QM2XPA');
-    expect(normalizeInviteCode('k7qm–2xpa')).toBe('K7QM2XPA');
-    expect(normalizeInviteCode('k7.qm_2x pa')).toBe('K7QM2XPA');
-  });
-
-  it('formats a code in groups of four', () => {
-    expect(formatInviteCode('k7qm2xpa')).toBe('K7QM 2XPA');
-    expect(formatInviteCode('ABCDEF')).toBe('ABCD EF');
-  });
+describe('invite links and codes', () => {
+  const token = 'a'.repeat(48);
 
   it('reads the token of both link forms', () => {
-    expect(parseInviteLink('exlibris://invite/abc123')).toBe('abc123');
-    expect(parseInviteLink('exlibris:///invite/abc123')).toBe('abc123');
-    expect(parseInviteLink('exp://192.168.1.12:8090/--/invite/abc123')).toBe('abc123');
-    expect(parseInviteLink('exp://127.0.0.1:8090/--/invite/abc123?foo=1#x')).toBe('abc123');
-    expect(parseInviteLink('/invite/abc123')).toBe('abc123');
-    expect(parseInviteLink('https://exlibris.app/invite/abc123/')).toBe('abc123');
-    expect(inviteLink('abc123')).toBe('exlibris://invite/abc123');
-    expect(parseInviteLink(inviteLink('abc123'))).toBe('abc123');
+    expect(parseInviteLink(`exlibris://invite/${token}`)).toBe(token);
+    expect(parseInviteLink(`exlibris:///invite/${token}`)).toBe(token);
+    expect(parseInviteLink(`exp://192.168.1.12:8090/--/invite/${token}`)).toBe(token);
+    expect(parseInviteLink(`exp://127.0.0.1:8090/--/invite/${token}?foo=1#x`)).toBe(token);
+    expect(parseInviteLink(`/invite/${token}`)).toBe(token);
+    expect(parseInviteLink(`https://exlibris.app/invite/${token}/`)).toBe(token);
+    expect(parseInviteLink(inviteLink(token))).toBe(token);
   });
 
   it('rejects other links', () => {
     expect(parseInviteLink('exlibris://library/abc')).toBeNull();
     expect(parseInviteLink('exlibris://invite/')).toBeNull();
     expect(parseInviteLink('exlibris://invite/abc/def')).toBeNull();
-    expect(parseInviteLink('K7QM 2XPA')).toBeNull();
+    expect(parseInviteLink('ABCDE-FGHJK')).toBeNull();
     expect(parseInviteLink('')).toBeNull();
   });
 
+  it('normalises a typed code: spaces, case and dashes', () => {
+    expect(parseInviteInput(' abcde-fghjk ')).toBe('ABCDEFGHJK');
+    expect(parseInviteInput('ABCDE FGHJK')).toBe('ABCDEFGHJK');
+    expect(parseInviteInput('abcde–fghjk')).toBe('ABCDEFGHJK');
+    expect(normalizeInviteCode('ab cd-ef')).toBe('ABCDEF');
+    expect(formatInviteCode('abcdefghjk')).toBe('ABCDE-FGHJK');
+  });
+
   it('tells a pasted link from a typed code', () => {
-    expect(parseInviteInput('exlibris://invite/abc123')).toEqual({
-      kind: 'token',
-      value: 'abc123',
-    });
-    expect(parseInviteInput('  Rejoins-moi : ')).toBeNull();
-    expect(parseInviteInput('k7qm-2xpa')).toEqual({ kind: 'code', value: 'K7QM2XPA' });
-    expect(parseInviteInput('ab')).toBeNull();
+    expect(parseInviteInput(`exp://127.0.0.1:8090/--/invite/${token}`)).toBe(token);
+    expect(parseInviteInput(`exlibris://invite/${token}`)).toBe(token);
+    expect(parseInviteInput('Rejoins-moi')).toBeNull();
+    expect(parseInviteInput('ABCDE')).toBeNull();
+    // I, L, O, 0 and 1 are not in the code alphabet.
+    expect(parseInviteInput('ABCDE-FGHJ1')).toBeNull();
   });
 });
 
 describe('loan state', () => {
-  const statuses: LoanStatus[] = ['pending', 'active', 'returned', 'completed', 'cancelled'];
+  const statuses: LoanStatus[] = [
+    'pending',
+    'active',
+    'returned',
+    'completed',
+    'cancelled',
+    'declined',
+  ];
 
   it('offers cancel to the lender and an answer to the recipient while pending', () => {
     for (const type of ['loan', 'gift'] as LoanType[]) {
@@ -93,7 +96,7 @@ describe('loan state', () => {
   });
 
   it('offers nothing once finished', () => {
-    for (const status of ['returned', 'completed', 'cancelled'] as LoanStatus[]) {
+    for (const status of ['returned', 'completed', 'cancelled', 'declined'] as LoanStatus[]) {
       for (const role of ['lender', 'borrower'] as LoanRole[]) {
         expect(Object.values(loanActions({ type: 'loan', status }, role))).toEqual([
           false,
@@ -131,29 +134,30 @@ describe('loan state', () => {
   it('sorts loans into the Prêts segments', () => {
     const make = (
       id: string,
-      role: LoanRole,
+      direction: 'lent' | 'borrowed',
       status: LoanStatus,
       due_date: string | null = null,
       created_at = '2026-12-01T10:00:00Z',
-    ) => ({ id, role, status, type: 'loan' as const, due_date, created_at });
+    ) => ({ id, direction, status, type: 'loan' as const, due_date, created_at });
     const result = segmentLoans(
       [
-        make('a', 'lender', 'active', '2026-12-20'),
-        make('b', 'lender', 'active', '2026-12-01'),
-        make('c', 'lender', 'pending'),
-        make('d', 'borrower', 'active'),
-        make('e', 'borrower', 'pending'),
-        make('f', 'lender', 'returned', null, '2026-11-01T10:00:00Z'),
-        make('g', 'borrower', 'cancelled', null, '2026-11-20T10:00:00Z'),
+        make('a', 'lent', 'active', '2026-12-20'),
+        make('b', 'lent', 'active', '2026-12-01'),
+        make('c', 'lent', 'pending'),
+        make('d', 'borrowed', 'active', '2026-12-05'),
+        make('e', 'borrowed', 'pending'),
+        make('f', 'lent', 'returned', null, '2026-11-01T10:00:00Z'),
+        make('g', 'borrowed', 'declined', null, '2026-11-20T10:00:00Z'),
       ],
       '2026-12-11',
     );
     const ids = (list: { id: string }[]) => list.map((loan) => loan.id);
     expect(ids(result.lent)).toEqual(['b', 'a', 'c']);
-    expect(ids(result.overdue)).toEqual(['b']);
+    expect(ids(result.overdue)).toEqual(['b', 'd']);
     expect(ids(result.borrowed)).toEqual(['d']);
     expect(ids(result.toAnswer)).toEqual(['e']);
     expect(ids(result.history)).toEqual(['g', 'f']);
+    expect(roleOf({ direction: 'borrowed' })).toBe('borrower');
   });
 });
 
@@ -191,26 +195,24 @@ describe('reading stats', () => {
 
 describe('notification routes', () => {
   it('leads to the right screen', () => {
-    expect(routeForNotification({ type: 'loan_returned', data: { copy_id: 'c1' } })).toEqual({
-      pathname: '/library/[copyId]',
-      params: { copyId: 'c1' },
-    });
-    expect(routeForNotification({ type: 'loan_accepted', data: {} })).toEqual({
+    expect(routeForNotification({ type: 'loan_returned', payload: { loan_id: 'l' } })).toEqual({
       pathname: '/loans',
       params: { segment: 'lent' },
     });
-    expect(routeForNotification({ type: 'gift_proposed', data: { loan_id: 'l' } })).toEqual({
+    expect(routeForNotification({ type: 'loan_received', payload: {} })).toEqual({
       pathname: '/loans',
     });
-    expect(routeForNotification({ type: 'loan_overdue', data: {} })).toEqual({
-      pathname: '/loans',
-      params: { segment: 'overdue' },
-    });
-    expect(routeForNotification({ type: 'member_joined', data: { household_id: 'h' } })).toEqual({
-      pathname: '/settings/library',
-      params: { householdId: 'h' },
-    });
-    expect(routeForNotification({ type: 'friend_added', data: {} })).toBeNull();
-    expect(routeForNotification({ type: 'something_new', data: {} })).toBeNull();
+    expect(routeForNotification({ type: 'return_reminder', payload: { kind: 'overdue' } })).toEqual(
+      { pathname: '/loans', params: { segment: 'overdue' } },
+    );
+    expect(
+      routeForNotification({ type: 'return_reminder', payload: { kind: 'due_tomorrow' } }),
+    ).toEqual({ pathname: '/loans', params: { segment: 'borrowed' } });
+    expect(
+      routeForNotification({ type: 'household_joined', payload: { household_id: 'h' } }),
+    ).toEqual({ pathname: '/settings/library', params: { householdId: 'h' } });
+    expect(
+      routeForNotification({ type: 'invite_accepted', payload: { invite_type: 'friend' } }),
+    ).toBeNull();
   });
 });

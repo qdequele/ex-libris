@@ -1,44 +1,23 @@
-/**
- * Invitation codes and links. Every invite has a long token (carried by the link
- * `exlibris://invite/{token}`) and a short code to type. Pure.
- */
-
-export const INVITE_SCHEME = 'exlibris';
-
-/** The link shared with an invitation. */
-export function inviteLink(token: string): string {
-  return `${INVITE_SCHEME}://invite/${encodeURIComponent(token)}`;
-}
+import { parseInviteInput as parseSharedInviteInput } from '@exlibris/shared';
 
 /**
- * A typed or pasted code as the server expects it: no spaces, dashes, dots or underscores,
- * upper case. "k7qm-2xpa " and "K7QM 2XPA" are the same code.
+ * Invitation links as the app receives them. Every invite has a long token (carried by the link
+ * `exlibris://invite/{token}`) and a short code to type; the shared module (`invites.ts`) owns
+ * the code format (`normalizeInviteCode`, `formatInviteCode`, `inviteLink`). This module adds
+ * the link forms of Expo Go and of expo-router. Pure.
  */
-export function normalizeInviteCode(input: string): string {
-  return input
-    .normalize('NFKC')
-    .replace(/[\s\-‐‑‒–—_.·]/g, '')
-    .toUpperCase();
-}
-
-/** A code shown to be read aloud or copied: groups of four ("K7QM 2XPA"). */
-export function formatInviteCode(code: string): string {
-  const clean = normalizeInviteCode(code);
-  return clean.match(/.{1,4}/g)?.join(' ') ?? clean;
-}
 
 const TOKEN_CHARS = /^[A-Za-z0-9_-]+$/;
 
 /**
  * The token of an invitation link, or null. Accepts the app link (`exlibris://invite/T`,
- * `exlibris:///invite/T`), the Expo Go form (`exp://host:8081/--/invite/T`), a web link ending
+ * `exlibris:///invite/T`), the Expo Go form (`exp://host:8090/--/invite/T`), a web link ending
  * in `/invite/T` and a bare path (`/invite/T`, what expo-router hands to `+native-intent`).
  * A query string or fragment is ignored.
  */
 export function parseInviteLink(input: string): string | null {
   const value = input.trim();
-  if (value === '') return null;
-  if (/\s/.test(value)) return null;
+  if (value === '' || /\s/.test(value)) return null;
   const withoutQuery = value.split(/[?#]/)[0] ?? '';
   // `exlibris://invite/T`: `invite` is the host; otherwise it is the last path segment but one.
   const match = /(?:^|\/)invite\/([^/]+)\/?$/.exec(withoutQuery);
@@ -53,15 +32,10 @@ export function parseInviteLink(input: string): string | null {
 }
 
 /**
- * What the person typed or pasted in "J'ai un code d'invitation": a whole link gives its token,
- * anything else is a code. Null when nothing usable is left.
+ * What the person typed or pasted in "J'ai un code d'invitation", as `preview_invite` and
+ * `accept_invite` take it: the token of a pasted link (any form), else the normalised code.
+ * Null when the text is neither.
  */
-export function parseInviteInput(
-  input: string,
-): { kind: 'token'; value: string } | { kind: 'code'; value: string } | null {
-  const token = parseInviteLink(input);
-  if (token) return { kind: 'token', value: token };
-  const code = normalizeInviteCode(input);
-  if (code.length < 4 || !/^[A-Z0-9]+$/.test(code)) return null;
-  return { kind: 'code', value: code };
+export function parseInviteInput(input: string): string | null {
+  return parseInviteLink(input) ?? parseSharedInviteInput(input);
 }

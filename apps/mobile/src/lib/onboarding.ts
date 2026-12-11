@@ -4,10 +4,9 @@
  * device.
  */
 export function needsOnboarding(context: {
-  profile: unknown;
-  onboardedAt: string | null;
+  profile: { onboarded_at?: string | null } | null;
 }): boolean {
-  return context.profile !== null && context.onboardedAt === null;
+  return context.profile !== null && !context.profile.onboarded_at;
 }
 
 let pendingScanStart = false;

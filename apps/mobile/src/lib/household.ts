@@ -1,27 +1,13 @@
 import { MyContextSchema, type LibraryVisibility, type MyContext } from '@exlibris/shared';
-import { z } from 'zod';
-
 import { supabase } from './supabase';
 
-/**
- * `get_my_context` plus `onboarded_at` of the caller's profile, which the shared
- * `ProfileSchema` does not declare (and so strips): it is read from the raw payload.
- */
-export type MyContextWithOnboarding = MyContext & { onboardedAt: string | null };
-
-const OnboardedSchema = z.object({
-  profile: z.object({ onboarded_at: z.string().nullable().optional() }).nullable(),
-});
-
-export async function fetchMyContext(signal?: AbortSignal): Promise<MyContextWithOnboarding> {
+/** Profile (with `onboarded_at`), libraries and members of the caller. */
+export async function fetchMyContext(signal?: AbortSignal): Promise<MyContext> {
   let request = supabase.rpc('get_my_context');
   if (signal) request = request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
-  const context = MyContextSchema.parse(data);
-  const onboarded = OnboardedSchema.safeParse(data);
-  const onboardedAt = onboarded.success ? (onboarded.data.profile?.onboarded_at ?? null) : null;
-  return { ...context, onboardedAt };
+  return MyContextSchema.parse(data);
 }
 
 export async function updateMyProfile(changes: {
