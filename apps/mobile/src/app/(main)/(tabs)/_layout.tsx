@@ -6,7 +6,7 @@ import { useColors } from '@/theme';
 // Without it the first route in alphabetical order (add) would open first.
 export const unstable_settings = { initialRouteName: 'library' };
 
-/** Bibliothèque, Ajouter, Réglages. Prêts (Phase 3) and Amis (Phase 4) come later. */
+/** Bibliothèque, Ajouter, Prêts, Réglages. Amis (Phase 4) comes later. */
 export default function TabsLayout() {
   const colors = useColors();
   return (
@@ -20,6 +20,12 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="add">
         <NativeTabs.Trigger.Icon sf={{ default: 'plus.circle', selected: 'plus.circle.fill' }} />
         <NativeTabs.Trigger.Label>{strings.tabs.add}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="loans">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'arrow.left.arrow.right', selected: 'arrow.left.arrow.right' }}
+        />
+        <NativeTabs.Trigger.Label>{strings.tabs.loans}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
         <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} />

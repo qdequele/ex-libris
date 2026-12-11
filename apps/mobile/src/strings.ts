@@ -697,6 +697,7 @@ export const strings = {
       returned: (date: string) => `Rendu le ${date}`,
       completed: (date: string) => `Donné le ${date}`,
       cancelled: 'Annulé',
+      declined: 'Refusé',
     },
     gift: 'Don',
     emptyLent: 'Tu n’as prêté aucun livre en ce moment.',
@@ -722,30 +723,24 @@ export const strings = {
     loadError: 'Impossible de charger les notifications.',
     unread: 'Non lue',
     text: {
-      invite_accepted: (actor: string, target: string) =>
-        `${actor} a accepté ton invitation${target ? ` à « ${target} »` : ''}.`,
-      member_joined: (actor: string, target: string) =>
-        `${actor} a rejoint la bibliothèque${target ? ` « ${target} »` : ''}.`,
-      loan_proposed: (actor: string, target: string) =>
-        `${actor} te propose de te prêter « ${target} ».`,
-      gift_proposed: (actor: string, target: string) =>
-        `${actor} te propose « ${target} » en cadeau.`,
-      loan_accepted: (actor: string, target: string) =>
-        `${actor} a accepté ton prêt de « ${target} ».`,
-      loan_declined: (actor: string, target: string) =>
-        `${actor} a refusé ton prêt de « ${target} ».`,
-      gift_accepted: (actor: string, target: string) => `${actor} a accepté « ${target} ».`,
-      gift_declined: (actor: string, target: string) => `${actor} a refusé « ${target} ».`,
-      loan_returned: (actor: string, target: string) =>
-        `« ${target} » est revenu de chez ${actor}.`,
-      loan_due_soon: (actor: string, target: string) =>
-        `« ${target} » est à rendre bientôt à ${actor}.`,
-      loan_overdue: (actor: string, target: string) =>
-        `Le prêt de « ${target} » est en retard (${actor}).`,
-      friend_added: (actor: string) => `${actor} et toi êtes maintenant amis.`,
-      other: 'Nouvelle activité.',
+      invite_accepted: (who: string) => `${who} a accepté ton invitation.`,
+      household_joined: (who: string, library: string | null) =>
+        library ? `${who} a rejoint « ${library} ».` : `${who} a rejoint ta bibliothèque.`,
+      loan_offered: (who: string, book: string) => `${who} te propose de te prêter ${book}.`,
+      gift_offered: (who: string, book: string) => `${who} te propose de t’offrir ${book}.`,
+      loan_accepted: (who: string, book: string) => `${who} a accepté le prêt de ${book}.`,
+      gift_accepted: (who: string, book: string) => `${who} a accepté ${book}.`,
+      loan_declined: (who: string, book: string) => `${who} a refusé ${book}.`,
+      loan_returned: (who: string, book: string) => `${book} est rendu, d’après ${who}.`,
+      due_tomorrow: (book: string, lender: string) => `${book} est à rendre demain à ${lender}.`,
+      overdue: (book: string, lender: string) => `${book} devait être rendu à ${lender}.`,
+      overdue_lender: (book: string, borrower: string) => `${borrower} devait te rendre ${book}.`,
     },
+    yourFriend: 'ton ami',
+    owner: 'son propriétaire',
+    borrower: 'ton emprunteur',
     someone: 'Quelqu’un',
     aBook: 'un livre',
+    quoted: (title: string) => `« ${title} »`,
   },
 } as const;

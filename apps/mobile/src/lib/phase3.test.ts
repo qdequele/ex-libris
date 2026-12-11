@@ -19,6 +19,7 @@ import {
   type LoanRole,
 } from './loan-state';
 import { routeForNotification } from './notification-routes';
+import { notificationLine } from './notification-text';
 import { provenanceLines } from './provenance';
 import { formatMemberStat, rankMembers, readPercent } from './reading-stats';
 
@@ -268,5 +269,25 @@ describe('provenance', () => {
       'Offert par Quentin le 2026-05-01',
       'Offert à quelqu’un le 2026-06-01',
     ]);
+  });
+});
+
+describe('notification text', () => {
+  it('speaks to the person, with fallbacks', () => {
+    expect(
+      notificationLine('loan_received', {
+        loan_type: 'gift',
+        from_name: 'Claire',
+        book_title: 'Nadja',
+      }),
+    ).toBe('Claire te propose de t’offrir « Nadja ».');
+    expect(notificationLine('loan_returned', {})).toBe('Un livre est rendu, d’après ton ami.');
+    expect(
+      notificationLine('return_reminder', {
+        kind: 'overdue',
+        to_lender: true,
+        book_title: 'Nadja',
+      }),
+    ).toBe('Ton emprunteur devait te rendre « Nadja ».');
   });
 });
