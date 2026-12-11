@@ -8,7 +8,8 @@ config.jsonc          local stack configuration (Auth, functions)
 migrations/           schema, RLS, RPCs, library sync (outbox + triggers)
 seed.sql              local-only settings: Vault secrets of the sync trigger
 templates/otp.html    sign-in email carrying the 6-digit code
-functions/            Edge Functions (Deno): search-token, isbn-lookup, sync-library, _shared/
+functions/            Edge Functions (Deno): search-token, isbn-lookup, sync-library, scan-shelf,
+                      photo-search, _shared/
 tests/database/       pgTAP tests (`supabase test db`)
 tests/functions/      function unit tests (`pnpm test`) and integration tests (`pnpm test:functions`)
 ```
@@ -147,6 +148,81 @@ Search: the app calls `search-token`, which returns a Meilisearch tenant token (
 with the tenant parent key, one hour) whose rules allow `exlibris_books` and `exlibris_library`
 restricted to `household_id IN [<the caller's households>]`. The households are read with the
 caller's JWT, never from the request.
+
+## Shelf scan and photo search
+
+Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; matching
+thresholds in `scan-matching.ts`; schema and RPCs in `migrations/20261211160000_phase2_scan.sql`.
+
+### A scan session, step by step
+
+1. **Session**: insert `scan_sessions { id, household_id, location? }` (the app chooses the
+   `id`; the status starts at `capturing`; a client may only set it to `cancelled` later).
+2. **Each photo**: compute `computeTileGrid(width, height)` on the original photo. Insert
+   `scan_photos { id, session_id, width: grid.width, height: grid.height, tiles: grid.tiles.map(t => t.rect) }`
+   (`tiles: []` when the grid has none). The database sets `storage_path` to
+   `{household_id}/{session_id}/{photo_id}.jpg` and the status to `uploaded`.
+3. **Upload** to the private bucket `scans`: the full photo (≤ 2400 px long side) at
+   `storage_path`, and tile `i` (cut from the original scaled by `grid.scale`, ≤ 1568 px) at
+   `{household_id}/{session_id}/{photo_id}/tile-{i}.jpg` (`scanPhotoPath`, `scanTilePath`).
+4. **Analyse**: `POST /functions/v1/scan-shelf { photoId }` → `202 { outcome: 'started', runId }`.
+   The function claims the photo (`processing`), then in the background: vision on each tile (3 in
+   flight), boxes mapped to the full photo, merge across tiles, matching against
+   `exlibris_books`, insert of the `scan_items`, duplicates across the session's photos
+   (`duplicate_of_item_id`) and copies already owned (`existing_copy_id`), photo `done` (or
+   `error` with `scan_photos.error`). The session goes to `review` when no photo waits.
+5. **Progress**: subscribe to Realtime `postgres_changes` on `scan_photos` and `scan_items`
+   (and `scan_sessions`) with the filter `session_id=eq.{id}`, or poll
+   `scan_photos?session_id=eq.{id}` every 2 s as a fallback. RLS applies to Realtime.
+6. **Retry**: call `scan-shelf` again. A photo in `error`, or stuck in `processing` for more than
+   5 minutes, is re-run; `already_processing` / `already_done` answer 200 otherwise;
+   `{ force: true }` re-runs a `done` photo. A re-run replaces the photo's unresolved items.
+7. **Review**: the app may add a forgotten book with a plain insert into `scan_items`
+   (`{ session_id, raw_title, raw_author }`; it becomes `source: 'manual'`).
+8. **Commit**: `rpc('commit_scan_session', { p_session_id, p_location, p_decisions })` with
+   decisions `{ item_id, action: 'accepted' | 'chose_candidate' | 'saved_custom' | 'skipped', … }`
+   (`ScanDecisionSchema`). One transaction: copies (`added_via = 'scan_shelf'`), custom books
+   (`source = 'scan'`), every other item `skipped`, session `completed`. Returns
+   `{ sessionId, added, custom, skipped, alreadyOwned, unreadable }`; a second call returns the
+   same summary and changes nothing.
+
+Errors of the RPC (PostgREST `message`): `scan_session_not_found` / `scan_item_not_found` (404),
+`photos_pending`, `session_cancelled`, `invalid_decision(s)`, `title_required`,
+`invalid_storage_path` (400). Errors of the functions: `{ error: { code, message } }` with
+`not_found` (404), `session_closed` (409), `invalid_request` / `invalid_image` (400),
+`unauthorized` (401), `upstream_error` (502), `misconfigured` (500).
+
+Each processing attempt is logged in `scan_photo_runs` (provider, model, fallback, vision calls,
+tokens, latency, items, error), readable by the household.
+
+### Photo search
+
+Upload one image (≤ 1568 px) to `scans/{household_id}/search/{uuid}.jpg` (`photoSearchPath`) and
+`POST /functions/v1/photo-search { path }`, or send `{ image: <base64>, mimeType }`. Synchronous
+(a few seconds with a real model): per book read, the match or the candidates, and the copies of
+those works in the caller's households with their location and status (`borrower` is null until
+Phase 3). The uploaded image is deleted afterwards.
+
+### Vision
+
+`supabase/functions/_shared/vision/`: `VISION_PROVIDER=fixture` (local default, no key: a
+canned shelf of 14 books from the catalogue, `packages/shared/src/scan-fixture.ts`) or
+`openai-compatible` (the AI Gateway). The image goes inline as a base64 data URL (works with a
+local stack, no expiry). On an error, timeout or invalid JSON the model is retried once, then
+the fallback model is tried. Prompt: `_shared/vision/prompt.ts`.
+
+| Variable                | Default                                 |
+| ----------------------- | --------------------------------------- |
+| `VISION_PROVIDER`       | `openai-compatible` (`.env`: `fixture`) |
+| `VISION_API_KEY`        | required for `openai-compatible`        |
+| `VISION_BASE_URL`       | `https://ai-gateway.meilisearch.com/v1` |
+| `VISION_MODEL`          | `anthropic/claude-sonnet-5-5`           |
+| `VISION_FALLBACK_MODEL` | `openai/gpt-5.5`                        |
+| `VISION_TIMEOUT_MS`     | `60000` (per call)                      |
+
+The functions search the catalogue with `MEILI_TENANT_PARENT_KEY` (the backend key has no
+`search` action). Changing `functions/.env` needs `supabase stop && supabase start`.
+Quality is measured with `pnpm eval:scan` (`scripts/eval-scan/README.md`).
 
 ## Deploying later
 

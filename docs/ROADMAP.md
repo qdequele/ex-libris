@@ -5,13 +5,13 @@ décisions prises en route et les points à trancher.
 
 ## Phases
 
-| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État    |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
-| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait    |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait    |
-| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | à faire |
-| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire |
-| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire |
+| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État     |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------- |
+| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait     |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait     |
+| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | en cours |
+| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire  |
+| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire  |
 
 ## Décisions prises en Phase 0
 
@@ -78,6 +78,30 @@ décisions prises en route et les points à trancher.
 - **Hors recherche** : si Meilisearch ou `search-token` ne répond pas, la bibliothèque est lue dans
   Postgres et l'ajout manuel reste possible.
 
+## Décisions prises en Phase 2 (backend)
+
+- **Découpage sur l'iPhone** : l'app envoie la photo (≤ 2400 px) et des tuiles qui se chevauchent
+  de 15 % (≤ 1568 px, au plus 12), calculées par `computeTileGrid` (`packages/shared`). Les
+  rectangles des tuiles sont stockés dans `scan_photos.tiles` ; aucune image n'est traitée dans les
+  Edge Functions, qui ne font qu'envoyer les tuiles au modèle.
+- **Vision** : une interface, deux fournisseurs. `fixture` (étagère fictive de 14 livres du
+  catalogue, sans clé, par défaut en local et dans les tests) et `openai-compatible` (AI Gateway,
+  `anthropic/claude-sonnet-5-5`, repli sur `openai/gpt-5.5`, une relance avant le repli). Image en
+  base64 dans la requête : marche avec une stack locale et sans URL signée qui expire.
+- **Traitement asynchrone** : `scan-shelf` vérifie l'accès, réclame la photo et répond 202 ; la
+  suite tourne en tâche de fond (`EdgeRuntime.waitUntil`). L'app suit l'avancement par Realtime
+  (ou en interrogeant `scan_photos`). Relancer une photo en erreur ou bloquée depuis plus de
+  5 minutes est sûr ; chaque passage est tracé dans `scan_photo_runs` (modèle, jetons, latence).
+- **Doublons et livres déjà possédés** calculés en base, sous verrou de session, à l'écriture des
+  résultats d'une photo (`duplicate_of_item_id`, `existing_copy_id`).
+- **Matching** pur et testé (`scan-matching.ts`) : normalisation (accents, articles, ponctuation,
+  « T.1 »), titres comparés avec tolérance aux fautes de lecture, auteur cohérent, œuvres
+  Open Library en double regroupées. Seuils nommés, **non calibrés** : à régler avec
+  `pnpm eval:scan` sur des photos annotées (`eval/shelves/`).
+- **Validation** : `commit_scan_session` crée toutes les copies dans une transaction et peut être
+  rappelée sans effet. La recherche par photo (`photo-search`) est synchrone et efface l'image
+  envoyée.
+
 ## Ce que le Lab Meilisearch fournit déjà
 
 - **Connect** (source Supabase) est actif sur le compte : la synchro Postgres → index `exlibris_library` peut
@@ -87,8 +111,7 @@ décisions prises en route et les points à trancher.
 
 ## Questions ouvertes
 
-- **Découpage des photos d'étagères** : les Edge Functions ont peu de mémoire et de CPU. Découper et
-  redimensionner sur l'iPhone (`expo-image-manipulator`), puis envoyer les tuiles, paraît plus sûr
-  que de le faire dans `scan-shelf`.
+- **Calibrage du scan** : seuils du matching, modèle par défaut et coût par photo à mesurer avec
+  `pnpm eval:scan` dès qu'une clé AI Gateway et des photos annotées sont disponibles.
 - **Popularité** : enrichir avec les dumps `ratings` et `reading-log` d'Open Library ?
 - Nom définitif, modèle de vision par défaut et coût par scan, Android (voir le brief).
