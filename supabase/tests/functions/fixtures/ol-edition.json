@@ -1,0 +1,11 @@
+{
+  "key": "/books/OL7826547M",
+  "title": "L'étranger",
+  "works": [{ "key": "/works/OL1186549W" }],
+  "authors": [{ "key": "/authors/OL124171A" }],
+  "covers": [8231856],
+  "publish_date": "1972",
+  "languages": [{ "key": "/languages/fre" }],
+  "isbn_10": ["2070360024"],
+  "isbn_13": ["9782070360024"]
+}

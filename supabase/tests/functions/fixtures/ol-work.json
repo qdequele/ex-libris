@@ -1,0 +1,10 @@
+{
+  "key": "/works/OL1186549W",
+  "title": "L'Étranger",
+  "authors": [
+    { "author": { "key": "/authors/OL124171A" }, "type": { "key": "/type/author_role" } }
+  ],
+  "covers": [12345678],
+  "subjects": ["Algeria", "Fiction"],
+  "first_publish_date": "1942"
+}

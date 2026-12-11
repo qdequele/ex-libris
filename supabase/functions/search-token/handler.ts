@@ -1,0 +1,64 @@
+import {
+  BOOKS_INDEX,
+  householdFilter,
+  LIBRARY_INDEX,
+  MEILI_KEYS,
+  SearchTokenRequestSchema,
+  type SearchTokenResponse,
+} from '@exlibris/shared';
+import { z } from 'zod';
+import { upstreamError } from '../_shared/errors.ts';
+import { json, readBody, type Handler } from '../_shared/http.ts';
+import { bearerToken, getUser, rpc, type SupabaseConfig } from '../_shared/supabase.ts';
+import { createTenantToken } from '../_shared/tenant-token.ts';
+
+export const TOKEN_TTL_SECONDS = 3600;
+
+export interface SearchTokenDeps {
+  supabase: SupabaseConfig;
+  /** Meilisearch URL returned to the app (`MEILI_PUBLIC_URL`). */
+  meiliPublicUrl: string;
+  /** Value of the tenant parent key (`MEILI_TENANT_PARENT_KEY`). */
+  tenantParentKey: string;
+  now?: () => Date;
+}
+
+const HouseholdIdsSchema = z.array(z.uuid());
+
+/**
+ * Issues a tenant token searching `exlibris_books` freely and `exlibris_library` restricted to
+ * the caller's households. The households come from Postgres with the caller's JWT (RLS), never
+ * from the request.
+ */
+export function createSearchTokenHandler(deps: SearchTokenDeps): Handler {
+  return async (request) => {
+    const accessToken = bearerToken(request);
+    await readBody(request, SearchTokenRequestSchema);
+    await getUser(deps.supabase, accessToken);
+
+    const raw = await rpc<unknown>(deps.supabase, 'my_household_ids', {}, { accessToken });
+    const parsed = HouseholdIdsSchema.safeParse(raw ?? []);
+    if (!parsed.success) throw upstreamError('Unexpected household ids from Postgres');
+    const householdIds = parsed.data;
+
+    const expiresAt = new Date((deps.now?.() ?? new Date()).getTime() + TOKEN_TTL_SECONDS * 1000);
+    const token = await createTenantToken({
+      apiKey: deps.tenantParentKey,
+      apiKeyUid: MEILI_KEYS.tenantParent.uid,
+      searchRules: {
+        [BOOKS_INDEX]: {},
+        [LIBRARY_INDEX]: { filter: householdFilter(householdIds) },
+      },
+      expiresAt,
+    });
+
+    const body: SearchTokenResponse = {
+      token,
+      url: deps.meiliPublicUrl,
+      expiresAt: expiresAt.toISOString(),
+      indexes: { books: BOOKS_INDEX, library: LIBRARY_INDEX },
+      householdIds,
+    };
+    return json(body);
+  };
+}

@@ -9,6 +9,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint",
     "test": "pnpm -r --if-present test",
+    "test:functions": "pnpm --filter @exlibris/supabase test:functions",
+    "db:types": "supabase gen types typescript --local > packages/shared/src/database.types.ts && prettier --write packages/shared/src/database.types.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "mobile": "pnpm --filter @exlibris/mobile start",
