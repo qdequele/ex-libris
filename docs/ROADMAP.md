@@ -154,6 +154,24 @@ décisions prises en route et les points à trancher.
 - Une demande d'emprunt compte comme le prêt ouvert de l'exemplaire : le propriétaire doit la
   refuser avant de prêter ce livre à quelqu'un d'autre.
 
+## Corrections de la revue de la Phase 4 (2026-12-11)
+
+- Une demande d'emprunt ne bloque plus l'exemplaire : le propriétaire peut le prêter, le donner
+  ou le déplacer, ce qui refuse les autres demandes (notification `loan_declined`). Plusieurs amis
+  peuvent demander le même livre. Une demande sans réponse expire après 14 jours (statut
+  `expired`) ; après un refus, la même personne ne peut redemander ce livre pendant 7 jours.
+- Les demandes devenues sans objet sont annulées sans notification : le demandeur rejoint la
+  bibliothèque, l'ami qui la rendait visible la quitte, ou le demandeur supprime son compte. Quand
+  un membre supprime son compte, ses prêts et dons proposés sont annulés et ses invitations
+  révoquées.
+- Les titres et couvertures montrés à un non-membre ne viennent que des bibliothèques qu'il peut
+  voir ; les couvertures ne sont montrées que si elles viennent d'Open Library en https.
+- Recherche de personnes : 3 lettres minimum. Une demande d'ami annulée ne peut être renvoyée
+  avant 24 heures ; au-delà de 3 demandes en 30 jours, plus de notification.
+- Les avis ne s'écrivent que par `upsert_review` / `delete_review`.
+- Accepté tel quel : un jeton de notification déjà enregistré passe au dernier compte qui
+  l'enregistre (un téléphone qui change de main), limité à 10 appareils par personne.
+
 ## Catalogue sur Cinemax (2026-12-11)
 
 - L'instance a 32 Go de disque et 4 Go de mémoire. Chargé : les œuvres ayant au moins 3 éditions
