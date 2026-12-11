@@ -16,8 +16,13 @@ export interface PushOptions {
   batchSize: number;
 }
 
-/** Enqueued batches not yet confirmed: bounds Meilisearch's queue and the memory held here. */
-const MAX_PENDING_TASKS = 3;
+/**
+ * Enqueued batches not yet confirmed. Meilisearch accepts documents while it indexes and merges
+ * consecutive additions into one indexing batch, so a wide window indexes faster than waiting
+ * for each task. It is still bounded: every enqueued payload sits on the instance's disk until
+ * it is processed (at most this many batches of `MAX_BATCH_BYTES`).
+ */
+const MAX_PENDING_TASKS = 16;
 /** After the first batch, one document in this many is validated against `BookDocSchema`. */
 const VALIDATION_SAMPLE_EVERY = 500;
 /**
@@ -51,6 +56,11 @@ async function enqueue(client: Meilisearch, index: string, ndjson: string): Prom
       await sleep(attempt * 5000);
     }
   }
+}
+
+async function isFinished(client: Meilisearch, taskUid: number): Promise<boolean> {
+  const { status } = await client.tasks.getTask(taskUid);
+  return status !== 'enqueued' && status !== 'processing';
 }
 
 export async function push(config: MeiliConfig, paths: Paths, options: PushOptions): Promise<void> {
@@ -122,6 +132,9 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
       batchBytes = 0;
       firstBatch = false;
       while (pending.length >= MAX_PENDING_TASKS) await confirmOldest();
+      // Without blocking: record the batches Meilisearch has already finished, so the
+      // checkpoint and the progress line follow the indexing instead of the window.
+      while (pending[0] && (await isFinished(client, pending[0].taskUid))) await confirmOldest();
     };
 
     // The parquet file is sorted by editions_count DESC, id: OFFSET/LIMIT select the same
