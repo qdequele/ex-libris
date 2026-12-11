@@ -5,13 +5,13 @@ décisions prises en route et les points à trancher.
 
 ## Phases
 
-| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                                            |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                                            |
-| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas)                            |
-| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | fait en local, corrections de sécurité en cours (voir plus bas) |
-| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire                                                         |
+| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                                               |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                                               |
+| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas)                               |
+| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | fait, revu, migrations sur le projet distant                       |
+| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | fait, revu, migrations sur le projet distant ; push réel non testé |
 
 ## Décisions prises en Phase 0
 
@@ -171,6 +171,17 @@ décisions prises en route et les points à trancher.
 - Les avis ne s'écrivent que par `upsert_review` / `delete_review`.
 - Accepté tel quel : un jeton de notification déjà enregistré passe au dernier compte qui
   l'enregistre (un téléphone qui change de main), limité à 10 appareils par personne.
+
+## Seconde revue de la Phase 4 (2026-12-11)
+
+- La revue de contrôle confirme les 9 corrections ; 5 restes mineurs corrigés : couvertures
+  personnelles de retour dans la liste des prêts (prêteur et emprunteur en cours), délai de 7
+  jours après un refus appliqué au livre et non à l'exemplaire, au plus 3 notifications de
+  demande d'emprunt par personne et par bibliothèque en 30 jours, 24 heures avant de redemander
+  un livre après avoir retiré sa demande, titre d'un avis caché aux amis qui ne voient pas la
+  bibliothèque d'où il vient, et retrait de sa propre demande d'ami soumis au délai de 24 heures.
+- Les 20 migrations des Phases 3 et 4 sont appliquées au projet distant `ex-libris` (26 en tout).
+  Les fonctions, les secrets du Vault et les tâches planifiées distantes restent à déployer.
 
 ## Catalogue sur Cinemax (2026-12-11)
 
