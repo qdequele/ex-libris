@@ -102,6 +102,18 @@ décisions prises en route et les points à trancher.
   rappelée sans effet. La recherche par photo (`photo-search`) est synchrone et efface l'image
   envoyée.
 
+## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
+
+- Partager une bibliothèque, c'est **inviter quelqu'un à créer son compte et à la rejoindre**. La
+  personne invitée a son propre compte et la bibliothèque devient aussi la sienne : mêmes droits
+  sur les livres que celle qui l'a invitée.
+- **Une personne peut avoir plusieurs bibliothèques** (la sienne, celle de la maison de famille…)
+  et passe de l'une à l'autre dans l'app.
+- **Statistiques de lecture par bibliothèque** : pour chaque personne, la part des œuvres de la
+  bibliothèque qu'elle a lues (« Claire a lu 42 %, Quentin 31 % »).
+- Dans l'interface on parle de « bibliothèque », pas de « foyer » (le code garde `household`).
+- À confirmer : les profils sans compte (un enfant) restent possibles à côté des membres invités.
+
 ## Ce que le Lab Meilisearch fournit déjà
 
 - **Connect** (source Supabase) est actif sur le compte : la synchro Postgres → index `exlibris_library` peut
