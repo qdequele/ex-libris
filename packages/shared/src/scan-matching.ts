@@ -37,7 +37,7 @@ export const AUTHOR_MISMATCH_PENALTY = 0.4;
 export const VOLUME_MATCH_BONUS = 0.05;
 export const VOLUME_MISMATCH_PENALTY = 0.3;
 /** A volume read on the spine, but the work has none (the whole series, another book). */
-export const VOLUME_MISSING_PENALTY = 0.05;
+export const VOLUME_MISSING_PENALTY = 0.1;
 /** The work has a volume, none was read. */
 export const VOLUME_UNEXPECTED_PENALTY = 0.15;
 

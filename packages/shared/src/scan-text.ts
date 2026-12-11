@@ -236,9 +236,11 @@ export function authorConsistent(
   for (const author of candidates) {
     const tokens = nameTokens(author).filter((token) => token.length >= 3);
     if (readTokens.some((token) => tokens.some((other) => tokensMatch(token, other)))) return true;
-    // Surnames glued on a narrow spine: "saintexupery" vs "saint exupery".
-    const glued = tokens.join('');
-    if (glued.length >= 6 && readTokens.some((token) => tokensMatch(token, glued))) return true;
+    // Names glued on a narrow spine: "saintexupery" vs "Antoine de Saint-Exupéry".
+    for (let start = 0; start < tokens.length - 1; start++) {
+      const glued = tokens.slice(start).join('');
+      if (readTokens.some((token) => token.length >= 6 && tokensMatch(token, glued))) return true;
+    }
   }
   return false;
 }
