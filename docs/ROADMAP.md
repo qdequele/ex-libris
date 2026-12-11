@@ -238,6 +238,16 @@ décisions prises en route et les points à trancher.
 - **AI Gateway** (`https://ai-gateway.meilisearch.com`, compatible OpenAI) est actif : le
   `visionProvider` du scan peut passer par lui.
 
+## Scan : reconnaissance de texte sur l'appareil d'abord (décidé le 2026-12-11)
+
+- Le scan d'étagère commencera par la reconnaissance de texte d'Apple (Vision), sur l'iPhone :
+  gratuite, instantanée, hors ligne, et la photo ne quitte pas le téléphone. Un modèle de vision
+  (AI Gateway) sert de secours pour ce qu'elle ne lit pas : numéros de tome stylisés, logos, dos
+  illisibles. Essai et chiffres dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md).
+- À construire : un module natif (donc une build de développement, plus Expo Go), le regroupement
+  des lignes lues par dos, la règle qui décide quand appeler le modèle, et la mesure de l'ensemble
+  avec `pnpm eval:scan` sur les photos annotées.
+
 ## Questions ouvertes
 
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway
