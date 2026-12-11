@@ -68,6 +68,8 @@ export default function LibraryScreen() {
     setRefreshing(false);
   }
 
+  const openSwitcher = () => router.push('/libraries');
+
   const openCopy = (doc: LibraryDoc) =>
     router.push({
       pathname: '/library/[copyId]',
@@ -125,24 +127,15 @@ export default function LibraryScreen() {
 
   const header = (
     <View style={[styles.header, { borderBottomColor: colors.rule }]}>
-      <View style={styles.titleRow}>
+      <View style={styles.topRow}>
         <Pressable
-          style={({ pressed }) => [styles.titleText, { opacity: pressed ? 0.6 : 1 }]}
-          onPress={() => router.push('/libraries')}
-          accessibilityRole="button"
-          accessibilityLabel={strings.libraries.switchLabel(household.name)}
+          style={styles.kicker}
+          onPress={openSwitcher}
+          // The title below is the accessible button; the kicker is a larger tap area only.
+          accessible={false}
+          importantForAccessibility="no"
         >
           <Text style={[typography.kicker, { color: colors.wood }]}>{strings.library.kicker}</Text>
-          <View style={styles.titleLine}>
-            <Text
-              style={[typography.heading, styles.titleName, { color: colors.ink }]}
-              accessibilityRole="header"
-              numberOfLines={1}
-            >
-              {household.name}
-            </Text>
-            <Icon name="chevron.down" size={14} color={colors.wood} />
-          </View>
         </Pressable>
         <IconButton
           icon="bell"
@@ -167,6 +160,21 @@ export default function LibraryScreen() {
           <Avatar name={activeMember.display_name} size={36} />
         </Pressable>
       </View>
+      <Pressable
+        style={({ pressed }) => [styles.title, { opacity: pressed ? 0.6 : 1 }]}
+        onPress={openSwitcher}
+        accessibilityRole="button"
+        accessibilityLabel={strings.libraries.switchLabel(household.name)}
+      >
+        {/* The chevron is inline, so it follows the last word whatever the line count. */}
+        <Text style={[typography.heading, { color: colors.ink }]} numberOfLines={2}>
+          {household.name}
+          {'\u00a0'}
+          <View style={styles.chevron}>
+            <Icon name="chevron.down" size={14} color={colors.wood} />
+          </View>
+        </Text>
+      </Pressable>
 
       <View style={[styles.field, { backgroundColor: colors.paperDeep }]}>
         <Icon name="magnifyingglass" size={16} color={colors.inkFaint} />
@@ -327,22 +335,25 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     borderBottomWidth: hairline,
   },
-  titleRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    marginBottom: -spacing.md,
   },
-  titleText: {
+  kicker: {
     flex: 1,
-    gap: 2,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
   },
-  titleLine: {
-    flexDirection: 'row',
+  title: {
+    alignSelf: 'stretch',
+  },
+  chevron: {
+    width: 16,
+    height: 14,
     alignItems: 'center',
-    gap: spacing.xs,
-  },
-  titleName: {
-    flexShrink: 1,
+    justifyContent: 'center',
   },
   countRow: {
     flexDirection: 'row',
