@@ -3,7 +3,8 @@
  * SQLSTATE and the body `{ code, message, details, hint }`; supabase-js puts that body in `error`.
  * `message` is one of the identifiers below, `code` the SQLSTATE.
  *
- * - `42501` → 403, `22023` → 400.
+ * - `42501` → 403, `22023` → 400, `25006` → 405 (read-only transaction: a GET of an RPC that
+ *   must write).
  * - `PTxyz` → HTTP xyz (PostgREST convention): `PT404`, `PT409`, `PT410`, `PT429`.
  * - Phase 1 RPCs (`rename_household_member`, `delete_managed_profile`, `add_copy`) still raise
  *   `P0002` (`member_not_found`, `custom_book_not_found`), which PostgREST turns into a 500: treat
@@ -39,6 +40,8 @@ export const RPC_ERROR_STATUS = {
   // 410
   invite_expired: 410,
   invite_revoked: 410,
+  // 405
+  read_only_transaction: 405,
   // 429
   too_many_attempts: 429,
 } as const;
