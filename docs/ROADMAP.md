@@ -116,6 +116,17 @@ décisions prises en route et les points à trancher.
 - La caméra n'a pas pu être essayée (le simulateur n'en a pas) : le parcours a été validé avec la
   photothèque.
 
+## Éditions : invisibles pour l'utilisateur (dit le 2026-12-11)
+
+- L'utilisateur veut savoir quels livres il a, pas quelle édition. L'app ne montre et ne demande
+  jamais d'édition ; `ol_edition_id` et `isbn` restent des champs facultatifs d'un exemplaire.
+- Les éditions ne servent qu'à construire le catalogue : ISBN → œuvre (scan du code-barres),
+  nombre d'éditions (classement et choix des 500 000 premières œuvres), couverture de repli.
+- Conséquence visible à corriger : le titre et la couverture affichés sont ceux de l'œuvre dans
+  Open Library, souvent en anglais (« The Hobbit », « Swann's Way », couverture allemande pour
+  Bel-Ami). Proposition en attente de réponse : afficher le titre et la couverture de l'édition
+  française quand elle existe, et garder le titre lu sur la tranche ou celui de l'ISBN scanné.
+
 ## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
 
 - Partager une bibliothèque, c'est **inviter quelqu'un à créer son compte et à la rejoindre**. La
