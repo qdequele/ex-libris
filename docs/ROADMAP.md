@@ -5,13 +5,13 @@ décisions prises en route et les points à trancher.
 
 ## Phases
 
-| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État     |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------- |
-| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait     |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait     |
-| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | en cours |
-| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire  |
-| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire  |
+| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
+| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                 |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                 |
+| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas) |
+| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire                              |
+| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire                              |
 
 ## Décisions prises en Phase 0
 
@@ -101,6 +101,20 @@ décisions prises en route et les points à trancher.
 - **Validation** : `commit_scan_session` crée toutes les copies dans une transaction et peut être
   rappelée sans effet. La recherche par photo (`photo-search`) est synchrone et efface l'image
   envoyée.
+
+## État de la Phase 2
+
+- Tout le parcours fonctionne dans le simulateur : choix des photos, découpage en tuiles sur
+  l'iPhone, envoi, analyse, revue en trois sections, validation, résumé, et « Je l'ai ? » par photo.
+- **La lecture des photos est simulée en local** (fournisseur `fixture` : une étagère type de 14
+  livres réels). Le client du vrai modèle de vision (AI Gateway, `anthropic/claude-sonnet-5-5`,
+  repli `openai/gpt-5.5`) est écrit et testé avec des réponses simulées, jamais appelé pour de vrai.
+- **Reste à faire avec une clé AI Gateway et 10 à 20 photos annotées** (`eval/shelves/`) :
+  mesurer rappel et précision avec `pnpm eval:scan`, calibrer les seuils du matching, choisir le
+  modèle par défaut et chiffrer le coût par photo. Le critère « 150 livres en moins de 10 minutes »
+  n'est donc pas encore vérifié.
+- La caméra n'a pas pu être essayée (le simulateur n'en a pas) : le parcours a été validé avec la
+  photothèque.
 
 ## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
 
