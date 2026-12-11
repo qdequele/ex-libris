@@ -18,6 +18,11 @@ export function formatDate(value: string | number): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date);
 }
 
+/** "1 livre" / "3 livres", with the French number format. */
+function count(value: number, singular: string, plural: string): string {
+  return `${numberFormat.format(value)} ${value <= 1 ? singular : plural}`;
+}
+
 export const strings = {
   common: {
     retry: 'Réessayer',
@@ -274,5 +279,199 @@ export const strings = {
     editions: (count: number) =>
       `${numberFormat.format(count)} ${count <= 1 ? 'édition' : 'éditions'}`,
     coverLabel: (title: string) => `Couverture de ${title}`,
+  },
+  scanEntry: {
+    scanShelf: 'Scanner une étagère',
+    scanShelfHint: 'Photographie tes étagères, Ex-libris reconnaît les livres.',
+    photoSearch: 'Chercher par photo',
+    resume: 'Reprendre le scan en cours',
+    resumeDetail: (photos: number, date: string) =>
+      `${count(photos, 'photo', 'photos')}, commencé le ${date}`,
+    emptyLibraryHint:
+      'Photographie une étagère : Ex-libris reconnaît les livres et te les propose. Tu peux aussi les ajouter un par un.',
+    addOne: 'Ajouter un livre',
+  },
+  onboardingScan: {
+    kicker: 'Dernière étape',
+    title: 'Scanne tes étagères',
+    intro:
+      'Photographie une étagère, ou une section, bien de face. Ex-libris lit les tranches et te propose les livres avant de les ajouter.',
+    detail:
+      'Compte une dizaine de minutes pour 150 livres. Tu pourras aussi le faire plus tard depuis l’onglet Ajouter.',
+    start: 'Commencer le scan',
+    later: 'Plus tard',
+    back: 'Modifier les noms',
+  },
+  capture: {
+    title: 'Scan d’étagère',
+    advice: 'Une étagère ou une section par photo, bien de face, bonne lumière.',
+    shoot: 'Prendre la photo',
+    pick: 'Photothèque',
+    pickLabel: 'Choisir dans la photothèque',
+    finish: 'Terminer',
+    review: (photos: number) => `Voir les livres (${numberFormat.format(photos)})`,
+    close: 'Fermer',
+    photoCount: (photos: number) => count(photos, 'photo', 'photos'),
+    permissionTitle: 'Accès à l’appareil photo',
+    permissionBody:
+      'Ex-libris utilise l’appareil photo pour photographier tes étagères. Les photos servent uniquement à reconnaître tes livres.',
+    permissionAllow: 'Autoriser l’appareil photo',
+    permissionDenied:
+      'L’accès à l’appareil photo est refusé. Tu peux l’activer dans les réglages, ou choisir des photos dans ta photothèque.',
+    permissionSettings: 'Ouvrir les réglages',
+    shootError: 'La photo n’a pas pu être prise. Réessaie ou choisis-la dans ta photothèque.',
+    pickError: 'Impossible d’ouvrir la photothèque.',
+    sessionError: 'Impossible de démarrer le scan. Vérifie ta connexion puis réessaie.',
+    background: 'Les photos continuent d’être analysées pendant que tu photographies la suite.',
+    photoLabel: (index: number, state: string) => `Photo ${index} : ${state}`,
+    retry: 'Relancer',
+    remove: 'Retirer cette photo',
+  },
+  photoState: {
+    preparing: 'Préparation',
+    uploading: 'Envoi',
+    analysing: 'Analyse',
+    done: 'Terminé',
+    error: 'Erreur',
+  },
+  review: {
+    title: 'Revue du scan',
+    kicker: 'Scan d’étagère',
+    progress: (done: number, total: number) =>
+      `Analyse : ${numberFormat.format(done)} ${done <= 1 ? 'photo' : 'photos'} sur ${numberFormat.format(total)}`,
+    allDone: (photos: number) => `${count(photos, 'photo analysée', 'photos analysées')}`,
+    waitingFirst: 'Les livres apparaîtront ici dès que la première photo sera analysée.',
+    photos: 'Photos',
+    photoErrors: (photos: number) =>
+      `${count(photos, 'photo n’a', 'photos n’ont')} pas pu être ${photos <= 1 ? 'analysée' : 'analysées'}.`,
+    addPhotos: 'Ajouter des photos',
+    found: 'Trouvés',
+    owned: 'Déjà dans ta bibliothèque',
+    ownedHint: 'Décochés par défaut : coche-les si tu as un autre exemplaire.',
+    toClarify: 'À préciser',
+    toClarifyHint: 'Choisis le bon livre, corrige le texte ou ignore-le.',
+    notFound: 'Non trouvés',
+    notFoundMessage: (titles: string) => `Je n’ai pas trouvé : ${titles}.`,
+    notFoundHint: 'Enregistre-les hors catalogue, corrige-les ou ignore-les.',
+    unreadable: (spines: number) => count(spines, 'tranche illisible', 'tranches illisibles'),
+    unreadableHint: 'Touche une tranche pour la nommer à la main.',
+    unreadableItem: (index: number) => `Tranche illisible ${index}`,
+    duplicates: (items: number) =>
+      `${count(items, 'doublon regroupé', 'doublons regroupés')} (le même livre sur deux photos)`,
+    seenTwice: (photos: number) => `Vu sur ${numberFormat.format(photos)} photos`,
+    addForgotten: 'Ajouter un livre oublié',
+    locationLabel: 'Emplacement de ces livres',
+    locationHint: 'Appliqué à tous les livres ajoutés par ce scan.',
+    locationPlaceholder: 'Salon, grande bibliothèque',
+    commit: (books: number) =>
+      books === 0 ? 'Terminer sans rien ajouter' : `Ajouter ${count(books, 'livre', 'livres')}`,
+    committing: 'Ajout en cours…',
+    unsettled: (items: number) =>
+      `${count(items, 'livre à préciser sera ignoré', 'livres à préciser seront ignorés')}.`,
+    stillAnalysing:
+      'Des photos sont encore en cours d’analyse : leurs livres ne seront pas ajoutés.',
+    emptyTitle: 'Aucun livre détecté',
+    emptyHint: 'Ajoute d’autres photos, ou ajoute les livres oubliés à la main.',
+    loadError: 'Impossible de charger ce scan.',
+    notFoundSession: 'Ce scan n’existe plus.',
+    completed: 'Ce scan est terminé : ses livres sont dans ta bibliothèque.',
+    cancel: 'Abandonner ce scan',
+    cancelTitle: 'Abandonner ce scan ?',
+    cancelMessage: 'Aucun livre de ce scan ne sera ajouté. Les photos seront oubliées.',
+    cancelConfirm: 'Abandonner',
+    checked: 'Ajouté',
+    unchecked: 'Non ajouté',
+    toggleHint: 'Touche pour cocher ou décocher.',
+    openHint: 'Ouvre le détail pour choisir, corriger ou ignorer.',
+    decision: {
+      accepted: 'Sera ajouté',
+      chose_candidate: 'Livre choisi',
+      saved_custom: 'Hors catalogue',
+      skipped: 'Ignoré',
+      pending: 'À décider',
+    },
+    read: (text: string) => `Lu : ${text}`,
+    manual: 'Ajouté à la main',
+    showPhoto: 'Voir sur la photo',
+    photoTitle: (index: number, total: number) => `Photo ${index} sur ${total}`,
+    photoHint: 'Touche un cadre pour ouvrir le livre détecté.',
+    noBoxes: 'Aucun livre détecté sur cette photo.',
+  },
+  scanItem: {
+    read: 'Lu sur la tranche',
+    unreadable: 'Tranche illisible',
+    nothingRead: 'Rien de lisible : nomme ce livre à la main.',
+    candidates: 'Est-ce l’un de ces livres ?',
+    proposed: 'Livre reconnu',
+    search: 'Corriger et chercher dans le catalogue',
+    searchLabel: 'Titre et auteur',
+    searchPlaceholder: 'Titre, auteur…',
+    searchEmpty: 'Saisis un titre ou un auteur.',
+    customSection: 'Hors catalogue',
+    customHint: 'Enregistré avec le texte ci-dessous, et la photo de la tranche.',
+    customTitle: 'Titre',
+    customAuthors: 'Auteurs',
+    saveCustom: 'Enregistrer hors catalogue',
+    keep: 'Ajouter ce livre',
+    skip: 'Ignorer ce livre',
+    chosen: 'Choisi',
+    choose: (title: string) => `Choisir ${title}`,
+    forgottenTitle: 'Ajouter un livre oublié',
+    forgottenIntro: 'Cherche-le dans le catalogue, ou saisis-le à la main.',
+    forgottenSave: 'Ajouter hors catalogue',
+    forgottenAdding: 'Ajout…',
+    notFoundItem: 'Ce livre n’est plus dans le scan.',
+  },
+  scanSummary: {
+    kicker: 'Scan terminé',
+    headline: (added: number, custom: number) => {
+      if (added === 0 && custom === 0) return 'Aucun livre ajouté';
+      const parts: string[] = [];
+      if (added > 0) parts.push(count(added, 'livre ajouté', 'livres ajoutés'));
+      if (custom > 0)
+        parts.push(
+          `${numberFormat.format(custom)} ${custom <= 1 ? 'enregistré' : 'enregistrés'} hors catalogue`,
+        );
+      return parts.join(', ');
+    },
+    alreadyOwned: (items: number) =>
+      `${count(items, 'livre était', 'livres étaient')} déjà dans ta bibliothèque`,
+    skipped: (items: number) => `${count(items, 'livre ignoré', 'livres ignorés')}`,
+    unreadable: (spines: number) => count(spines, 'tranche illisible', 'tranches illisibles'),
+    location: (location: string) => `Rangés dans : ${location}`,
+    syncing: 'Mise à jour de la recherche…',
+    viewLibrary: 'Voir ma bibliothèque',
+    scanAnother: 'Scanner une autre étagère',
+  },
+  photoSearch: {
+    title: 'Je l’ai ?',
+    intro:
+      'Photographie la couverture ou la tranche d’un livre : je te dis s’il est dans ta bibliothèque.',
+    shoot: 'Prendre la photo',
+    pick: 'Choisir dans la photothèque',
+    stage: {
+      preparing: 'Préparation de la photo…',
+      uploading: 'Envoi de la photo…',
+      analysing: 'Lecture du livre…',
+    },
+    read: (text: string) => `Lu : ${text}`,
+    yesAt: (location: string) => `Oui, dans ${location}`,
+    yesHome: 'Oui, il est dans ta bibliothèque',
+    yesLent: (name: string, date: string) => `Oui, prêté à ${name} depuis le ${date}`,
+    yesLentUnknown: 'Oui, mais il est prêté',
+    given: 'Tu l’as donné',
+    no: 'Non.',
+    add: 'Ajouter ?',
+    addAction: 'L’ajouter à ma bibliothèque',
+    ambiguous: 'Je ne suis pas sûr du livre. Est-ce l’un de ceux-ci ?',
+    owned: 'Dans ta bibliothèque',
+    notFound: (title: string) => `Je n’ai pas trouvé « ${title} » dans le catalogue.`,
+    addCustom: 'L’ajouter à la main',
+    unreadable:
+      'Je n’arrive pas à lire de titre sur cette photo. Essaie plus près, bien de face, avec plus de lumière.',
+    several: (books: number) => count(books, 'livre reconnu', 'livres reconnus'),
+    again: 'Une autre photo',
+    error: 'La recherche par photo a échoué.',
+    unavailable: 'La recherche par photo est indisponible pour le moment.',
   },
 } as const;
