@@ -13,6 +13,8 @@ export const FUNCTION_NAMES = {
   syncLibrary: 'sync-library',
   scanShelf: 'scan-shelf',
   photoSearch: 'photo-search',
+  /** Service only (database trigger and pg_cron): pushes pending notifications through Expo. */
+  notify: 'notify',
 } as const;
 
 // ---------------------------------------------------------------------------------------------

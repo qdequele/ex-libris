@@ -98,8 +98,30 @@ export const LibraryDocSchema = z.object({
   to_read_by: z.array(z.guid()),
   /** Average rating (1..5) of the household's reviews of the work; null without ratings. */
   rating_avg: z.number().nullable(),
-  /** Name of the current borrower; always null before Phase 3. */
+  /**
+   * Recipient of the copy's open loan or gift (pending or active): the borrower's display name, or
+   * the free-text name. Null when the copy has no open loan, or for an invite not accepted yet.
+   */
   borrower_name: z.string().nullable(),
+  // Phase 3 fields. Optional only for documents indexed before Phase 3 (re-indexed by the
+  // migration); the sync always writes them.
+  /** Name of the library that owns the copy ("Prêté par Quentin" / "Bibliothèque de …"). */
+  owner_library_name: z.string().nullable().optional(),
+  /** The open loan or gift of the copy (pending or active), if any. */
+  loan_id: z.guid().nullable().optional(),
+  loan_type: z.enum(['loan', 'gift']).nullable().optional(),
+  loan_status: z.enum(['pending', 'active']).nullable().optional(),
+  /** Who lent it (display name of the user who called `lend_copy`). */
+  lender_name: z.string().nullable().optional(),
+  /**
+   * Library of the borrower while the loan is active: the borrower's tenant token matches the
+   * copy through it (`libraryFilter`). Null otherwise.
+   */
+  borrower_household_id: z.guid().nullable().optional(),
+  /** Unix seconds; set while active ("Prêté à Paul depuis le 3 mars"). */
+  loan_started_at: z.number().int().nullable().optional(),
+  /** `YYYY-MM-DD` or null. */
+  loan_due_date: z.string().nullable().optional(),
 });
 
 export type LibraryDoc = z.infer<typeof LibraryDocSchema>;
@@ -117,8 +139,11 @@ export const LIBRARY_SETTINGS = {
     'work_key',
     'ol_work_id',
     'isbn',
+    'borrower_household_id',
+    'loan_status',
+    'loan_type',
   ],
-  sortableAttributes: ['created_at', 'title'],
+  sortableAttributes: ['created_at', 'title', 'loan_started_at'],
   // An ISBN must match exactly.
   typoTolerance: { enabled: true, disableOnAttributes: ['isbn'] },
 } as const satisfies {
@@ -132,4 +157,15 @@ export const LIBRARY_SETTINGS = {
 export function householdFilter(householdIds: readonly string[]): string {
   if (householdIds.length === 0) return 'household_id = "00000000-0000-0000-0000-000000000000"';
   return `household_id IN [${householdIds.map((id) => JSON.stringify(id)).join(', ')}]`;
+}
+
+/**
+ * Tenant-token filter of the library index (Phase 3): the copies of the given households and the
+ * copies lent to them (active loans). Needs `borrower_household_id` filterable
+ * (`LIBRARY_SETTINGS`, `pnpm ingest setup`).
+ */
+export function libraryFilter(householdIds: readonly string[]): string {
+  if (householdIds.length === 0) return householdFilter(householdIds);
+  const list = householdIds.map((id) => JSON.stringify(id)).join(', ');
+  return `household_id IN [${list}] OR borrower_household_id IN [${list}]`;
 }
