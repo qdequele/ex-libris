@@ -5,13 +5,13 @@ décisions prises en route et les points à trancher.
 
 ## Phases
 
-| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
-| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                 |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                 |
-| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas) |
-| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire                              |
-| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire                              |
+| Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait                                                            |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait                                                            |
+| 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | fait, vision simulée (voir plus bas)                            |
+| 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | fait en local, corrections de sécurité en cours (voir plus bas) |
+| 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire                                                         |
 
 ## Décisions prises en Phase 0
 
@@ -115,6 +115,32 @@ décisions prises en route et les points à trancher.
   n'est donc pas encore vérifié.
 - La caméra n'a pas pu être essayée (le simulateur n'en a pas) : le parcours a été validé avec la
   photothèque.
+
+## État de la Phase 3 (2026-12-11)
+
+- Backend et app livrés en local : bibliothèques partagées par invitation (lien ou code de
+  10 caractères), plusieurs bibliothèques avec sélecteur, statistiques de lecture par personne,
+  prêts (à un ami, à un nom, par lien), dons avec transfert de l'exemplaire, retour déclaré par
+  l'un ou l'autre côté, provenance, onglet Prêts, notifications dans l'app.
+- Parcours à deux joués pour de vrai contre le backend local (l'autre personne par script).
+  Non vérifiés : notifications push sur un téléphone, liens profonds hors Expo Go, second appareil.
+- Revue de sécurité indépendante du backend : 14 constats (1 élevé, 4 moyens, 9 faibles), aucun
+  critique. Le plus sérieux : une course dans le transfert de propriété permettait à un simple
+  membre de faire nommer un complice propriétaire. Corrections en cours ; **rien de la Phase 3
+  n'est poussé sur le projet Supabase distant tant qu'elles ne sont pas faites et vérifiées.**
+- Changements prévus par ces corrections : un document de recherche séparé pour l'emprunteur
+  (sans l'emplacement ni les lectures du prêteur), jeton de recherche valable 10 minutes au lieu
+  d'une heure, déplacement d'un exemplaire entre ses bibliothèques par une fonction dédiée.
+
+## Catalogue sur Cinemax (2026-12-11)
+
+- L'instance a 32 Go de disque et 4 Go de mémoire. Chargé : les œuvres ayant au moins 3 éditions
+  (2 381 182), limite retenue pour garder de la marge sur ce disque.
+- Mesuré entre 500 000 et 1,5 million : environ 1,9 ko d'index et 3,3 ko de fichier par œuvre.
+  Extrapolation pour les 42 millions : environ 70 Go d'index, jusqu'à 120 Go de fichier ; il
+  faudrait 150 à 200 Go de disque et plus de mémoire. Décision d'agrandir l'instance à prendre.
+- Le push envoie jusqu'à 16 lots d'avance (1 100 documents/s contre 650 avec 3 lots et une file
+  occupée).
 
 ## Éditions : invisibles pour l'utilisateur (dit le 2026-12-11)
 
