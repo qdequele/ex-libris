@@ -203,7 +203,8 @@ describe('FixtureVision', () => {
     expect(left.output.books.length).toBeGreaterThan(0);
     expect(left.output.books.length).toBeLessThan(whole.output.books.length);
     for (const book of left.output.books) {
-      expect(book.bbox![0] + book.bbox![2]).toBeLessThanOrEqual(1.0001);
+      const [x = 0, , width = 0] = book.bbox ?? [];
+      expect(x + width).toBeLessThanOrEqual(1.0001);
     }
   });
 });

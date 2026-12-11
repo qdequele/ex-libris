@@ -55,7 +55,7 @@ async function storage(user: TestUser, method: string, path: string, body?: Buff
       Authorization: `Bearer ${user.accessToken}`,
       ...(body ? { 'Content-Type': 'image/jpeg', 'x-upsert': 'true' } : {}),
     },
-    body,
+    body: body ? new Uint8Array(body) : undefined,
   });
   await response.arrayBuffer();
   return response.status;
