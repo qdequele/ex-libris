@@ -2,7 +2,7 @@
 --   Anna, Bruno, Chloé (not discoverable), Élodie; names carry "Qwz" to stay apart from other data.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(35);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -47,9 +47,9 @@ select is((select jsonb_array_length(public.search_people('QWZDUPRE'))), 1, 'cas
 select is((select public.search_people('qwzbr')->0->>'relation'), 'none', 'the relation is given');
 select is((select array(select jsonb_object_keys(public.search_people('qwzbr')->0) order by 1)),
   array['avatar_url', 'display_name', 'relation', 'user_id'], 'only the user id, name, avatar and relation');
-select throws_ok($$select public.search_people(' q ')$$, '22023', 'invalid_query', 'at least two characters');
-select is((select jsonb_array_length(public.search_people('%%'))), 0, 'wildcards are matched literally');
-select is((select jsonb_array_length(public.search_people('q%'))), 0, 'a wildcard matches itself only');
+select throws_ok($$select public.search_people(' qw ')$$, '22023', 'invalid_query', 'at least three letters');
+select is((select jsonb_array_length(public.search_people('%%qwz'))), 0, 'wildcards are matched literally');
+select is((select jsonb_array_length(public.search_people('qw%z'))), 0, 'a wildcard matches itself only');
 select is(pg_temp.read_only_error($$select public.search_people('qwzbruno')$$), 'read_only_transaction', 'search refuses a read-only transaction (GET)');
 
 -- ---------------------------------------------------------------------------------------------
@@ -85,6 +85,10 @@ select pg_temp.login('f1000000-0000-4000-8000-00000000000b');
 select public.send_friend_request('f1000000-0000-4000-8000-00000000000d');
 select ok((select public.cancel_friend_request('f1000000-0000-4000-8000-00000000000d')), 'Bruno withdraws his request to Élodie');
 select ok(not (select public.cancel_friend_request('f1000000-0000-4000-8000-00000000000d')), 'withdrawing twice is a no-op');
+select throws_ok($$select public.send_friend_request('f1000000-0000-4000-8000-00000000000d')$$, 'PT429', 'too_many_attempts', 'a withdrawn request cannot be sent again within 24 hours');
+reset role;
+update private.friend_request_cancels set at = now() - interval '25 hours';
+select pg_temp.login('f1000000-0000-4000-8000-00000000000b');
 select public.send_friend_request('f1000000-0000-4000-8000-00000000000d');
 select pg_temp.login('f1000000-0000-4000-8000-00000000000d');
 select is((select public.respond_to_friend_request('f1000000-0000-4000-8000-00000000000b', false)->>'relation'), 'none', 'Élodie declines');
