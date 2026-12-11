@@ -10,6 +10,7 @@ import { Chip } from '@/components/chip';
 import { Sheet } from '@/components/sheet';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
+import { WhoHasSection } from '@/components/who-has';
 import { afterLibraryWrite } from '@/hooks/use-library-writes';
 import { decodeConfirmBook } from '@/lib/add-params';
 import { addCopy, type Copy } from '@/lib/copies';
@@ -18,7 +19,7 @@ import { fetchLocations } from '@/lib/library';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
-import { spacing, typography, useColors } from '@/theme';
+import { hairline, spacing, typography, useColors } from '@/theme';
 
 /** Confirmation before adding a catalogue work (from the search or an ISBN). */
 export default function AddConfirmSheet() {
@@ -144,6 +145,14 @@ export default function AddConfirmSheet() {
             loading={add.isPending}
             onPress={() => add.mutate()}
           />
+          {book.olWorkId ? (
+            <View style={[styles.whoHas, { borderTopColor: colors.rule }]}>
+              <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+                {strings.whoHas.section}
+              </Text>
+              <WhoHasSection workKey={`ol:${book.olWorkId}`} />
+            </View>
+          ) : null}
         </>
       )}
     </Sheet>
@@ -151,6 +160,11 @@ export default function AddConfirmSheet() {
 }
 
 const styles = StyleSheet.create({
+  whoHas: {
+    gap: spacing.sm,
+    paddingTop: spacing.lg,
+    borderTopWidth: hairline,
+  },
   book: {
     flexDirection: 'row',
     gap: spacing.lg,

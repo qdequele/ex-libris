@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { hairline, MIN_TOUCH, spacing, typography, useColors } from '@/theme';
 
@@ -59,6 +59,39 @@ export function SettingsRow({
       </View>
       {onPress ? <Icon name="chevron.right" size={14} color={colors.inkFaint} /> : null}
     </Pressable>
+  );
+}
+
+/** A setting on or off, with one explanatory line. */
+export function SettingsSwitch({
+  label,
+  hint,
+  value,
+  onValueChange,
+  disabled = false,
+}: {
+  label: string;
+  hint?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+  disabled?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <Text style={[typography.body, { color: colors.ink }]}>{label}</Text>
+        {hint ? <Text style={[typography.meta, { color: colors.inkFaint }]}>{hint}</Text> : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        disabled={disabled}
+        trackColor={{ true: colors.wood, false: colors.paperDeep }}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+      />
+    </View>
   );
 }
 

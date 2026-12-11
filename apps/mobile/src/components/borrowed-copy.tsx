@@ -19,6 +19,7 @@ import { BookCover } from './book-cover';
 import { Button } from './button';
 import { loanStateLines, useRespondToLoan } from './copy-loan';
 import { ReadStatusPicker } from './read-status-picker';
+import { ReviewsSection } from './reviews-section';
 import { StateMessage } from './state-message';
 
 /** Who lent it, for the confirmation. */
@@ -101,7 +102,7 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
         (read) => read.work_key === workKey && read.member_id === activeMember.id,
       ) ?? null)
     : null;
-  const activeName = activeMember.id === me.id ? strings.profiles.you : activeMember.display_name;
+  const activeName = activeMember.id === me.id ? null : activeMember.display_name;
 
   return (
     <ScrollView
@@ -188,6 +189,17 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
         ) : null}
         <Text style={[typography.meta, { color: colors.inkFaint }]}>{strings.loan.readOnly}</Text>
       </View>
+      {workKey ? (
+        <View style={[styles.section, { borderTopColor: colors.rule }]}>
+          <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+            {strings.reviews.section}
+          </Text>
+          <ReviewsSection
+            workKey={workKey}
+            book={{ title: book.title, authors: book.authors, coverUrl: book.cover_url }}
+          />
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

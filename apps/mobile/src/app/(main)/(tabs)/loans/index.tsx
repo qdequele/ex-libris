@@ -1,15 +1,17 @@
 import type { Loan } from '@exlibris/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { useRespondToLoan } from '@/components/copy-loan';
+import { IconButton } from '@/components/icon-button';
 import { StateMessage } from '@/components/state-message';
 import { useMyLoans } from '@/hooks/use-phase3';
+import { useAnswerBorrowRequest, useBorrowRequest, useFriendRequests } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { allLoans } from '@/lib/loans';
 import { daysLate, LOAN_SEGMENTS, roleOf, segmentLoans, type LoanSegment } from '@/lib/loan-state';
@@ -34,13 +36,24 @@ export default function LoansScreen() {
   const setSegment = (value: LoanSegment) => setPicked({ segment: value, for: requested });
   const loans = useMyLoans();
   const respond = useRespondToLoan();
+  const answer = useAnswerBorrowRequest();
+  const borrow = useBorrowRequest();
+  const friendRequests = useFriendRequests();
 
   const header = (
-    <View style={styles.head}>
-      <Text style={[typography.kicker, { color: colors.wood }]}>{strings.loans.kicker}</Text>
-      <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
-        {strings.loans.title}
-      </Text>
+    <View style={styles.headRow}>
+      <View style={styles.head}>
+        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.loans.kicker}</Text>
+        <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
+          {strings.loans.title}
+        </Text>
+      </View>
+      <IconButton
+        icon="person.2"
+        accessibilityLabel={strings.friends.title}
+        badge={friendRequests.data?.incoming.length ?? 0}
+        onPress={() => router.push('/friends')}
+      />
     </View>
   );
 
@@ -90,31 +103,61 @@ export default function LoansScreen() {
 
       {lists.toAnswer.length > 0 ? (
         <Section title={strings.loans.toAnswer}>
-          {lists.toAnswer.map((loan) => (
-            <LoanRow key={loan.id} loan={loan}>
-              <View style={styles.answer}>
-                <Button
-                  label={strings.loan.accept}
-                  loading={
-                    respond.isPending &&
-                    respond.variables?.loanId === loan.id &&
-                    respond.variables.accept
-                  }
-                  onPress={() => respond.mutate({ loanId: loan.id, accept: true })}
-                />
-                <Button
-                  label={strings.loan.decline}
-                  variant="secondary"
-                  loading={
-                    respond.isPending &&
-                    respond.variables?.loanId === loan.id &&
-                    !respond.variables.accept
-                  }
-                  onPress={() => respond.mutate({ loanId: loan.id, accept: false })}
-                />
-              </View>
-            </LoanRow>
-          ))}
+          {lists.toAnswer.map((loan) =>
+            loan.status === 'requested' ? (
+              // A friend asks to borrow a book of my library.
+              <LoanRow key={loan.id} loan={loan}>
+                <View style={styles.answer}>
+                  <Button
+                    label={strings.loan.accept}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/accept-request',
+                        params: {
+                          loanId: loan.id,
+                          copyId: loan.copy_id,
+                          name: loan.borrower_name ?? '',
+                          title: loan.book.title,
+                        },
+                      })
+                    }
+                  />
+                  <Button
+                    label={strings.loan.decline}
+                    variant="secondary"
+                    loading={answer.isPending && answer.variables?.loanId === loan.id}
+                    onPress={() =>
+                      answer.mutate({ loanId: loan.id, accept: false, copyId: loan.copy_id })
+                    }
+                  />
+                </View>
+              </LoanRow>
+            ) : (
+              <LoanRow key={loan.id} loan={loan}>
+                <View style={styles.answer}>
+                  <Button
+                    label={strings.loan.accept}
+                    loading={
+                      respond.isPending &&
+                      respond.variables?.loanId === loan.id &&
+                      respond.variables.accept
+                    }
+                    onPress={() => respond.mutate({ loanId: loan.id, accept: true })}
+                  />
+                  <Button
+                    label={strings.loan.decline}
+                    variant="secondary"
+                    loading={
+                      respond.isPending &&
+                      respond.variables?.loanId === loan.id &&
+                      !respond.variables.accept
+                    }
+                    onPress={() => respond.mutate({ loanId: loan.id, accept: false })}
+                  />
+                </View>
+              </LoanRow>
+            ),
+          )}
         </Section>
       ) : null}
 
@@ -140,9 +183,34 @@ export default function LoansScreen() {
         </View>
       ) : (
         <View>
-          {current.map((loan) => (
-            <LoanRow key={loan.id} loan={loan} onPress={() => openLoan(loan)} />
-          ))}
+          {current.map((loan) =>
+            loan.status === 'requested' ? (
+              // My own request: not lent yet, nothing to open; it can be withdrawn.
+              <LoanRow key={loan.id} loan={loan}>
+                <Button
+                  label={strings.borrowRequest.cancel}
+                  variant="plain"
+                  loading={
+                    borrow.isPending &&
+                    borrow.variables?.kind === 'cancel' &&
+                    borrow.variables.loanId === loan.id
+                  }
+                  onPress={() =>
+                    Alert.alert(strings.borrowRequest.cancelTitle, undefined, [
+                      { text: strings.borrowRequest.keep, style: 'cancel' },
+                      {
+                        text: strings.borrowRequest.cancel,
+                        style: 'destructive',
+                        onPress: () => borrow.mutate({ kind: 'cancel', loanId: loan.id }),
+                      },
+                    ])
+                  }
+                />
+              </LoanRow>
+            ) : (
+              <LoanRow key={loan.id} loan={loan} onPress={() => openLoan(loan)} />
+            ),
+          )}
         </View>
       )}
 
@@ -157,9 +225,10 @@ export default function LoansScreen() {
   );
 }
 
+/** Opens the copy inside the Prêts stack (the tab does not change). */
 function openLoan(loan: Loan) {
   router.push({
-    pathname: '/library/[copyId]',
+    pathname: '/loans/[copyId]',
     params:
       roleOf(loan) === 'lender'
         ? { copyId: loan.copy_id }
@@ -247,6 +316,9 @@ export function loanRowLines(loan: Loan): { who: string; detail: string | null; 
       return { who, detail: strings.loans.status.cancelled, late: false };
     case 'declined':
       return { who, detail: strings.loans.status.declined, late: false };
+    default:
+      // A status newer than the app (an expired request, for instance).
+      return { who, detail: null, late: false };
   }
 }
 
@@ -303,7 +375,14 @@ const styles = StyleSheet.create({
   content: {
     gap: spacing.xl,
   },
+  headRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
   head: {
+    flex: 1,
     gap: 2,
   },
   segments: {

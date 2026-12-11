@@ -4,9 +4,17 @@ import { router } from 'expo-router';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { afterLoanWrite, useMyLoans } from '@/hooks/use-phase3';
+import { useAnswerBorrowRequest } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { inviteShareParams } from '@/lib/invite-route';
-import { canLendCopy, daysLate, isOpenLoan, loanActions, roleOf } from '@/lib/loan-state';
+import {
+  canLendCopy,
+  daysLate,
+  isOpenLoan,
+  isOpenRequest,
+  loanActions,
+  roleOf,
+} from '@/lib/loan-state';
 import { cancelLoan, fetchProvenance, respondToLoan, returnLoan } from '@/lib/loans';
 import { provenanceLines } from '@/lib/provenance';
 import { queryKeys } from '@/lib/query-client';
@@ -173,6 +181,58 @@ export function CopyLoanSection({
           />
         ) : null}
       </View>
+    </View>
+  );
+}
+
+/**
+ * Friends' requests to borrow a copy of mine (several may wait on one copy). Accepting lends it
+ * (with an optional due date, in a sheet); the other requests are then declined by the backend.
+ */
+export function CopyRequests({ copyId }: { copyId: string }) {
+  const colors = useColors();
+  const loans = useMyLoans();
+  const answer = useAnswerBorrowRequest();
+  const requests = (loans.data?.lent ?? []).filter(
+    (loan) => loan.copy_id === copyId && isOpenRequest(loan),
+  );
+  if (requests.length === 0) return null;
+  return (
+    <View style={styles.state}>
+      {requests.map((loan) => (
+        <View key={loan.id} style={styles.state}>
+          <Text style={[typography.body, { color: colors.ink }]}>
+            {strings.loans.requestFrom(loan.borrower_name ?? strings.loan.someone)}
+          </Text>
+          {loan.note ? (
+            <Text style={[typography.meta, { color: colors.inkMuted }]}>
+              {strings.join.note(loan.note)}
+            </Text>
+          ) : null}
+          <View style={styles.buttons}>
+            <Button
+              label={strings.loan.accept}
+              onPress={() =>
+                router.push({
+                  pathname: '/accept-request',
+                  params: {
+                    loanId: loan.id,
+                    copyId,
+                    name: loan.borrower_name ?? '',
+                    title: loan.book.title,
+                  },
+                })
+              }
+            />
+            <Button
+              label={strings.loan.decline}
+              variant="secondary"
+              loading={answer.isPending && answer.variables?.loanId === loan.id}
+              onPress={() => answer.mutate({ loanId: loan.id, accept: false, copyId })}
+            />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

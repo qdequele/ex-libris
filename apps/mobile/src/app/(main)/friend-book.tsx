@@ -1,0 +1,107 @@
+import { useLocalSearchParams } from 'expo-router';
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { BookCover } from '@/components/book-cover';
+import { ReviewsSection } from '@/components/reviews-section';
+import { AvailabilityBadge, FriendCopyActions } from '@/components/who-has';
+import { useFriendsWithWork } from '@/hooks/use-social';
+import { parseAuthors } from '@/lib/friend-book-params';
+import { strings } from '@/strings';
+import { hairline, spacing, typography, useColors } from '@/theme';
+
+/**
+ * A book of a friend's library, read only: what it is, whether it is available, my request
+ * (`friends_with_work` carries `can_request` and `my_request` for this copy), and the reviews.
+ */
+export default function FriendBookSheet() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{
+    copyId: string;
+    workKey: string;
+    title: string;
+    authors?: string;
+    coverUrl?: string;
+    availability?: string;
+    householdId: string;
+    libraryName?: string;
+  }>();
+  const authors = parseAuthors(params.authors);
+  const coverUrl = params.coverUrl ? params.coverUrl : null;
+  const copies = useFriendsWithWork(params.workKey);
+  const copy = copies.data?.find((row) => row.copy_id === params.copyId) ?? null;
+  const available = (copy?.availability ?? params.availability) === 'available';
+
+  return (
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xl },
+      ]}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
+      <View style={styles.identity}>
+        <BookCover uri={coverUrl} title={params.title} width={112} />
+        <Text
+          style={[typography.heading, styles.centered, { color: colors.ink }]}
+          accessibilityRole="header"
+        >
+          {params.title}
+        </Text>
+        <Text style={[typography.subtitle, styles.centered, { color: colors.inkMuted }]}>
+          {authors.length > 0 ? authors.join(', ') : strings.book.unknownAuthor}
+        </Text>
+        {params.libraryName ? (
+          <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            {strings.friendBook.inLibrary(params.libraryName)}
+          </Text>
+        ) : null}
+        <AvailabilityBadge available={available} />
+      </View>
+
+      {copy ? <FriendCopyActions copy={copy} /> : null}
+
+      <Section title={strings.reviews.section}>
+        <ReviewsSection
+          workKey={params.workKey}
+          book={{ title: params.title, authors, coverUrl }}
+        />
+      </Section>
+    </ScrollView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.section, { borderTopColor: colors.rule }]}>
+      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    gap: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl + spacing.sm,
+  },
+  identity: {
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  centered: {
+    textAlign: 'center',
+  },
+  section: {
+    gap: spacing.md,
+    paddingTop: spacing.lg,
+    borderTopWidth: hairline,
+  },
+});

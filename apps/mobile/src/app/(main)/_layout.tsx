@@ -65,11 +65,18 @@ export default function MainLayout() {
         <Stack.Screen name="edit-name" options={sheet} />
         <Stack.Screen name="library-filter" options={sheet} />
         <Stack.Screen name="libraries" options={sheet} />
-        <Stack.Screen name="join" options={sheet} />
+        {/* Fixed detents: the sheet keeps its height while the code turns into a preview. */}
+        <Stack.Screen name="join" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
         <Stack.Screen name="invite-share" options={sheet} />
         <Stack.Screen name="lend" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
         <Stack.Screen name="transfer-ownership" options={sheet} />
         <Stack.Screen name="move-copy" options={sheet} />
+        <Stack.Screen name="accept-request" options={sheet} />
+        <Stack.Screen name="friend-book" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
+        <Stack.Screen name="friends" options={pushed} />
+        <Stack.Screen name="friend-add" options={pushed} />
+        <Stack.Screen name="friend/[userId]" options={pushed} />
+        <Stack.Screen name="friend-library/[householdId]" options={pushed} />
         <Stack.Screen name="readings" options={pushed} />
         <Stack.Screen name="notifications" options={pushed} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />

@@ -1,18 +1,21 @@
 import type { HouseholdMember, ReadStatus } from '@exlibris/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { BackHeader } from '@/components/back-header';
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { BorrowedCopy } from '@/components/borrowed-copy';
-import { CopyLoanSection, ProvenanceTimeline } from '@/components/copy-loan';
+import { CopyLoanSection, CopyRequests, ProvenanceTimeline } from '@/components/copy-loan';
 import { ReadStatusPicker } from '@/components/read-status-picker';
+import { ReviewsSection } from '@/components/reviews-section';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
+import { WhoHasSection } from '@/components/who-has';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
 import { useMyContext } from '@/hooks/use-my-context';
 import {
@@ -33,18 +36,19 @@ import { hairline, radius, spacing, typography, useColors } from '@/theme';
 /** "Fiche exemplaire": one physical copy, its location and the household's reading statuses. */
 export default function CopyRoute() {
   const { copyId, loanId } = useLocalSearchParams<{ copyId: string; loanId?: string }>();
+  const tabRoot = usePathname().startsWith('/loans') ? '/loans' : '/library';
   if (loanId) {
     return (
       <>
-        <Stack.Screen options={{ headerShown: true, title: '' }} />
+        <BackHeader fallback={tabRoot} />
         <BorrowedCopy copyId={copyId} loanId={loanId} />
       </>
     );
   }
-  return <CopyScreen copyId={copyId} />;
+  return <CopyScreen copyId={copyId} tabRoot={tabRoot} />;
 }
 
-function CopyScreen({ copyId }: { copyId: string }) {
+function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' | '/loans' }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { household, activeMember, me } = useHousehold();
@@ -109,7 +113,7 @@ function CopyScreen({ copyId }: { copyId: string }) {
     onError: (error) => Alert.alert(errorMessage(error)),
   });
 
-  const screenOptions = <Stack.Screen options={{ headerShown: true, title: '' }} />;
+  const screenOptions = <BackHeader fallback={tabRoot} />;
 
   if (detail.isPending) {
     return (
@@ -138,7 +142,7 @@ function CopyScreen({ copyId }: { copyId: string }) {
   const workKey = copy.work_key;
   const myRead = reads.find((read) => read.member_id === activeMember.id) ?? null;
   const otherMembers = household.members.filter((member) => member.id !== activeMember.id);
-  const activeName = activeMember.id === me.id ? strings.profiles.you : activeMember.display_name;
+  const activeName = activeMember.id === me.id ? null : activeMember.display_name;
 
   function confirmDelete() {
     Alert.alert(strings.copy.deleteTitle, strings.copy.deleteMessage(copy.title_snapshot), [
@@ -224,13 +228,24 @@ function CopyScreen({ copyId }: { copyId: string }) {
           copyStatus={copy.status}
           bookTitle={copy.title_snapshot}
         />
+        <CopyRequests copyId={copy.id} />
       </Section>
 
       <Section title={strings.provenance.section}>
         <ProvenanceTimeline copyId={copy.id} />
       </Section>
 
-      {/* Phase 4: rating and review. */}
+      {workKey ? (
+        <Section title={strings.reviews.section}>
+          <ReviewsSection workKey={workKey} />
+        </Section>
+      ) : null}
+
+      {copy.ol_work_id && workKey ? (
+        <Section title={strings.whoHas.section}>
+          <WhoHasSection workKey={workKey} />
+        </Section>
+      ) : null}
 
       {libraryCount > 1 && copy.household_id === household.id ? (
         <Button

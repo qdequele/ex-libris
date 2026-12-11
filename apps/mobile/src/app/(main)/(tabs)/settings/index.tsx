@@ -1,13 +1,14 @@
-import { LIBRARY_VISIBILITIES, type LibraryVisibility } from '@exlibris/shared';
+import type { LibraryVisibility } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { ChoiceList } from '@/components/choice-list';
-import { SettingsRow, SettingsSection } from '@/components/settings-list';
+import { SettingsRow, SettingsSection, SettingsSwitch } from '@/components/settings-list';
 import { useMyContext } from '@/hooks/use-my-context';
+import { useFriends } from '@/hooks/use-phase3';
+import { useFriendRequests } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { updateMyProfile } from '@/lib/household';
 import { queryClient, queryKeys } from '@/lib/query-client';
@@ -25,14 +26,28 @@ export default function SettingsScreen() {
   const libraries = context?.households.length ?? 1;
   const members = household.members.filter((member) => !member.is_managed).length;
 
-  const visibility = useMutation({
-    mutationFn: (value: LibraryVisibility) => updateMyProfile({ libraryVisibility: value }),
-    onMutate: async (value) => {
+  const friends = useFriends();
+  const requests = useFriendRequests();
+  const incoming = requests.data?.incoming.length ?? 0;
+
+  const privacy = useMutation({
+    mutationFn: (change: { libraryVisibility?: LibraryVisibility; discoverable?: boolean }) =>
+      updateMyProfile(change),
+    onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.context });
       const previous = queryClient.getQueryData(queryKeys.context);
       queryClient.setQueryData(queryKeys.context, (current: typeof previous) =>
         current && typeof current === 'object' && 'profile' in current && current.profile
-          ? { ...current, profile: { ...current.profile, library_visibility: value } }
+          ? {
+              ...current,
+              profile: {
+                ...current.profile,
+                ...(change.libraryVisibility
+                  ? { library_visibility: change.libraryVisibility }
+                  : {}),
+                ...(change.discoverable !== undefined ? { discoverable: change.discoverable } : {}),
+              },
+            }
           : current,
       );
       return { previous };
@@ -95,15 +110,31 @@ export default function SettingsScreen() {
         />
       </SettingsSection>
 
-      <SettingsSection title={strings.settings.visibility} hint={strings.settings.visibilityHint}>
-        <ChoiceList
-          choices={LIBRARY_VISIBILITIES.map((value) => ({
-            value,
-            label: strings.settings.visibilityOptions[value],
-            description: strings.settings.visibilityDescriptions[value],
-          }))}
-          selected={profile.library_visibility}
-          onSelect={(value) => visibility.mutate(value)}
+      <SettingsSection title={strings.friends.title}>
+        <SettingsRow
+          label={strings.friends.open}
+          value={[
+            friends.data ? strings.friends.count(friends.data.length) : null,
+            incoming > 0 ? strings.settings.friendRequests(incoming) : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          onPress={() => router.push('/friends')}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={strings.settings.privacy}>
+        <SettingsSwitch
+          label={strings.visibility.shareActivity}
+          hint={strings.visibility.shareActivityHint}
+          value={profile.library_visibility !== 'private'}
+          onValueChange={(on) => privacy.mutate({ libraryVisibility: on ? 'friends' : 'private' })}
+        />
+        <SettingsSwitch
+          label={strings.visibility.discoverable}
+          hint={strings.visibility.discoverableHint}
+          value={profile.discoverable ?? true}
+          onValueChange={(on) => privacy.mutate({ discoverable: on })}
         />
       </SettingsSection>
 

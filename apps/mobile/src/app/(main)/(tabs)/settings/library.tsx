@@ -1,6 +1,7 @@
 import {
   formatInviteCode,
   rpcErrorMessage,
+  type FriendsVisibility,
   type HouseholdMember,
   type MyInvite,
 } from '@exlibris/shared';
@@ -11,7 +12,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
-import { SettingsRow, SettingsSection } from '@/components/settings-list';
+import { SettingsRow, SettingsSection, SettingsSwitch } from '@/components/settings-list';
 import { afterLibrariesChanged, useMyInvites } from '@/hooks/use-phase3';
 import { errorMessage } from '@/lib/error-message';
 import { deleteManagedProfile } from '@/lib/household';
@@ -24,6 +25,7 @@ import {
   transferOwnership,
 } from '@/lib/libraries';
 import { queryClient, queryKeys } from '@/lib/query-client';
+import { setFriendsVisibility } from '@/lib/social';
 import { useHousehold } from '@/providers/household';
 import { formatDate, strings } from '@/strings';
 import { spacing, typography, useColors } from '@/theme';
@@ -38,6 +40,17 @@ export default function LibraryMembersScreen() {
   const insets = useSafeAreaInsets();
   const { profile, household, me, isOwner } = useHousehold();
   const accounts = household.members.filter((member) => !member.is_managed);
+
+  // Owner only: whether the friends of the members see this library.
+  const friendsVisibility = useMutation({
+    mutationFn: (value: FriendsVisibility) => setFriendsVisibility(household.id, value),
+    onError: (error) => Alert.alert(errorMessage(error)),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.context }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.social }),
+      ]),
+  });
   const managed = household.members.filter((member) => member.is_managed);
   const otherAccounts = accounts.filter((member) => member.id !== me.id);
   const invites = useMyInvites();
@@ -334,6 +347,21 @@ export default function LibraryMembersScreen() {
           onPress={() => editName('new-member')}
         />
       </SettingsSection>
+
+      {isOwner ? (
+        <SettingsSection title={strings.friends.title}>
+          <SettingsSwitch
+            label={strings.visibility.libraryFriends}
+            hint={strings.visibility.libraryFriendsHint}
+            value={
+              (friendsVisibility.isPending
+                ? friendsVisibility.variables
+                : (household.friends_visibility ?? 'friends')) === 'friends'
+            }
+            onValueChange={(on) => friendsVisibility.mutate(on ? 'friends' : 'private')}
+          />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection title={strings.readings.title}>
         <SettingsRow

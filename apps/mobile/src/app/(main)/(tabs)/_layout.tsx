@@ -4,9 +4,12 @@ import { strings } from '@/strings';
 import { useColors } from '@/theme';
 
 // Without it the first route in alphabetical order (add) would open first.
-export const unstable_settings = { initialRouteName: 'library' };
+export const unstable_settings = { anchor: 'library' };
 
-/** Bibliothèque, Ajouter, Prêts, Réglages. Amis (Phase 4) comes later. */
+/**
+ * Bibliothèque, Ajouter, Prêts, Réglages. Amis is not a fifth tab: it opens from Réglages and
+ * from the Prêts header, next to the loans it feeds, and keeps the bar to four.
+ */
 export default function TabsLayout() {
   const colors = useColors();
   return (
