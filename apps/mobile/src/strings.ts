@@ -740,6 +740,7 @@ export const strings = {
       due_tomorrow: (book: string, lender: string) => `${book} est à rendre demain à ${lender}.`,
       overdue: (book: string, lender: string) => `${book} devait être rendu à ${lender}.`,
       overdue_lender: (book: string, borrower: string) => `${borrower} devait te rendre ${book}.`,
+      unknown: 'Du nouveau dans ta bibliothèque.',
     },
     yourFriend: 'ton ami',
     owner: 'son propriétaire',

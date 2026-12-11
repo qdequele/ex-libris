@@ -3,15 +3,18 @@ import type { NotificationType } from '@exlibris/shared';
 import { strings } from '../strings';
 
 /**
- * The line of a notification in the in-app list, in the app's voice (tutoiement). Unknown or
- * missing payload fields fall back to neutral words. Pure.
+ * The line of a notification in the in-app list, in the app's voice (tutoiement). Missing payload
+ * fields fall back to neutral words, a type the app does not know yet to a generic line. Pure.
  */
-export function notificationLine(type: NotificationType, payload: Record<string, unknown>): string {
+export function notificationLine(
+  type: NotificationType | (string & {}),
+  payload: Record<string, unknown>,
+): string {
   const line = rawLine(type, payload);
   return line.charAt(0).toLocaleUpperCase('fr-FR') + line.slice(1);
 }
 
-function rawLine(type: NotificationType, payload: Record<string, unknown>): string {
+function rawLine(type: string, payload: Record<string, unknown>): string {
   const text = (key: string) => {
     const value = payload[key];
     return typeof value === 'string' && value !== '' ? value : null;
@@ -48,5 +51,7 @@ function rawLine(type: NotificationType, payload: Record<string, unknown>): stri
       return payload.kind === 'due_tomorrow'
         ? t.due_tomorrow(book(), who('lender_name', strings.notifications.owner))
         : t.overdue(book(), who('lender_name', strings.notifications.owner));
+    default:
+      return t.unknown;
   }
 }

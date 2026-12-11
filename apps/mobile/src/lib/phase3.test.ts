@@ -274,22 +274,73 @@ describe('provenance', () => {
 });
 
 describe('notification text', () => {
-  it('speaks to the person, with fallbacks', () => {
+  const line = notificationLine;
+
+  it('invite_accepted', () => {
+    expect(line('invite_accepted', { invite_type: 'friend', by_name: 'Claire' })).toBe(
+      'Claire a accepté ton invitation.',
+    );
+    expect(line('invite_accepted', { by_name: null })).toBe('Quelqu’un a accepté ton invitation.');
+  });
+
+  it('household_joined', () => {
+    expect(line('household_joined', { member_name: 'Dan', household_name: 'Maison' })).toBe(
+      'Dan a rejoint « Maison ».',
+    );
+    expect(line('household_joined', {})).toBe('Quelqu’un a rejoint ta bibliothèque.');
+  });
+
+  it('loan_received, loan and gift', () => {
     expect(
-      notificationLine('loan_received', {
-        loan_type: 'gift',
-        from_name: 'Claire',
-        book_title: 'Nadja',
-      }),
+      line('loan_received', { loan_type: 'loan', from_name: 'Claire', book_title: 'Nadja' }),
+    ).toBe('Claire te propose de te prêter « Nadja ».');
+    expect(
+      line('loan_received', { loan_type: 'gift', from_name: 'Claire', book_title: 'Nadja' }),
     ).toBe('Claire te propose de t’offrir « Nadja ».');
-    expect(notificationLine('loan_returned', {})).toBe('Un livre est rendu, d’après ton ami.');
-    expect(
-      notificationLine('return_reminder', {
-        kind: 'overdue',
-        to_lender: true,
-        book_title: 'Nadja',
-      }),
-    ).toBe('Ton emprunteur devait te rendre « Nadja ».');
+    expect(line('loan_received', {})).toBe('Quelqu’un te propose de te prêter un livre.');
+  });
+
+  it('loan_accepted, loan and gift', () => {
+    expect(line('loan_accepted', { loan_type: 'loan', by_name: 'Dan', book_title: 'Nadja' })).toBe(
+      'Dan a accepté le prêt de « Nadja ».',
+    );
+    expect(line('loan_accepted', { loan_type: 'gift', by_name: 'Dan', book_title: 'Nadja' })).toBe(
+      'Dan a accepté « Nadja ».',
+    );
+  });
+
+  it('loan_declined', () => {
+    expect(line('loan_declined', { loan_type: 'loan', by_name: 'Dan', book_title: 'Nadja' })).toBe(
+      'Dan a refusé « Nadja ».',
+    );
+    expect(line('loan_declined', {})).toBe('Quelqu’un a refusé un livre.');
+  });
+
+  it('loan_returned', () => {
+    expect(line('loan_returned', { by_name: 'Dan', book_title: 'Nadja' })).toBe(
+      '« Nadja » est rendu, d’après Dan.',
+    );
+    expect(line('loan_returned', {})).toBe('Un livre est rendu, d’après ton ami.');
+  });
+
+  it('return_reminder: due tomorrow, overdue, and to the lender', () => {
+    const base = { book_title: 'Nadja', lender_name: 'Claire', to_lender: false };
+    expect(line('return_reminder', { ...base, kind: 'due_tomorrow' })).toBe(
+      '« Nadja » est à rendre demain à Claire.',
+    );
+    expect(line('return_reminder', { ...base, kind: 'overdue' })).toBe(
+      '« Nadja » devait être rendu à Claire.',
+    );
+    expect(line('return_reminder', { kind: 'overdue', to_lender: true, book_title: 'Nadja' })).toBe(
+      'Ton emprunteur devait te rendre « Nadja ».',
+    );
+    expect(line('return_reminder', { kind: 'due_tomorrow' })).toBe(
+      'Un livre est à rendre demain à son propriétaire.',
+    );
+  });
+
+  it('falls back on a type the app does not know', () => {
+    expect(line('club_invited', { by_name: 'Claire' })).toBe('Du nouveau dans ta bibliothèque.');
   });
 });
 
