@@ -4,12 +4,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
+import { JoinInvite } from '@/components/join-invite';
 import { ScreenTitle } from '@/components/screen-title';
 import { TextField } from '@/components/text-field';
 import { useMyContext } from '@/hooks/use-my-context';
 import { takeAppleName } from '@/lib/apple-name';
 import { errorMessage } from '@/lib/error-message';
 import { requestScanAfterOnboarding, takePendingScanStart } from '@/lib/onboarding';
+import { pendingInvite } from '@/lib/pending-invite';
 import { renameHousehold, updateMyProfile } from '@/lib/household';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { cleanName } from '@/lib/validation';
@@ -30,7 +32,9 @@ export default function OnboardingScreen() {
   const [name, setName] = useState(() => takeAppleName() ?? context?.profile?.display_name ?? '');
   const [householdName, setHouseholdName] = useState(household?.name ?? '');
   const [submitted, setSubmitted] = useState(false);
-  const [step, setStep] = useState<'names' | 'scan'>('names');
+  // An invitation link opened before signing up goes straight to the invitation.
+  const [inviteToken] = useState(() => pendingInvite.take());
+  const [step, setStep] = useState<'names' | 'scan' | 'join'>(inviteToken ? 'join' : 'names');
 
   const cleanedName = cleanName(name);
   const cleanedHouseholdName = cleanName(householdName);
@@ -56,9 +60,46 @@ export default function OnboardingScreen() {
     setStep('scan');
   }
 
+  const joined = useMutation({
+    mutationFn: async () => {
+      // The invitation chose the library: only the person's name is left to confirm.
+      const displayName = cleanedName ?? context?.profile?.display_name;
+      await updateMyProfile({ displayName: displayName || undefined, onboarded: true });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
+  });
+
   function complete(scan: boolean) {
     if (scan) requestScanAfterOnboarding();
     finish.mutate();
+  }
+
+  if (step === 'join') {
+    return (
+      <FormScreen padTop>
+        <View style={styles.hero}>
+          <ScreenTitle
+            kicker={strings.onboarding.kicker}
+            title={strings.join.title}
+            intro={strings.join.hint}
+          />
+        </View>
+        {joined.isError ? (
+          <Text
+            style={[typography.body, { color: colors.danger }]}
+            accessibilityLiveRegion="polite"
+          >
+            {errorMessage(joined.error)}
+          </Text>
+        ) : null}
+        <JoinInvite
+          initialToken={inviteToken}
+          activeLibraryName={household?.name ?? null}
+          onCancel={() => setStep('names')}
+          onDone={() => joined.mutate()}
+        />
+      </FormScreen>
+    );
   }
 
   if (step === 'scan') {
@@ -137,6 +178,12 @@ export default function OnboardingScreen() {
       />
 
       <Button label={strings.common.continue} onPress={submit} />
+      <Button
+        label={strings.join.entry}
+        variant="plain"
+        icon="ticket"
+        onPress={() => setStep('join')}
+      />
     </FormScreen>
   );
 }

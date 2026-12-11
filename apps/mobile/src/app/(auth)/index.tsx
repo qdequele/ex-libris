@@ -1,6 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -9,6 +9,7 @@ import { ScreenTitle } from '@/components/screen-title';
 import { TextField } from '@/components/text-field';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { rememberAppleName } from '@/lib/apple-name';
+import { pendingInvite } from '@/lib/pending-invite';
 import { supabase } from '@/lib/supabase';
 import { isPlausibleEmail } from '@/lib/validation';
 import { strings } from '@/strings';
@@ -16,6 +17,7 @@ import { hairline, radius, spacing, typography, useColors } from '@/theme';
 
 export default function SignInScreen() {
   const colors = useColors();
+  const invite = useSyncExternalStore(pendingInvite.subscribe, pendingInvite.get);
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -78,6 +80,11 @@ export default function SignInScreen() {
       <View style={styles.hero}>
         <ScreenTitle kicker={strings.auth.kicker} title={strings.auth.title} />
         <Text style={[typography.message, { color: colors.inkMuted }]}>{strings.auth.tagline}</Text>
+        {invite ? (
+          <Text style={[typography.body, { color: colors.wood }]}>
+            {strings.join.pendingAfterSignIn}
+          </Text>
+        ) : null}
       </View>
 
       <TextField
