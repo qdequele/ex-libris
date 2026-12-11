@@ -1,7 +1,13 @@
-import { rpcErrorMessage, type HouseholdMember, type MyInvite } from '@exlibris/shared';
+import {
+  formatInviteCode,
+  rpcErrorMessage,
+  type HouseholdMember,
+  type MyInvite,
+} from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
-import { router, Stack } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -58,6 +64,24 @@ export default function LibraryMembersScreen() {
   });
 
   const refreshContext = () => queryClient.invalidateQueries({ queryKey: queryKeys.context });
+
+  // Members join and invitations are used on other phones: refetch whenever the screen shows.
+  const refetchInvites = invites.refetch;
+  useFocusEffect(
+    useCallback(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.context });
+      void refetchInvites();
+    }, [refetchInvites]),
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([refreshContext(), refetchInvites()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const remove = useMutation({
     mutationFn: (memberId: string) => removeHouseholdMember(memberId),
@@ -215,6 +239,7 @@ export default function LibraryMembersScreen() {
       style={{ backgroundColor: colors.paper }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       <Stack.Screen options={{ headerShown: true, title: strings.members.title }} />
       <View style={styles.head}>
@@ -265,15 +290,18 @@ export default function LibraryMembersScreen() {
           {pending.map((item) => (
             <View key={item.id} style={styles.inviteRow}>
               <View style={styles.inviteText}>
-                <Text style={[typography.body, styles.code, { color: colors.ink }]}>
-                  {item.code.slice(0, 5)}-{item.code.slice(5)}
+                <Text
+                  style={[typography.body, styles.code, { color: colors.ink }]}
+                  numberOfLines={1}
+                >
+                  {formatInviteCode(item.code)}
                 </Text>
                 <Text style={[typography.meta, { color: colors.inkFaint }]}>
                   {strings.members.expiresOn(formatDate(item.expires_at))}
                 </Text>
               </View>
               <Button
-                label={strings.invite.share}
+                label={strings.members.share}
                 variant="plain"
                 onPress={() => router.push(inviteShareParams(item))}
               />

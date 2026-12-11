@@ -520,6 +520,7 @@ export const strings = {
     pendingSection: 'Invitations en attente',
     expiresOn: (date: string) => `Expire le ${date}`,
     revoke: 'Révoquer',
+    share: 'Partager',
     revokeTitle: 'Révoquer cette invitation ?',
     revokeMessage: 'Le code et le lien ne fonctionneront plus.',
     removeMember: (name: string) => `Retirer ${name}`,

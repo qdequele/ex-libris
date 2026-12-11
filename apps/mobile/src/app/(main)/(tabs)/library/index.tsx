@@ -137,7 +137,7 @@ export default function LibraryScreen() {
             <Text
               style={[typography.heading, styles.titleName, { color: colors.ink }]}
               accessibilityRole="header"
-              numberOfLines={2}
+              numberOfLines={1}
             >
               {household.name}
             </Text>
@@ -154,11 +154,6 @@ export default function LibraryScreen() {
           icon="chart.bar"
           accessibilityLabel={strings.readings.title}
           onPress={() => router.push('/readings')}
-        />
-        <IconButton
-          icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
-          accessibilityLabel={view === 'grid' ? strings.library.listView : strings.library.gridView}
-          onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
         />
         <Pressable
           onPress={() => router.push('/profiles')}
@@ -256,11 +251,16 @@ export default function LibraryScreen() {
           </Text>
         </View>
       ) : null}
-      {docs.length > 0 ? (
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>
-          {strings.library.count(docs.length)}
+      <View style={styles.countRow}>
+        <Text style={[typography.meta, styles.count, { color: colors.inkFaint }]}>
+          {docs.length > 0 ? strings.library.count(docs.length) : ''}
         </Text>
-      ) : null}
+        <IconButton
+          icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
+          accessibilityLabel={view === 'grid' ? strings.library.listView : strings.library.gridView}
+          onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
+        />
+      </View>
     </View>
   );
 
@@ -343,6 +343,14 @@ const styles = StyleSheet.create({
   },
   titleName: {
     flexShrink: 1,
+  },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: -spacing.sm,
+  },
+  count: {
+    flex: 1,
   },
   scopes: {
     flexDirection: 'row',

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 
 import { syncLibraryIndex } from '@/lib/copies';
 import { fetchMyInvites } from '@/lib/invites';
@@ -58,13 +59,34 @@ const NOTIFICATIONS_POLL_MS = 30 * 1000;
 
 /** In-app notifications, polled while the app is open (no Realtime subscription yet). */
 export function useNotifications() {
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.notifications,
     queryFn: ({ signal }) => fetchNotifications(signal),
     refetchInterval: NOTIFICATIONS_POLL_MS,
-    // A missing table (backend not migrated yet) must not show an error everywhere.
     retry: false,
   });
+
+  // A new notification means someone else changed something: refetch what it may concern.
+  const newest = query.data?.[0]?.id ?? null;
+  const seen = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (query.data === undefined) return;
+    const first = seen.current === undefined;
+    if (!first && newest !== seen.current) {
+      for (const queryKey of [
+        queryKeys.context,
+        queryKeys.myInvites,
+        queryKeys.myLoans,
+        queryKeys.friends,
+        ['library'],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }
+    seen.current = newest;
+  }, [newest, query.data]);
+
+  return query;
 }
 
 /** Everything a loan changes: my loans, the copy, its provenance and the library list. */

@@ -4,7 +4,7 @@ import { router, Stack } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/button';
+import { IconButton } from '@/components/icon-button';
 import { StateMessage } from '@/components/state-message';
 import { useNotifications } from '@/hooks/use-phase3';
 import { errorMessage } from '@/lib/error-message';
@@ -51,9 +51,9 @@ export default function NotificationsScreen() {
         headerRight:
           unread.length > 0
             ? () => (
-                <Button
-                  label={strings.notifications.markAllRead}
-                  variant="plain"
+                <IconButton
+                  icon="checkmark.circle"
+                  accessibilityLabel={strings.notifications.markAllRead}
                   onPress={() => markRead.mutate(undefined)}
                 />
               )
