@@ -11,6 +11,8 @@ export const FUNCTION_NAMES = {
   searchToken: 'search-token',
   isbnLookup: 'isbn-lookup',
   syncLibrary: 'sync-library',
+  scanShelf: 'scan-shelf',
+  photoSearch: 'photo-search',
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -24,9 +26,15 @@ export const FUNCTION_ERROR_CODES = [
   'invalid_request',
   /** 400: not a valid ISBN-10 or ISBN-13. */
   'invalid_isbn',
+  /** 404: the scan photo does not exist or belongs to another household. */
+  'not_found',
+  /** 409: the scan session is completed or cancelled. */
+  'session_closed',
+  /** 400: photo-search image missing, unreadable or too large. */
+  'invalid_image',
   /** 405 */
   'method_not_allowed',
-  /** 502: Meilisearch, Postgres or a book API failed. */
+  /** 502: Meilisearch, Postgres, Storage, a book API or the vision model failed. */
   'upstream_error',
   /** 500: an environment variable of the function is missing. */
   'misconfigured',
