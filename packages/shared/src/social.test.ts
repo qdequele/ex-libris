@@ -64,4 +64,9 @@ describe('social schemas', () => {
     expect(RPC_ERROR_STATUS.user_not_found).toBe(404);
     expect(RPC_ERROR_STATUS.own_copy).toBe(400);
   });
+
+  it('knows the expired request status and the request cooldown', () => {
+    expect(LOAN_STATUSES).toContain('expired');
+    expect(RPC_ERROR_STATUS.request_cooldown).toBe(429);
+  });
 });

@@ -3,7 +3,7 @@
 --   Nora: nobody's friend.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(38);
 
 create function pg_temp.login(p_user_id uuid) returns void
 language plpgsql as $$
@@ -68,14 +68,15 @@ select is((select jsonb_build_object('status', j->>'status', 'copy', j->>'copy_i
   jsonb_build_object('status', 'requested', 'copy', current_setting('test.g_home'), 'to', current_setting('test.hh_f'), 'direction', 'borrowed', 'lender', null),
   'Fred asks for the available copy, into his library');
 select is((select r->'my_request'->>'status' from jsonb_array_elements(public.friends_with_work('ol:OL910001W')) r where r->>'copy_id' = current_setting('test.g_home')), 'requested', 'his request shows');
-select throws_ok(format('select public.request_loan(p_household_id => %L, p_work_key => ''ol:OL910001W'')', current_setting('test.hh_l')), 'PT409', 'copy_not_available', 'no other copy available');
+select is((select public.request_loan(p_household_id => current_setting('test.hh_l')::uuid, p_work_key => 'ol:OL910001W')->>'id'), (select j->>'id' from req), 'asking again returns the same request');
 select is((select jsonb_array_length(public.my_loans()->'borrowed')), 1, 'in his borrowed list');
 select throws_ok(format('select public.respond_to_loan_request(%L, true)', (select j->>'id' from req)), 'PT404', 'loan_not_found', 'he cannot accept it himself');
 
 select pg_temp.login('f3000000-0000-4000-8000-00000000000a');
 select is((select payload->>'by_name' from public.notifications where type = 'loan_requested'), 'Fred', 'Léa is notified');
 select is((select jsonb_array_length(public.my_loans()->'lent')), 2, 'the request is in the library''s list');
-select throws_ok(format('select public.lend_copy(%L, ''loan'', p_to_name => ''X'')', current_setting('test.g_home')), 'PT409', 'copy_not_available', 'a requested copy is not lent to someone else meanwhile');
+reset role;
+select ok(not private.copy_has_open_loan(current_setting('test.g_home')::uuid), 'a request does not block the copy');
 select pg_temp.login('f3000000-0000-4000-8000-00000000000b');
 select is((select count(*)::int from public.notifications where type = 'loan_requested'), 1, 'every account member is notified');
 select throws_ok(format('select public.respond_to_loan_request(%L, true, %L)', (select j->>'id' from req), current_date - 1), '22023', 'invalid_due_date', 'due date not in the past');
@@ -96,6 +97,10 @@ select pg_temp.login('f3000000-0000-4000-8000-00000000000a');
 select is((select public.respond_to_loan_request(current_setting('test.r2')::uuid, false)->>'status'), 'declined', 'Léa declines');
 select pg_temp.login('f3000000-0000-4000-8000-00000000000f');
 select is((select payload->>'by_name' from public.notifications where type = 'loan_declined'), 'Léa', 'Fred is told');
+select throws_ok(format('select public.request_loan(%L)', current_setting('test.nana')), 'PT429', 'request_cooldown', 'and cannot ask again for 7 days');
+reset role;
+delete from private.loan_request_declines where user_id = 'f3000000-0000-4000-8000-00000000000f';
+select pg_temp.login('f3000000-0000-4000-8000-00000000000f');
 select set_config('test.r3', (select public.request_loan(current_setting('test.nana')::uuid)->>'id'), true);
 select is((select public.cancel_loan_request(current_setting('test.r3')::uuid)->>'status'), 'cancelled', 'Fred withdraws a request');
 select is((select public.cancel_loan_request(current_setting('test.r3')::uuid)->>'status'), 'cancelled', 'twice is a no-op');

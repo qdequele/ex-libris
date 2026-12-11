@@ -10,9 +10,14 @@ export type LoanType = z.infer<typeof LoanTypeSchema>;
 
 /**
  * - borrow request (Phase 4): `requested` (a friend asks the owning library, `request_loan`) →
- *   `active` (a member of that library accepts, `respond_to_loan_request`) / `declined` /
- *   `cancelled` (the borrower withdraws it, `cancel_loan_request`, or it is no longer visible:
- *   unfriended, library made private). A request is the copy's open loan.
+ *   `active` (a member of that library accepts, `respond_to_loan_request`) / `declined` (a member
+ *   declines; or automatically when the library lends, offers, gives, moves or deletes the copy,
+ *   or accepts another request for it) / `cancelled` (the borrower withdraws it,
+ *   `cancel_loan_request`, or it became invalid: unfriended, library made private, the friend
+ *   through whom it was visible left it, the borrower joined it or deleted their account) /
+ *   `expired` (unanswered for 14 days). A request does not block the copy: several friends may
+ *   ask for the same copy (one request each); after a decline by a member the same person cannot
+ *   ask for that copy for 7 days (`request_cooldown`).
  * - loan: `pending` (offered to a friend or by invite) → `active` (accepted) → `returned`;
  *   `pending` → `declined` (recipient) or `cancelled` (lender).
  * - gift: `pending` → `completed` (accepted: the copy moved) / `declined` / `cancelled`.
@@ -26,6 +31,8 @@ export const LOAN_STATUSES = [
   'completed',
   'cancelled',
   'declined',
+  /** A borrow request unanswered for 14 days (Phase 4). */
+  'expired',
 ] as const;
 export const LoanStatusSchema = z.enum(LOAN_STATUSES);
 export type LoanStatus = z.infer<typeof LoanStatusSchema>;
@@ -47,7 +54,10 @@ export const LoanSchema = z.object({
   type: LoanTypeSchema,
   status: LoanStatusSchema,
   copy_id: z.guid(),
-  /** Snapshot taken when the loan was created. */
+  /**
+   * Snapshot taken when the loan was created. `cover_url`: an Open Library cover only (never a
+   * Storage path of the lending library), else null.
+   */
   book: LoanBookSchema,
   from_household_id: z.guid(),
   /** The lender's library ("Bibliothèque de Quentin"). */
@@ -92,8 +102,8 @@ export type LendCopyResult = z.infer<typeof LendCopyResultSchema>;
  *   first; `requested`: a friend asks, answer with `respond_to_loan_request`);
  * - `borrowed`: the caller's own requests, pending offers to the caller (to accept or decline)
  *   and active loans to the caller or to one of their libraries ("Prêtés par mes amis");
- * - `history`: ended ones on either side (returned, completed, cancelled, declined), at most 100,
- *   most recently ended first.
+ * - `history`: ended ones on either side (returned, completed, cancelled, declined, expired), at
+ *   most 100, most recently ended first.
  */
 export const MyLoansSchema = z.object({
   lent: z.array(LoanSchema),

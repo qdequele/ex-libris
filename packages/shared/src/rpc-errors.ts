@@ -55,6 +55,8 @@ export const RPC_ERROR_STATUS = {
   read_only_transaction: 405,
   // 429
   too_many_attempts: 429,
+  /** A member declined my request for this copy less than 7 days ago (`request_loan`). */
+  request_cooldown: 429,
 } as const;
 
 export type RpcErrorMessage = keyof typeof RPC_ERROR_STATUS;
