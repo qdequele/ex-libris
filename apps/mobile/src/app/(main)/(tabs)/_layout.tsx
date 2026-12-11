@@ -1,0 +1,27 @@
+import { NativeTabs } from 'expo-router/native-tabs';
+
+import { strings } from '@/strings';
+import { useColors } from '@/theme';
+
+/** Bibliothèque, Ajouter, Réglages. Prêts (Phase 3) and Amis (Phase 4) come later. */
+export default function TabsLayout() {
+  const colors = useColors();
+  return (
+    <NativeTabs tintColor={colors.wood} iconColor={colors.inkFaint}>
+      <NativeTabs.Trigger name="library">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'books.vertical', selected: 'books.vertical.fill' }}
+        />
+        <NativeTabs.Trigger.Label>{strings.tabs.library}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="add">
+        <NativeTabs.Trigger.Icon sf={{ default: 'plus.circle', selected: 'plus.circle.fill' }} />
+        <NativeTabs.Trigger.Label>{strings.tabs.add}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} />
+        <NativeTabs.Trigger.Label>{strings.tabs.settings}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}
