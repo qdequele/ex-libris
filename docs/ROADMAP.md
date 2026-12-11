@@ -219,6 +219,19 @@ décisions prises en route et les points à trancher.
   allemande pour Bel-Ami). Afficher l'édition française quand elle existe a été proposé et écarté
   le 2026-12-11 : on garde le plan d'origine.
 
+## Direction artistique « Bouquin » (choisie le 2026-12-11)
+
+- Choisie parmi cinq pistes : la direction E, « Bouquin, en plus doux ». Fond crème `#FBF6EC`,
+  surfaces blanches bordées d'un filet `#EADFCB`, accent tomate. Le tomate vif `#E4572E` n'est pas
+  assez contrasté pour du texte : boutons et textes d'accent utilisent `#C8441E` (4,5:1 sur la
+  crème). Trois tons pastel (beurre, sauge, ciel) marquent les statuts de lecture et les avatars.
+- Polices : Bricolage Grotesque pour les titres et les boutons, DM Sans pour le texte, chargées
+  avec expo-font. Les jetons sont dans `apps/mobile/src/theme.ts`.
+- Bouquin, la mascotte (un livre rouge avec un visage), n'apparaît qu'aux moments clés : accueil,
+  bibliothèque vide, fin d'un scan, icône et écran de lancement. Les étiquettes « autocollants »
+  inclinées restent rares (catalogue ou fiche perso d'un livre).
+- Pas encore de thème sombre : l'app reste claire.
+
 ## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
 
 - Partager une bibliothèque, c'est **inviter quelqu'un à créer son compte et à la rejoindre**. La

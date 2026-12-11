@@ -101,6 +101,7 @@ export default function LibraryScreen() {
   } else if (!filtered) {
     emptyState = (
       <StateMessage
+        mascot
         message={strings.library.emptyTitle}
         hint={strings.scanEntry.emptyLibraryHint}
         action={{ label: strings.scanEntry.scanShelf, onPress: () => router.push('/scan-capture') }}
@@ -125,7 +126,7 @@ export default function LibraryScreen() {
   }
 
   const header = (
-    <View style={[styles.header, { borderBottomColor: colors.rule }]}>
+    <View style={styles.header}>
       <View style={styles.topRow}>
         <Pressable
           style={styles.kicker}
@@ -134,7 +135,9 @@ export default function LibraryScreen() {
           accessible={false}
           importantForAccessibility="no"
         >
-          <Text style={[typography.kicker, { color: colors.wood }]}>{strings.library.kicker}</Text>
+          <Text style={[typography.kicker, { color: colors.textMuted }]}>
+            {strings.library.kicker}
+          </Text>
         </Pressable>
         <IconButton
           icon="bell"
@@ -166,25 +169,25 @@ export default function LibraryScreen() {
         accessibilityLabel={strings.libraries.switchLabel(household.name)}
       >
         {/* The chevron is inline, so it follows the last word whatever the line count. */}
-        <Text style={[typography.heading, { color: colors.ink }]} numberOfLines={2}>
+        <Text style={[typography.display, { color: colors.text }]} numberOfLines={2}>
           {household.name}
           {'\u00a0'}
           <View style={styles.chevron}>
-            <Icon name="chevron.down" size={14} color={colors.wood} />
+            <Icon name="chevron.down" size={14} color={colors.accent} />
           </View>
         </Text>
       </Pressable>
 
-      <View style={[styles.field, { backgroundColor: colors.paperDeep }]}>
-        <Icon name="magnifyingglass" size={16} color={colors.inkFaint} />
+      <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <Icon name="magnifyingglass" size={16} color={colors.textFaint} />
         <TextInput
           value={input}
           onChangeText={setInput}
           placeholder={strings.library.searchPlaceholder}
-          placeholderTextColor={colors.inkFaint}
-          selectionColor={colors.wood}
+          placeholderTextColor={colors.textFaint}
+          selectionColor={colors.accent}
           accessibilityLabel={strings.library.searchLabel}
-          style={[typography.body, styles.input, { color: colors.ink }]}
+          style={[typography.body, styles.input, { color: colors.text }]}
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
@@ -192,7 +195,7 @@ export default function LibraryScreen() {
           returnKeyType="search"
         />
         {isFetching && !refreshing ? (
-          <ActivityIndicator size="small" color={colors.inkFaint} />
+          <ActivityIndicator size="small" color={colors.textFaint} />
         ) : null}
       </View>
 
@@ -225,7 +228,7 @@ export default function LibraryScreen() {
         ))}
         {borrowedScope ? null : (
           <>
-            <View style={[styles.chipRule, { backgroundColor: colors.rule }]} />
+            <View style={[styles.chipRule, { backgroundColor: colors.line }]} />
             <Chip
               label={filters.location ?? strings.library.locationFilter}
               selected={filters.location !== null}
@@ -252,14 +255,14 @@ export default function LibraryScreen() {
 
       {data?.source === 'database' ? (
         <View style={styles.notice} accessibilityLiveRegion="polite">
-          <Icon name="exclamationmark.circle" size={14} color={colors.inkMuted} />
-          <Text style={[typography.meta, styles.noticeText, { color: colors.inkMuted }]}>
+          <Icon name="exclamationmark.circle" size={14} color={colors.textMuted} />
+          <Text style={[typography.meta, styles.noticeText, { color: colors.textMuted }]}>
             {strings.library.fallbackNotice}
           </Text>
         </View>
       ) : null}
       <View style={styles.countRow}>
-        <Text style={[typography.meta, styles.count, { color: colors.inkFaint }]}>
+        <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
           {docs.length > 0 ? strings.library.count(docs.length) : ''}
         </Text>
         <IconButton
@@ -272,7 +275,7 @@ export default function LibraryScreen() {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
       {header}
       <FlatList
         key={view}
@@ -300,7 +303,7 @@ export default function LibraryScreen() {
         }
         ItemSeparatorComponent={
           view === 'list'
-            ? () => <View style={[styles.separator, { backgroundColor: colors.rule }]} />
+            ? () => <View style={[styles.separator, { backgroundColor: colors.line }]} />
             : undefined
         }
         ListEmptyComponent={emptyState}
@@ -308,7 +311,7 @@ export default function LibraryScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void refresh()}
-            tintColor={colors.inkFaint}
+            tintColor={colors.textFaint}
           />
         }
         keyboardDismissMode="on-drag"
@@ -332,7 +335,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
-    borderBottomWidth: hairline,
   },
   topRow: {
     flexDirection: 'row',
@@ -375,6 +377,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
+    borderWidth: 1,
   },
   input: {
     flex: 1,

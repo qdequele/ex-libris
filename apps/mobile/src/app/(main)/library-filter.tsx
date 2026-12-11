@@ -57,14 +57,14 @@ function LocationFilter() {
 
   return (
     <Sheet title={strings.library.filterTitle.location} scroll>
-      {locations.isPending ? <ActivityIndicator color={colors.inkFaint} /> : null}
+      {locations.isPending ? <ActivityIndicator color={colors.textFaint} /> : null}
       {locations.isError ? (
         <Text style={[typography.body, { color: colors.danger }]}>
           {errorMessage(locations.error)}
         </Text>
       ) : null}
       {locations.isSuccess && locations.data.length === 0 ? (
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
+        <Text style={[typography.body, { color: colors.textMuted }]}>
           {strings.library.noLocation}
         </Text>
       ) : null}

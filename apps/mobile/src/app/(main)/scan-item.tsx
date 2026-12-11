@@ -103,16 +103,20 @@ export default function ScanItemSheet() {
           />
         ) : null}
         <View style={styles.readText}>
-          <Text style={[typography.kicker, { color: colors.wood }]}>{strings.scanItem.read}</Text>
+          <Text style={[typography.kicker, { color: colors.textMuted }]}>
+            {strings.scanItem.read}
+          </Text>
           {unreadable ? (
-            <Text style={[typography.body, { color: colors.inkMuted }]}>
+            <Text style={[typography.body, { color: colors.textMuted }]}>
               {strings.scanItem.nothingRead}
             </Text>
           ) : (
             <>
-              <Text style={[typography.title, { color: colors.ink }]}>{item.raw_title}</Text>
+              <Text style={[typography.title, { color: colors.text }]}>{item.raw_title}</Text>
               {item.raw_author ? (
-                <Text style={[typography.body, { color: colors.inkMuted }]}>{item.raw_author}</Text>
+                <Text style={[typography.body, { color: colors.textMuted }]}>
+                  {item.raw_author}
+                </Text>
               ) : null}
             </>
           )}
@@ -134,7 +138,7 @@ export default function ScanItemSheet() {
 
       {hasCandidates ? (
         <View style={styles.block}>
-          <Text style={[typography.kicker, { color: colors.wood }]}>
+          <Text style={[typography.kicker, { color: colors.textMuted }]}>
             {item.match_status === 'matched'
               ? strings.scanItem.proposed
               : strings.scanItem.candidates}
@@ -152,24 +156,24 @@ export default function ScanItemSheet() {
                   style={({ pressed }) => [
                     styles.candidate,
                     {
-                      borderColor: chosen ? colors.wood : colors.rule,
-                      backgroundColor: pressed ? colors.paperDeep : 'transparent',
+                      borderColor: chosen ? colors.accent : colors.line,
+                      backgroundColor: pressed ? colors.inset : 'transparent',
                     },
                   ]}
                 >
                   <BookCover title={candidate.title} coverId={candidate.cover_id} width={84} />
-                  <Text style={[typography.label, { color: colors.ink }]} numberOfLines={3}>
+                  <Text style={[typography.label, { color: colors.text }]} numberOfLines={3}>
                     {candidate.title}
                   </Text>
-                  <Text style={[typography.meta, { color: colors.inkMuted }]} numberOfLines={2}>
+                  <Text style={[typography.meta, { color: colors.textMuted }]} numberOfLines={2}>
                     {[candidate.authors.join(', '), candidate.first_publish_year]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
                   {chosen ? (
                     <View style={styles.chosen}>
-                      <Icon name="checkmark.circle.fill" size={16} color={colors.wood} />
-                      <Text style={[typography.meta, { color: colors.wood }]}>
+                      <Icon name="checkmark.circle.fill" size={16} color={colors.accent} />
+                      <Text style={[typography.meta, { color: colors.accent }]}>
                         {strings.scanItem.chosen}
                       </Text>
                     </View>
@@ -194,7 +198,7 @@ export default function ScanItemSheet() {
               returnKeyType="search"
             />
             {input.trim() === '' ? (
-              <Text style={[typography.meta, { color: colors.inkFaint }]}>
+              <Text style={[typography.meta, { color: colors.textFaint }]}>
                 {strings.scanItem.searchEmpty}
               </Text>
             ) : search.isError ? (
@@ -204,9 +208,9 @@ export default function ScanItemSheet() {
                 onRetry={() => void search.refetch()}
               />
             ) : search.isFetching && !search.data ? (
-              <ActivityIndicator color={colors.inkFaint} />
+              <ActivityIndicator color={colors.textFaint} />
             ) : search.data && search.data.length === 0 ? (
-              <Text style={[typography.body, { color: colors.inkMuted }]}>
+              <Text style={[typography.body, { color: colors.textMuted }]}>
                 {strings.add.noResult(search.query)}
               </Text>
             ) : (
@@ -234,10 +238,10 @@ export default function ScanItemSheet() {
       </View>
 
       <View style={styles.block}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
           {strings.scanItem.customSection}
         </Text>
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>
           {strings.scanItem.customHint}
         </Text>
         <TextField

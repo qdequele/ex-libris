@@ -106,30 +106,30 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
     >
       <View style={styles.identity}>
         <BookCover uri={book.cover_url} title={book.title} width={132} />
         <Text
-          style={[typography.heading, styles.centered, { color: colors.ink }]}
+          style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"
         >
           {book.title}
         </Text>
-        <Text style={[typography.subtitle, styles.centered, { color: colors.inkMuted }]}>
+        <Text style={[typography.subtitle, styles.centered, { color: colors.textMuted }]}>
           {book.authors.length > 0 ? book.authors.join(', ') : strings.book.unknownAuthor}
         </Text>
         {copy?.owner_library_name ? (
-          <Text style={[typography.meta, styles.centered, { color: colors.inkFaint }]}>
+          <Text style={[typography.meta, styles.centered, { color: colors.textFaint }]}>
             {strings.borrowed.fromLibrary(copy.owner_library_name)}
           </Text>
         ) : null}
       </View>
       {workKey && reads.isSuccess ? (
-        <View style={[styles.section, { borderTopColor: colors.rule }]}>
-          <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+        <View style={[styles.section, { borderTopColor: colors.line }]}>
+          <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
             {strings.copy.yourReading(activeName)}
           </Text>
           <ReadStatusPicker
@@ -139,8 +139,8 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
           />
         </View>
       ) : null}
-      <View style={[styles.section, { borderTopColor: colors.rule }]}>
-        <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+      <View style={[styles.section, { borderTopColor: colors.line }]}>
+        <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
           {strings.loan.section}
         </Text>
         {loanStateLines(loan).map((line, index) => (
@@ -148,7 +148,7 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
             key={line}
             style={[
               index === 0 ? typography.body : typography.meta,
-              { color: index === 0 ? colors.ink : colors.inkMuted },
+              { color: index === 0 ? colors.text : colors.textMuted },
             ]}
           >
             {line}
@@ -187,11 +187,11 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
             }
           />
         ) : null}
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>{strings.loan.readOnly}</Text>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>{strings.loan.readOnly}</Text>
       </View>
       {workKey ? (
-        <View style={[styles.section, { borderTopColor: colors.rule }]}>
-          <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+        <View style={[styles.section, { borderTopColor: colors.line }]}>
+          <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
             {strings.reviews.section}
           </Text>
           <ReviewsSection

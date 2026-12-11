@@ -18,11 +18,11 @@ export function SettingsSection({
 }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
-      {hint ? <Text style={[typography.meta, { color: colors.inkMuted }]}>{hint}</Text> : null}
+      {hint ? <Text style={[typography.meta, { color: colors.textMuted }]}>{hint}</Text> : null}
       {children}
     </View>
   );
@@ -54,10 +54,10 @@ export function SettingsRow({
     >
       {avatar ? <Avatar name={avatar} size={36} /> : null}
       <View style={styles.rowText}>
-        <Text style={[typography.body, { color: colors.ink }]}>{label}</Text>
-        {value ? <Text style={[typography.meta, { color: colors.inkFaint }]}>{value}</Text> : null}
+        <Text style={[typography.body, { color: colors.text }]}>{label}</Text>
+        {value ? <Text style={[typography.meta, { color: colors.textFaint }]}>{value}</Text> : null}
       </View>
-      {onPress ? <Icon name="chevron.right" size={14} color={colors.inkFaint} /> : null}
+      {onPress ? <Icon name="chevron.right" size={14} color={colors.textFaint} /> : null}
     </Pressable>
   );
 }
@@ -80,14 +80,14 @@ export function SettingsSwitch({
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
-        <Text style={[typography.body, { color: colors.ink }]}>{label}</Text>
-        {hint ? <Text style={[typography.meta, { color: colors.inkFaint }]}>{hint}</Text> : null}
+        <Text style={[typography.body, { color: colors.text }]}>{label}</Text>
+        {hint ? <Text style={[typography.meta, { color: colors.textFaint }]}>{hint}</Text> : null}
       </View>
       <Switch
         value={value}
         onValueChange={onValueChange}
         disabled={disabled}
-        trackColor={{ true: colors.wood, false: colors.paperDeep }}
+        trackColor={{ true: colors.accent, false: colors.inset }}
         accessibilityLabel={label}
         accessibilityHint={hint}
       />

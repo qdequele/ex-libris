@@ -33,7 +33,7 @@ export function ReadStatusPicker({ status, finishedAt, onChange }: Props) {
         ))}
       </View>
       {status === 'read' && finishedAt ? (
-        <Text style={[typography.meta, { color: colors.inkMuted }]}>
+        <Text style={[typography.meta, { color: colors.textMuted }]}>
           {strings.readStatus.readOn(formatDate(finishedAt))}
         </Text>
       ) : null}

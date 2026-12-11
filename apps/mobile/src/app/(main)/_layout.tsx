@@ -6,7 +6,7 @@ import { takePendingScanStart } from '@/lib/onboarding';
 import { pendingInvite } from '@/lib/pending-invite';
 import { scanQueue } from '@/lib/scan-queue';
 import { activeHouseholdOf, HouseholdProvider } from '@/providers/household';
-import { useColors } from '@/theme';
+import { radius, typography, useColors } from '@/theme';
 
 /**
  * Signed-in and onboarded: the tabs, plus the sheets opened from several tabs. The household
@@ -42,23 +42,22 @@ export default function MainLayout() {
     presentation: 'formSheet',
     sheetAllowedDetents: 'fitToContents',
     sheetGrabberVisible: true,
-    sheetCornerRadius: 20,
-    contentStyle: { backgroundColor: colors.paperRaised },
+    sheetCornerRadius: radius.lg,
+    contentStyle: { backgroundColor: colors.surface },
   } as const;
 
   const pushed = {
     headerShown: true,
-    headerStyle: { backgroundColor: colors.paper },
-    headerTintColor: colors.wood,
+    headerStyle: { backgroundColor: colors.bg },
+    headerTintColor: colors.accent,
+    headerTitleStyle: { fontFamily: typography.title.fontFamily, color: colors.text },
     headerShadowVisible: false,
     headerBackButtonDisplayMode: 'minimal',
   } as const;
 
   return (
     <HouseholdProvider profile={context.profile} household={household}>
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}
-      >
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profiles" options={sheet} />
         <Stack.Screen name="add-confirm" options={sheet} />
@@ -85,8 +84,8 @@ export default function MainLayout() {
           options={{
             headerShown: true,
             title: '',
-            headerStyle: { backgroundColor: colors.paper },
-            headerTintColor: colors.wood,
+            headerStyle: { backgroundColor: colors.bg },
+            headerTintColor: colors.accent,
             headerShadowVisible: false,
             headerBackButtonDisplayMode: 'minimal',
           }}

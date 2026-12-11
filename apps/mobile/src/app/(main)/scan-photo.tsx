@@ -95,9 +95,9 @@ export default function ScanPhotoScreen() {
               const decision = effectiveDecision(item, review.decisions);
               const highlighted = item.id === itemId;
               const color = isUnreadable(item)
-                ? colors.inkFaint
+                ? colors.textFaint
                 : addsCopy(decision)
-                  ? colors.wood
+                  ? colors.accent
                   : item.match_status === 'ambiguous'
                     ? '#e0a526'
                     : '#ffffff';

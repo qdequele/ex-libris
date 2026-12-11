@@ -31,21 +31,21 @@ export function ChoiceList<T>({ choices, selected, onSelect }: Props<T>) {
             style={({ pressed }) => [
               styles.row,
               {
-                borderTopColor: colors.rule,
+                borderTopColor: colors.line,
                 borderTopWidth: index === 0 ? 0 : hairline,
-                backgroundColor: pressed ? colors.paperDeep : undefined,
+                backgroundColor: pressed ? colors.inset : undefined,
               },
             ]}
           >
             <View style={styles.text}>
-              <Text style={[typography.body, { color: colors.ink }]}>{choice.label}</Text>
+              <Text style={[typography.body, { color: colors.text }]}>{choice.label}</Text>
               {choice.description ? (
-                <Text style={[typography.meta, { color: colors.inkFaint }]}>
+                <Text style={[typography.meta, { color: colors.textFaint }]}>
                   {choice.description}
                 </Text>
               ) : null}
             </View>
-            {isSelected ? <Icon name="checkmark" size={18} color={colors.wood} /> : null}
+            {isSelected ? <Icon name="checkmark" size={18} color={colors.accent} /> : null}
           </Pressable>
         );
       })}

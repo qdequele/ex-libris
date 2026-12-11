@@ -68,13 +68,13 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={[
         styles.content,
         { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl * 2 },
       ]}
     >
-      <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
+      <Text style={[typography.display, { color: colors.text }]} accessibilityRole="header">
         {strings.settings.title}
       </Text>
 

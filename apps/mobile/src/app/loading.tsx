@@ -23,14 +23,14 @@ export default function LoadingScreen() {
   const failed = context.isError || (context.isSuccess && context.data.households.length === 0);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       {failed ? (
         <>
           <Text style={[typography.message, styles.centered, { color: colors.danger }]}>
             {strings.boot.error}
           </Text>
           {context.isError ? (
-            <Text style={[typography.body, styles.centered, { color: colors.inkMuted }]}>
+            <Text style={[typography.body, styles.centered, { color: colors.textMuted }]}>
               {errorMessage(context.error)}
             </Text>
           ) : null}
@@ -43,8 +43,8 @@ export default function LoadingScreen() {
         </>
       ) : (
         <>
-          <ActivityIndicator color={colors.inkFaint} />
-          <Text style={[typography.message, { color: colors.inkMuted }]}>
+          <ActivityIndicator color={colors.textFaint} />
+          <Text style={[typography.message, { color: colors.textMuted }]}>
             {strings.boot.loading}
           </Text>
         </>

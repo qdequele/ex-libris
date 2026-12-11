@@ -87,9 +87,12 @@ export default function FriendAddScreen() {
           const action = personAction(item.relation);
           const busy = act.isPending && act.variables?.userId === item.user_id;
           return (
-            <View style={[styles.row, { borderBottomColor: colors.rule }]}>
+            <View style={[styles.row, { borderBottomColor: colors.line }]}>
               <Avatar name={item.display_name} size={40} />
-              <Text style={[typography.body, styles.name, { color: colors.ink }]} numberOfLines={1}>
+              <Text
+                style={[typography.body, styles.name, { color: colors.text }]}
+                numberOfLines={1}
+              >
                 {item.display_name}
               </Text>
               <Button
@@ -107,7 +110,7 @@ export default function FriendAddScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <Stack.Screen options={{ title: strings.people.title }} />
       <View style={styles.head}>
         <TextField

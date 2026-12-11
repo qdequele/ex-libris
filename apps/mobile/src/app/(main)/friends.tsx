@@ -82,7 +82,7 @@ export default function FriendsScreen() {
     <>
       {header}
       <ScrollView
-        style={{ backgroundColor: colors.paper }}
+        style={{ backgroundColor: colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl }]}
         refreshControl={
@@ -92,7 +92,7 @@ export default function FriendsScreen() {
               void friends.refetch();
               void requests.refetch();
             }}
-            tintColor={colors.inkFaint}
+            tintColor={colors.textFaint}
           />
         }
       >
@@ -152,10 +152,10 @@ export default function FriendsScreen() {
         <Section title={strings.friends.count(friends.data.length)}>
           {friends.data.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={[typography.body, { color: colors.inkMuted }]}>
+              <Text style={[typography.body, { color: colors.textMuted }]}>
                 {strings.friends.empty}
               </Text>
-              <Text style={[typography.meta, { color: colors.inkFaint }]}>
+              <Text style={[typography.meta, { color: colors.textFaint }]}>
                 {strings.friends.emptyHint}
               </Text>
             </View>
@@ -175,8 +175,8 @@ function requestDate(request: FriendRequest): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -199,8 +199,8 @@ function PersonLine({
       <View style={styles.row} accessible accessibilityLabel={`${person.display_name}, ${detail}`}>
         <Avatar name={person.display_name} size={40} />
         <View style={styles.text}>
-          <Text style={[typography.body, { color: colors.ink }]}>{person.display_name}</Text>
-          <Text style={[typography.meta, { color: colors.inkFaint }]}>{detail}</Text>
+          <Text style={[typography.body, { color: colors.text }]}>{person.display_name}</Text>
+          <Text style={[typography.meta, { color: colors.textFaint }]}>{detail}</Text>
         </View>
       </View>
       {children}
@@ -221,15 +221,15 @@ function FriendRow({ friend }: { friend: Friend }) {
       style={({ pressed }) => [
         styles.row,
         styles.friend,
-        { borderBottomColor: colors.rule, opacity: pressed ? 0.6 : 1 },
+        { borderBottomColor: colors.line, opacity: pressed ? 0.6 : 1 },
       ]}
     >
       <Avatar name={friend.display_name} size={40} />
       <View style={styles.text}>
-        <Text style={[typography.body, { color: colors.ink }]}>{friend.display_name}</Text>
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>{since}</Text>
+        <Text style={[typography.body, { color: colors.text }]}>{friend.display_name}</Text>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>{since}</Text>
       </View>
-      <Icon name="chevron.right" size={14} color={colors.inkFaint} />
+      <Icon name="chevron.right" size={14} color={colors.textFaint} />
     </Pressable>
   );
 }

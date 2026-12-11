@@ -59,7 +59,7 @@ export default function ReadingsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={
         <RefreshControl
@@ -68,32 +68,34 @@ export default function ReadingsScreen() {
             void stats.refetch();
             void totals.refetch();
           }}
-          tintColor={colors.inkFaint}
+          tintColor={colors.textFaint}
         />
       }
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
     >
       {header}
       <View style={styles.head}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.readings.kicker}</Text>
-        <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
+          {strings.readings.kicker}
+        </Text>
+        <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {household.name}
         </Text>
-        <Text style={[typography.body, { color: colors.inkMuted }]}>{strings.readings.intro}</Text>
+        <Text style={[typography.body, { color: colors.textMuted }]}>{strings.readings.intro}</Text>
       </View>
 
-      <View style={[styles.totals, { borderColor: colors.rule }]}>
+      <View style={[styles.totals, { borderColor: colors.line }]}>
         <Total label={strings.readings.works} value={works} />
         <Total label={strings.readings.copies} value={totals.data?.copies} />
         <Total label={strings.readings.lentOut} value={totals.data?.lentOut} />
       </View>
 
       {works === 0 ? (
-        <Text style={[typography.body, { color: colors.inkFaint }]}>{strings.readings.empty}</Text>
+        <Text style={[typography.body, { color: colors.textFaint }]}>{strings.readings.empty}</Text>
       ) : (
         <View style={styles.rows}>
           {nobody ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: colors.textFaint }]}>
               {strings.readings.nobody}
             </Text>
           ) : null}
@@ -116,10 +118,10 @@ function Total({ label, value }: { label: string; value: number | undefined }) {
   const colors = useColors();
   return (
     <View style={styles.total} accessible accessibilityLabel={`${label} : ${value ?? '—'}`}>
-      <Text style={[typography.title, { color: colors.ink }]}>
+      <Text style={[typography.title, { color: colors.text }]}>
         {value === undefined ? '—' : numberFormat.format(value)}
       </Text>
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>{label}</Text>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>{label}</Text>
     </View>
   );
 }
@@ -142,7 +144,7 @@ function MemberRow({
     <View
       style={[
         styles.row,
-        active && { backgroundColor: colors.woodWash, borderColor: colors.wood },
+        active && { backgroundColor: colors.accentWash, borderColor: colors.accent },
         !active && { borderColor: 'transparent' },
       ]}
       accessible
@@ -151,14 +153,14 @@ function MemberRow({
       }
     >
       <View style={styles.rowHead}>
-        <Text style={[typography.body, styles.name, { color: colors.ink }]} numberOfLines={1}>
+        <Text style={[typography.body, styles.name, { color: colors.text }]} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={[typography.meta, { color: colors.inkMuted }]}>{line}</Text>
+        <Text style={[typography.meta, { color: colors.textMuted }]}>{line}</Text>
       </View>
-      <View style={[styles.track, { backgroundColor: colors.paperDeep }]}>
+      <View style={[styles.track, { backgroundColor: colors.inset }]}>
         <View
-          style={[styles.bar, { backgroundColor: colors.wood, width: `${row.share * 100}%` }]}
+          style={[styles.bar, { backgroundColor: colors.accent, width: `${row.share * 100}%` }]}
         />
       </View>
     </View>

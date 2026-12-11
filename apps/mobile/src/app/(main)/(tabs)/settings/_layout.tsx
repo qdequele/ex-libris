@@ -12,10 +12,10 @@ export default function TabStackLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: colors.paper },
-        headerStyle: { backgroundColor: colors.paper },
-        headerTintColor: colors.wood,
-        headerTitleStyle: { fontFamily: typography.title.fontFamily, color: colors.ink },
+        contentStyle: { backgroundColor: colors.bg },
+        headerStyle: { backgroundColor: colors.bg },
+        headerTintColor: colors.accent,
+        headerTitleStyle: { fontFamily: typography.title.fontFamily, color: colors.text },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
         headerBackTitle: strings.common.back,

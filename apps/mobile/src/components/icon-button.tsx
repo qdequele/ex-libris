@@ -34,10 +34,10 @@ export function IconButton({
       accessibilityState={{ disabled, selected }}
       style={({ pressed }) => [styles.button, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
     >
-      <Icon name={icon} size={22} color={colors.wood} />
+      <Icon name={icon} size={22} color={colors.text} />
       {badge ? (
-        <View style={[styles.badge, { backgroundColor: colors.wood }]} accessible={false}>
-          <Text style={[typography.label, styles.badgeText, { color: colors.onWood }]}>
+        <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
+          <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
             {badge > 9 ? '9+' : badge}
           </Text>
         </View>

@@ -94,7 +94,7 @@ export default function NotificationsScreen() {
     <>
       {header}
       <FlatList
-        style={{ backgroundColor: colors.paper }}
+        style={{ backgroundColor: colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
         data={items}
         keyExtractor={(item) => item.id}
@@ -103,7 +103,7 @@ export default function NotificationsScreen() {
           <RefreshControl
             refreshing={notifications.isRefetching}
             onRefresh={() => void notifications.refetch()}
-            tintColor={colors.inkFaint}
+            tintColor={colors.textFaint}
           />
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
@@ -119,24 +119,26 @@ export default function NotificationsScreen() {
               style={({ pressed }) => [
                 styles.row,
                 {
-                  borderBottomColor: colors.rule,
-                  backgroundColor: pressed ? colors.paperDeep : undefined,
+                  borderBottomColor: colors.line,
+                  backgroundColor: pressed ? colors.inset : undefined,
                 },
               ]}
             >
               <View
-                style={[styles.dot, { backgroundColor: isUnread ? colors.wood : 'transparent' }]}
+                style={[styles.dot, { backgroundColor: isUnread ? colors.accent : 'transparent' }]}
               />
               <View style={styles.text}>
                 <Text
-                  style={[typography.label, { color: isUnread ? colors.ink : colors.inkMuted }]}
+                  style={[typography.label, { color: isUnread ? colors.text : colors.textMuted }]}
                 >
                   {title}
                 </Text>
-                <Text style={[typography.body, { color: isUnread ? colors.ink : colors.inkMuted }]}>
+                <Text
+                  style={[typography.body, { color: isUnread ? colors.text : colors.textMuted }]}
+                >
                   {body}
                 </Text>
-                <Text style={[typography.meta, { color: colors.inkFaint }]}>
+                <Text style={[typography.meta, { color: colors.textFaint }]}>
                   {formatDate(item.created_at)}
                 </Text>
               </View>

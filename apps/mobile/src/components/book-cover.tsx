@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { queryKeys } from '@/lib/query-client';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
-import { hairline, radius, typography, useColors } from '@/theme';
+import { hairline, radius, shadows, typography, useColors } from '@/theme';
 
 export const COVER_WIDTH = 52;
 const RATIO = 1.5; // 2:3, the usual book proportion
@@ -55,7 +55,7 @@ export function BookCover({ title, coverId, uri, width = COVER_WIDTH }: Props) {
     : (uri ?? coverUrl(coverId ?? null, width > 120 ? 'L' : 'M'));
   const frame = [
     styles.frame,
-    { width, height: width * RATIO, backgroundColor: colors.paperDeep, borderColor: colors.rule },
+    { width, height: width * RATIO, backgroundColor: colors.inset, borderColor: colors.line },
   ];
 
   if (!source) {
@@ -65,7 +65,7 @@ export function BookCover({ title, coverId, uri, width = COVER_WIDTH }: Props) {
         <Text
           style={[
             typography.coverInitial,
-            { color: colors.inkFaint, fontSize: Math.max(18, width * 0.35) },
+            { color: colors.textFaint, fontSize: Math.max(18, width * 0.35) },
           ]}
           allowFontScaling={false}
         >
@@ -76,14 +76,16 @@ export function BookCover({ title, coverId, uri, width = COVER_WIDTH }: Props) {
   }
 
   return (
-    <Image
-      source={{ uri: source }}
-      style={frame}
-      contentFit="cover"
-      transition={150}
-      recyclingKey={path ?? source}
-      accessibilityLabel={strings.book.coverLabel(title)}
-    />
+    <View style={[styles.lift, { borderRadius: radius.sm }]}>
+      <Image
+        source={{ uri: source }}
+        style={frame}
+        contentFit="cover"
+        transition={150}
+        recyclingKey={path ?? source}
+        accessibilityLabel={strings.book.coverLabel(title)}
+      />
+    </View>
   );
 }
 
@@ -92,6 +94,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: hairline,
     overflow: 'hidden',
+  },
+  /** Soft shadow: real covers sit on the cream page like a book on a table. */
+  lift: {
+    ...shadows.cover,
   },
   placeholder: {
     alignItems: 'center',

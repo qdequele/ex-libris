@@ -72,25 +72,25 @@ export default function FriendScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
       refreshControl={
         <RefreshControl
           refreshing={profile.isRefetching}
           onRefresh={() => void profile.refetch()}
-          tintColor={colors.inkFaint}
+          tintColor={colors.textFaint}
         />
       }
     >
       {title}
       <View style={styles.identity}>
         <Avatar name={friend.display_name} size={88} />
-        <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+        <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {friend.display_name}
         </Text>
         {friend.shares_activity ? (
-          <Text style={[typography.meta, { color: colors.inkMuted }]}>
+          <Text style={[typography.meta, { color: colors.textMuted }]}>
             {strings.friend.counts(friend.counts.read, friend.counts.reviews)}
           </Text>
         ) : null}
@@ -98,7 +98,7 @@ export default function FriendScreen() {
 
       <Section title={strings.friend.libraries}>
         {friend.libraries.length === 0 ? (
-          <Text style={[typography.body, { color: colors.inkFaint }]}>
+          <Text style={[typography.body, { color: colors.textFaint }]}>
             {strings.friend.noLibrary}
           </Text>
         ) : (
@@ -111,7 +111,7 @@ export default function FriendScreen() {
       {friend.shares_activity ? (
         <Activity friend={friend} />
       ) : (
-        <Text style={[typography.message, { color: colors.inkMuted }]}>
+        <Text style={[typography.message, { color: colors.textMuted }]}>
           {strings.friend.private(friend.display_name)}
         </Text>
       )}
@@ -133,7 +133,9 @@ function Activity({ friend }: { friend: FriendProfile }) {
     <>
       <Section title={strings.friend.reads}>
         {friend.recent_reads.length === 0 ? (
-          <Text style={[typography.body, { color: colors.inkFaint }]}>{strings.friend.noRead}</Text>
+          <Text style={[typography.body, { color: colors.textFaint }]}>
+            {strings.friend.noRead}
+          </Text>
         ) : (
           friend.recent_reads.map((read) => (
             <BookLine
@@ -146,7 +148,7 @@ function Activity({ friend }: { friend: FriendProfile }) {
       </Section>
       <Section title={strings.friend.reviews}>
         {friend.reviews.length === 0 ? (
-          <Text style={[typography.body, { color: colors.inkFaint }]}>
+          <Text style={[typography.body, { color: colors.textFaint }]}>
             {strings.friend.noReview}
           </Text>
         ) : (
@@ -158,7 +160,7 @@ function Activity({ friend }: { friend: FriendProfile }) {
             >
               {review.rating ? <StarsLine rating={review.rating} /> : null}
               {review.comment ? (
-                <Text style={[typography.body, { color: colors.ink }]}>{review.comment}</Text>
+                <Text style={[typography.body, { color: colors.text }]}>{review.comment}</Text>
               ) : null}
             </BookLine>
           ))
@@ -171,8 +173,8 @@ function Activity({ friend }: { friend: FriendProfile }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -195,12 +197,12 @@ function LibraryRow({ library }: { library: FriendLibrary }) {
       accessibilityLabel={`${library.name}, ${line}`}
       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <Icon name="books.vertical" size={22} color={colors.wood} />
+      <Icon name="books.vertical" size={22} color={colors.accent} />
       <View style={styles.text}>
-        <Text style={[typography.body, { color: colors.ink }]}>{library.name}</Text>
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>{line}</Text>
+        <Text style={[typography.body, { color: colors.text }]}>{library.name}</Text>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>{line}</Text>
       </View>
-      <Icon name="chevron.right" size={14} color={colors.inkFaint} />
+      <Icon name="chevron.right" size={14} color={colors.textFaint} />
     </Pressable>
   );
 }
@@ -217,18 +219,18 @@ function BookLine({
   const colors = useColors();
   const title = book?.title ?? strings.friend.unknownBook;
   return (
-    <View style={[styles.book, { borderBottomColor: colors.rule }]}>
+    <View style={[styles.book, { borderBottomColor: colors.line }]}>
       <BookCover uri={book?.cover_url ?? null} title={title} width={40} />
       <View style={styles.text}>
-        <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+        <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {title}
         </Text>
         {book && book.authors.length > 0 ? (
-          <Text style={[typography.meta, { color: colors.inkMuted }]} numberOfLines={1}>
+          <Text style={[typography.meta, { color: colors.textMuted }]} numberOfLines={1}>
             {book.authors.join(', ')}
           </Text>
         ) : null}
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>{detail}</Text>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>{detail}</Text>
         {children}
       </View>
     </View>

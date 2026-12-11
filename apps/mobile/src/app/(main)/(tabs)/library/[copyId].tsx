@@ -14,6 +14,7 @@ import { CopyLoanSection, CopyRequests, ProvenanceTimeline } from '@/components/
 import { ReadStatusPicker } from '@/components/read-status-picker';
 import { ReviewsSection } from '@/components/reviews-section';
 import { StateMessage } from '@/components/state-message';
+import { Sticker } from '@/components/sticker';
 import { TextField } from '@/components/text-field';
 import { WhoHasSection } from '@/components/who-has';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
@@ -31,7 +32,7 @@ import { queryClient, queryKeys } from '@/lib/query-client';
 import { applyReadStatus, localIsoDate, withReadStatus, type ReadRow } from '@/lib/read-status';
 import { useHousehold } from '@/providers/household';
 import { formatDate, strings } from '@/strings';
-import { hairline, radius, spacing, typography, useColors } from '@/theme';
+import { hairline, spacing, typography, useColors } from '@/theme';
 
 /** "Fiche exemplaire": one physical copy, its location and the household's reading statuses. */
 export default function CopyRoute() {
@@ -157,7 +158,7 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
@@ -167,21 +168,22 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
       <View style={styles.identity}>
         <BookCover uri={copy.cover_url_snapshot} title={copy.title_snapshot} width={132} />
         <Text
-          style={[typography.heading, styles.centered, { color: colors.ink }]}
+          style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"
         >
           {copy.title_snapshot}
         </Text>
-        <Text style={[typography.subtitle, styles.centered, { color: colors.inkMuted }]}>
+        <Text style={[typography.subtitle, styles.centered, { color: colors.textMuted }]}>
           {copy.authors_snapshot.length > 0
             ? copy.authors_snapshot.join(', ')
             : strings.book.unknownAuthor}
         </Text>
-        <View style={[styles.badge, { borderColor: colors.rule }]}>
-          <Text style={[typography.kicker, { color: colors.wood }]}>
-            {copy.ol_work_id ? strings.copy.catalogue : strings.copy.custom}
-          </Text>
-        </View>
+        <Sticker
+          label={copy.ol_work_id ? strings.copy.catalogue : strings.copy.custom}
+          tone={copy.ol_work_id ? 'sage' : 'butter'}
+          tilt={-3}
+          style={styles.badge}
+        />
       </View>
 
       <Section title={strings.copy.yourReading(activeName)}>
@@ -194,7 +196,7 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
 
       <Section title={strings.copy.householdReadings}>
         {otherMembers.length === 0 ? (
-          <Text style={[typography.body, { color: colors.inkFaint }]}>
+          <Text style={[typography.body, { color: colors.textFaint }]}>
             {strings.copy.noOtherProfile}
           </Text>
         ) : (
@@ -214,10 +216,10 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
       </Section>
 
       <Section title={strings.copy.isbn}>
-        <Text style={[typography.body, { color: copy.isbn ? colors.ink : colors.inkFaint }]}>
+        <Text style={[typography.body, { color: copy.isbn ? colors.text : colors.textFaint }]}>
           {copy.isbn ?? strings.copy.notSet}
         </Text>
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>
           {strings.copy.addedOn(formatDate(copy.created_at))}
         </Text>
       </Section>
@@ -281,8 +283,8 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -309,10 +311,10 @@ function MemberReading({
   return (
     <View style={styles.member} accessible accessibilityLabel={`${name} : ${status}`}>
       <Avatar name={member.display_name} size={32} />
-      <Text style={[typography.body, styles.memberName, { color: colors.ink }]} numberOfLines={1}>
+      <Text style={[typography.body, styles.memberName, { color: colors.text }]} numberOfLines={1}>
         {name}
       </Text>
-      <Text style={[typography.meta, { color: read ? colors.wood : colors.inkFaint }]}>
+      <Text style={[typography.meta, { color: read ? colors.accent : colors.textFaint }]}>
         {status}
       </Text>
     </View>
@@ -353,7 +355,7 @@ function LocationEditor({
           style={[
             typography.body,
             styles.locationText,
-            { color: location ? colors.ink : colors.inkFaint },
+            { color: location ? colors.text : colors.textFaint },
           ]}
         >
           {location ?? strings.copy.notSet}
@@ -410,11 +412,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   badge: {
+    alignSelf: 'center',
     marginTop: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderWidth: hairline * 2,
-    borderRadius: radius.sm,
   },
   section: {
     gap: spacing.md,

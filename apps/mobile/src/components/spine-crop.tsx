@@ -43,8 +43,8 @@ export function SpineCrop({
         {
           width: Math.max(layout.width, 4),
           height: Math.max(layout.height, 4),
-          backgroundColor: colors.paperDeep,
-          borderColor: colors.rule,
+          backgroundColor: colors.inset,
+          borderColor: colors.line,
         },
       ]}
     >

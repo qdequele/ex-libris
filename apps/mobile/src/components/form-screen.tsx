@@ -16,7 +16,7 @@ export function FormScreen({ children, padTop = false }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={[
         styles.content,
         {

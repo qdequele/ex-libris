@@ -125,7 +125,7 @@ export default function OnboardingScreen() {
             intro={strings.onboardingScan.intro}
           />
         </View>
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
+        <Text style={[typography.body, { color: colors.textMuted }]}>
           {strings.onboardingScan.detail}
         </Text>
         {finish.isError ? (

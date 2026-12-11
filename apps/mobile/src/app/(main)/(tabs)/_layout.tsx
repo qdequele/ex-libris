@@ -13,7 +13,7 @@ export const unstable_settings = { anchor: 'library' };
 export default function TabsLayout() {
   const colors = useColors();
   return (
-    <NativeTabs tintColor={colors.wood} iconColor={colors.inkFaint}>
+    <NativeTabs tintColor={colors.accent} iconColor={colors.textFaint}>
       <NativeTabs.Trigger name="library">
         <NativeTabs.Trigger.Icon
           sf={{ default: 'books.vertical', selected: 'books.vertical.fill' }}

@@ -43,8 +43,8 @@ export default function LoansScreen() {
   const header = (
     <View style={styles.headRow}>
       <View style={styles.head}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.loans.kicker}</Text>
-        <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>{strings.loans.kicker}</Text>
+        <Text style={[typography.display, { color: colors.text }]} accessibilityRole="header">
           {strings.loans.title}
         </Text>
       </View>
@@ -59,7 +59,7 @@ export default function LoansScreen() {
 
   if (loans.isPending || loans.isError) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: insets.top }]}>
+      <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
         <View style={styles.padded}>{header}</View>
         {loans.isPending ? (
           <StateMessage message={strings.common.loading} loading />
@@ -85,7 +85,7 @@ export default function LoansScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={[
         styles.padded,
         styles.content,
@@ -95,7 +95,7 @@ export default function LoansScreen() {
         <RefreshControl
           refreshing={loans.isRefetching}
           onRefresh={() => void loans.refetch()}
-          tintColor={colors.inkFaint}
+          tintColor={colors.textFaint}
         />
       }
     >
@@ -174,9 +174,9 @@ export default function LoansScreen() {
 
       {current.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={[typography.body, { color: colors.inkMuted }]}>{empty}</Text>
+          <Text style={[typography.body, { color: colors.textMuted }]}>{empty}</Text>
           {segment === 'lent' ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: colors.textFaint }]}>
               {strings.loans.emptyHint}
             </Text>
           ) : null}
@@ -239,8 +239,8 @@ function openLoan(loan: Loan) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       {children}
@@ -339,7 +339,7 @@ function LoanRow({
     .filter(Boolean)
     .join(', ');
   return (
-    <View style={[styles.rowWrap, { borderBottomColor: colors.rule }]}>
+    <View style={[styles.rowWrap, { borderBottomColor: colors.line }]}>
       <Pressable
         onPress={onPress}
         disabled={!onPress}
@@ -349,14 +349,14 @@ function LoanRow({
       >
         <BookCover uri={loan.book.cover_url} title={loan.book.title} width={40} />
         <View style={styles.rowText}>
-          <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+          <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
             {loan.book.title}
           </Text>
-          <Text style={[typography.body, { color: colors.inkMuted }]} numberOfLines={2}>
+          <Text style={[typography.body, { color: colors.textMuted }]} numberOfLines={2}>
             {loan.type === 'gift' ? `${strings.loans.gift} · ${who}` : who}
           </Text>
           {detail ? (
-            <Text style={[typography.meta, { color: late ? colors.danger : colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: late ? colors.danger : colors.textFaint }]}>
               {detail}
             </Text>
           ) : null}
