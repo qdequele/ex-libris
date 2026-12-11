@@ -108,6 +108,17 @@ rapproché sur Cinemax.
   sans tuiles ni doublons ; elle rate les numéros de tome stylisés et les logos de IMG_7529. Piste :
   elle d'abord, gratuitement et sans envoyer la photo, le modèle de vision pour le reste. Demande un
   module natif (pas Expo Go) et un regroupement des lignes par dos.
+- **Photo entière en un appel, avec ou sans le texte d'Apple** (2026-12-12, 3 photos : IMG_7528,
+  IMG_7529, IMG_7533). Photo réduite à 1568 px, un seul appel, sans tuiles :
+  - Sans tuiles, plus de doublons, et Haiku seul lit les 15 numéros de One Piece (7 sur 21 en
+    tuiles) : le découpage lui ôtait le contexte. 10 à 20 s par photo, environ 0,2 centime avec
+    Haiku, 3 centimes avec Sonnet, contre 1 et 15 centimes en tuiles.
+  - Le texte d'Apple joint à la photo aide sur les étagères simples (orthographe exacte des
+    auteurs, moins de dos illisibles) ; Sonnet s'en sert très bien (Kaamelott 1 à 6 numérotés,
+    auteurs complets). Haiku, lui, s'y perd sur l'étagère de BD : il fait des livres de lignes
+    d'auteur (« Astier & Dupré » cinq fois, « BAJRAM ») et recopie les erreurs (« Uiuès » pour Vivès).
+  - Limite : ces photos montrent une étagère de 20 à 40 livres. Une bibliothèque entière en une
+    photo à 1568 px serait illisible ; il faudrait guider la prise de vue (une étagère par photo).
 - **7 photos** au lieu de 15 à 20 : une seule (IMG_7530) tombe dans le tiers mis de côté.
 
 ## Les mesures (avec la clé et les photos)
