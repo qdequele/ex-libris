@@ -69,7 +69,7 @@ select throws_ok(
 );
 select throws_ok(
   $$ insert into public.copies (household_id, ol_work_id, title_snapshot, cover_url_snapshot)
-     values (current_setting('test.hh_a')::uuid, 'OL1W', 'x', repeat('a', 2049)) $$,
+     values (current_setting('test.hh_a')::uuid, 'OL1W', 'x', 'https://' || repeat('a', 2049)) $$,
   '23514', null, 'an oversized cover URL is refused'
 );
 select throws_ok(
