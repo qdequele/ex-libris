@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { queryClient } from '@/lib/query-client';
 import { resetSearchClient } from '@/lib/search';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
+import { scanReviewStore } from '@/lib/scan-decisions-store';
+import { scanQueue } from '@/lib/scan-queue';
 import { searchHealth } from '@/lib/search-health';
 import { supabase } from '@/lib/supabase';
 
@@ -23,6 +25,8 @@ function resetUserState() {
   resetSearchClient();
   searchHealth.markFresh();
   libraryFiltersStore.reset();
+  scanQueue.reset();
+  scanReviewStore.reset();
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {

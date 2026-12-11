@@ -33,16 +33,18 @@ export class FunctionCallError extends Error {
 
 const TIMEOUT_MS = 15_000;
 
-async function invoke<S extends z.ZodType>(
+/** Calls an Edge Function and validates its answer with `schema`. */
+export async function invoke<S extends z.ZodType>(
   name: string,
   body: Record<string, unknown>,
   schema: S,
   signal?: AbortSignal,
+  timeoutMs: number = TIMEOUT_MS,
 ): Promise<z.infer<S>> {
   const { data, error } = await supabase.functions.invoke<unknown>(name, {
     body,
     signal,
-    timeout: TIMEOUT_MS,
+    timeout: timeoutMs,
   });
 
   if (error) {

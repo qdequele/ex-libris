@@ -19,4 +19,8 @@ export const queryKeys = {
   owned: (householdId: string) => ['library', householdId, 'owned'] as const,
   copy: (copyId: string) => ['copy', copyId] as const,
   books: (query: string) => ['books', 'search', query] as const,
+  /** Shelf scans of a household (open sessions for "Reprendre le scan en cours"). */
+  openScans: (householdId: string) => ['scans', householdId, 'open'] as const,
+  scanSession: (sessionId: string) => ['scan', sessionId] as const,
+  scanUrls: (paths: readonly string[]) => ['scan-urls', ...paths] as const,
 };
