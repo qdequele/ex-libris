@@ -339,7 +339,16 @@ export const strings = {
   },
   capture: {
     title: 'Scan d’étagère',
-    advice: 'Une étagère ou une section par photo, bien de face, bonne lumière.',
+    advice: 'Une étagère par photo, bien de face. Approche-toi jusqu’à pouvoir lire les titres.',
+    checking: 'Lecture des titres…',
+    tooSmallTitle: 'Titres trop petits',
+    tooSmallBody:
+      'Je lis mal les titres sur cette photo. Rapproche-toi de l’étagère, quitte à la photographier en deux fois.',
+    noTextTitle: 'Aucun titre lisible',
+    noTextBody:
+      'Je ne lis aucun titre sur cette photo. Rapproche-toi, vérifie la netteté ou ajoute de la lumière.',
+    retake: 'Reprendre la photo',
+    keep: 'Garder quand même',
     shoot: 'Prendre la photo',
     pick: 'Photothèque',
     pickLabel: 'Choisir dans la photothèque',

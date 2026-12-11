@@ -1,4 +1,6 @@
-import type { VisionOutput } from '@exlibris/shared';
+import type { OcrLine, VisionOutput } from '@exlibris/shared';
+
+export type { OcrLine };
 
 /** An image sent to the vision model. */
 export interface VisionImageInput {
@@ -14,13 +16,6 @@ export interface VisionImageInput {
   wholePhoto?: boolean;
   /** Text an OCR engine read on this image, given to the model as a hint. */
   ocr?: readonly OcrLine[] | null;
-}
-
-/** A line of text read by an OCR engine: box [x, y, width, height] in fractions, origin top left. */
-export interface OcrLine {
-  text: string;
-  confidence: number;
-  box: [number, number, number, number];
 }
 
 export interface VisionUsage {

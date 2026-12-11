@@ -875,6 +875,7 @@ export type Database = {
           error: string | null;
           height: number | null;
           id: string;
+          ocr_lines: Json | null;
           processed_at: string | null;
           processing_started_at: string | null;
           session_id: string;
@@ -891,6 +892,7 @@ export type Database = {
           error?: string | null;
           height?: number | null;
           id?: string;
+          ocr_lines?: Json | null;
           processed_at?: string | null;
           processing_started_at?: string | null;
           session_id: string;
@@ -906,6 +908,7 @@ export type Database = {
           error?: string | null;
           height?: number | null;
           id?: string;
+          ocr_lines?: Json | null;
           processed_at?: string | null;
           processing_started_at?: string | null;
           session_id?: string;

@@ -3,8 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { assessLegibility } from '@exlibris/shared';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -25,13 +27,31 @@ import {
   type SessionPhoto,
 } from '@/hooks/use-scan';
 import { pickPhotos } from '@/lib/pick-photos';
+import { deleteFile } from '@/lib/scan-image';
 import { retryScanPhoto } from '@/lib/scan-actions';
 import { newScanSessionId, scanQueue } from '@/lib/scan-queue';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { hairline, radius, spacing, typography, useColors } from '@/theme';
 
+import { recognizeText, type TextRecognition } from '../../../modules/text-recognition';
+
 const THUMB = 64;
+
+/** Asks whether to keep a photo whose titles are hard to read. Resolves true to keep it. */
+function askKeep(verdict: 'too_small' | 'no_text'): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      verdict === 'too_small' ? strings.capture.tooSmallTitle : strings.capture.noTextTitle,
+      verdict === 'too_small' ? strings.capture.tooSmallBody : strings.capture.noTextBody,
+      [
+        { text: strings.capture.keep, style: 'cancel', onPress: () => resolve(true) },
+        { text: strings.capture.retake, style: 'default', onPress: () => resolve(false) },
+      ],
+      { cancelable: false },
+    );
+  });
+}
 
 /**
  * Shelf scan, capture: several photos in a row, each one prepared, uploaded and analysed in the
@@ -48,6 +68,7 @@ export default function ScanCaptureScreen() {
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [shooting, setShooting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [focused, setFocused] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,9 +88,9 @@ export default function ScanCaptureScreen() {
     .map((photo) => photo.storagePath as string);
   const urls = useScanUrls(remotePaths);
 
-  async function addPhoto(uri: string) {
+  async function addPhoto(uri: string, recognition?: TextRecognition | null) {
     try {
-      await scanQueue.add(sessionId, household.id, uri);
+      await scanQueue.add(sessionId, household.id, uri, recognition);
       setError(null);
     } catch (cause) {
       console.warn('Could not queue a shelf photo', cause);
@@ -83,7 +104,25 @@ export default function ScanCaptureScreen() {
     try {
       const picture = await camera.current.takePictureAsync({ quality: 0.92, exif: false });
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      await addPhoto(picture.uri);
+      // Read the titles on the phone right away: a photo taken too far is retaken before
+      // anything is sent. Null when recognition is unavailable (Expo Go): no check.
+      setChecking(true);
+      const recognition = await recognizeText(picture.uri).finally(() => setChecking(false));
+      if (recognition) {
+        const { verdict } = assessLegibility(
+          recognition.lines,
+          recognition.width,
+          recognition.height,
+        );
+        if (verdict !== 'ok') {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          if (!(await askKeep(verdict))) {
+            deleteFile(picture.uri);
+            return;
+          }
+        }
+      }
+      await addPhoto(picture.uri, recognition);
     } catch (cause) {
       console.warn('Could not take a picture', cause);
       setError(strings.capture.shootError);
@@ -162,7 +201,9 @@ export default function ScanCaptureScreen() {
           </View>
         ) : null}
         <View style={styles.adviceBox} pointerEvents="none">
-          <Text style={[typography.label, styles.advice]}>{strings.capture.advice}</Text>
+          <Text style={[typography.label, styles.advice]} accessibilityLiveRegion="polite">
+            {checking ? strings.capture.checking : strings.capture.advice}
+          </Text>
         </View>
       </View>
 

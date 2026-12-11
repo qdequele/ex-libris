@@ -1,12 +1,13 @@
-import { type TileRect } from '@exlibris/shared';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { platform } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import type { OcrLine } from '@exlibris/shared';
 import { z } from 'zod';
-import type { OcrLine } from '../../../supabase/functions/_shared/vision/types.ts';
+
+export { ocrForTile } from '@exlibris/shared';
 
 /**
  * Apple's on-device text recognition (`ocr/apple-ocr.swift`, the Vision framework iOS uses), run
@@ -72,36 +73,4 @@ export async function appleOcr(
   await mkdir(join(cacheDir, 'apple'), { recursive: true });
   await writeFile(saved, JSON.stringify({ photoSha256, lines }));
   return lines;
-}
-
-/**
- * The lines of a tile, in the tile's own fractions: those whose centre lies in the tile, their
- * box clipped to it. `tile` null: the whole photo, lines unchanged.
- */
-export function ocrForTile(lines: readonly OcrLine[], tile: TileRect | null): OcrLine[] {
-  if (!tile) return [...lines];
-  const round = (value: number) => Math.round(value * 1000) / 1000;
-  return lines.flatMap((line) => {
-    const [x, y, w, h] = line.box;
-    const cx = x + w / 2;
-    const cy = y + h / 2;
-    if (cx < tile.x || cx >= tile.x + tile.width || cy < tile.y || cy >= tile.y + tile.height) {
-      return [];
-    }
-    const left = Math.max(x, tile.x);
-    const top = Math.max(y, tile.y);
-    const right = Math.min(x + w, tile.x + tile.width);
-    const bottom = Math.min(y + h, tile.y + tile.height);
-    return [
-      {
-        ...line,
-        box: [
-          round((left - tile.x) / tile.width),
-          round((top - tile.y) / tile.height),
-          round((right - left) / tile.width),
-          round((bottom - top) / tile.height),
-        ] as OcrLine['box'],
-      },
-    ];
-  });
 }

@@ -7,4 +7,4 @@ apps/mobile/ios
 apps/mobile/android
 supabase/.temp
 supabase/config.jsonc
-eval/shelves/.cache
+eval/**/.cache
