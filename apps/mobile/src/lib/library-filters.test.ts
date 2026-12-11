@@ -48,7 +48,7 @@ describe('buildLibraryFilter', () => {
     ).toEqual(['household_id = "h1"', 'location = "Salon"', 'status = "lent_out"']);
   });
 
-  it('lists the copies lent to the library, without status or location', () => {
+  it('lists the copies lent to the library, without status, location or reading filter', () => {
     expect(
       buildLibraryFilter('h1', 'm1', {
         ...DEFAULT_FILTERS,
@@ -57,7 +57,7 @@ describe('buildLibraryFilter', () => {
         location: 'Salon',
         status: 'home',
       }),
-    ).toEqual(['borrower_household_id = "h1"', 'read_by = "m1"']);
+    ).toEqual(['borrower_household_id = "h1"']);
   });
 });
 

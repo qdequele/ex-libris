@@ -2,6 +2,62 @@ import { AddedViaSchema, CopyStatusSchema, type LibraryDoc, type Loan } from '@e
 
 import { statusListsFromReads, type ReadRow } from './read-status';
 
+/**
+ * A library document as the app uses it. The borrower of an active loan may get a document of
+ * its own (not the lender's): its `id` is then not the copy id, `copy_id` is, and it has no
+ * `household_id`, location or reads. `copy_id` is always set here (`copy_id ?? id`), and
+ * `household_id` is null when the document had none.
+ */
+export type LibraryItem = Omit<LibraryDoc, 'household_id'> & {
+  household_id: string | null;
+  copy_id: string;
+};
+
+/** The search document as the index may hold it: lender's shape or borrower's shape. */
+export type LibraryHit = Omit<
+  LibraryDoc,
+  'household_id' | 'location' | 'read_by' | 'reading_by' | 'to_read_by' | 'rating_avg'
+> &
+  Partial<Pick<LibraryDoc, 'location' | 'read_by' | 'reading_by' | 'to_read_by' | 'rating_avg'>> & {
+    household_id?: string | null;
+    copy_id?: string | null;
+  };
+
+export function toLibraryItem(hit: LibraryHit): LibraryItem {
+  return {
+    ...hit,
+    copy_id: hit.copy_id ?? hit.id,
+    household_id: hit.household_id ?? null,
+    location: hit.location ?? null,
+    read_by: hit.read_by ?? [],
+    reading_by: hit.reading_by ?? [],
+    to_read_by: hit.to_read_by ?? [],
+    rating_avg: hit.rating_avg ?? null,
+  };
+}
+
+/**
+ * One item per copy. While both document shapes exist, a borrowed copy may match twice (the
+ * lender's document and the borrower's own): the borrower's one (`copy_id` set) wins.
+ */
+export function uniqueByCopy(hits: readonly LibraryHit[]): LibraryItem[] {
+  const byCopy = new Map<string, LibraryItem>();
+  for (const hit of hits) {
+    const item = toLibraryItem(hit);
+    const current = byCopy.get(item.copy_id);
+    if (!current || (hit.copy_id && current.copy_id === current.id)) byCopy.set(item.copy_id, item);
+  }
+  return [...byCopy.values()];
+}
+
+/**
+ * A copy lent to the library with the reads of the library's own profiles. Reads attach to the
+ * work and the profile, so the lender's reads (or none, on the borrower's document) are replaced.
+ */
+export function withOwnReads(item: LibraryItem, reads: readonly ReadRow[]): LibraryItem {
+  return { ...item, ...statusListsFromReads(reads, item.work_key) };
+}
+
 /** The columns of `copies` the Postgres fallback reads. */
 export type CopyRow = {
   id: string;
@@ -23,12 +79,13 @@ export type CopyRow = {
  * mirrors `public.library_documents()` (except `rating_avg` and `borrower_name`, not needed by
  * the list in Phase 1).
  */
-export function copyRowToDoc(row: CopyRow, reads: readonly ReadRow[]): LibraryDoc {
+export function copyRowToDoc(row: CopyRow, reads: readonly ReadRow[]): LibraryItem {
   const workKey = row.work_key ?? (row.ol_work_id ? `ol:${row.ol_work_id}` : '');
   const status = CopyStatusSchema.safeParse(row.status);
   const addedVia = AddedViaSchema.safeParse(row.added_via);
   return {
     id: row.id,
+    copy_id: row.id,
     household_id: row.household_id,
     work_key: workKey,
     ol_work_id: row.ol_work_id,
@@ -50,10 +107,11 @@ export function copyRowToDoc(row: CopyRow, reads: readonly ReadRow[]): LibraryDo
  * A copy lent to me, as a library document, for the Postgres fallback of "Prêtés par mes amis"
  * (built from `my_loans`, since RLS does not let me read the lender's copies).
  */
-export function loanToDoc(loan: Loan): LibraryDoc {
+export function loanToDoc(loan: Loan): LibraryItem {
   const startedAt = loan.started_at ? Math.floor(Date.parse(loan.started_at) / 1000) : null;
   return {
     id: loan.copy_id,
+    copy_id: loan.copy_id,
     household_id: loan.from_household_id,
     work_key: loan.book.work_key ?? `copy:${loan.copy_id}`,
     ol_work_id: null,
@@ -82,7 +140,10 @@ export function loanToDoc(loan: Loan): LibraryDoc {
 }
 
 /** A copy of another library, shown because it is lent to the active one. */
-export function isBorrowedDoc(doc: Pick<LibraryDoc, 'household_id'>, householdId: string): boolean {
+export function isBorrowedDoc(
+  doc: Pick<LibraryItem, 'household_id'>,
+  householdId: string,
+): boolean {
   return doc.household_id !== householdId;
 }
 
@@ -92,7 +153,7 @@ export function isBorrowedDoc(doc: Pick<LibraryDoc, 'household_id'>, householdId
  */
 export function loanLineOf(
   doc: Pick<
-    LibraryDoc,
+    LibraryItem,
     'household_id' | 'borrower_name' | 'lender_name' | 'owner_library_name' | 'loan_status'
   >,
   householdId: string,

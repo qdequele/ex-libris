@@ -3,12 +3,18 @@ import {
   LibraryDocSchema,
   ReadStatusSchema,
   type CopyStatus,
-  type LibraryDoc,
 } from '@exlibris/shared';
 import { z } from 'zod';
 
 import { isAbortError } from './errors';
-import { copyRowToDoc, loanToDoc, type CopyRow } from './library-docs';
+import {
+  copyRowToDoc,
+  loanToDoc,
+  uniqueByCopy,
+  withOwnReads,
+  type CopyRow,
+  type LibraryItem,
+} from './library-docs';
 import {
   buildLibraryFilter,
   containsPattern,
@@ -38,12 +44,44 @@ export type LibraryQuery = {
 export type LibrarySource = 'search' | 'database';
 
 export type LibraryResult = {
-  items: LibraryDoc[];
+  items: LibraryItem[];
   /** `database`: Meilisearch was unavailable (or behind), the list comes from Postgres. */
   source: LibrarySource;
 };
 
-const LibraryDocsSchema = z.array(LibraryDocSchema);
+/**
+ * The shared schema, loosened for the borrower's own document of a borrowed copy (`copy_id`
+ * set; no `household_id`, location, reads or rating). The shared schema is not changed: the
+ * sync still writes the lender's shape with it.
+ */
+const LibraryHitsSchema = z.array(
+  LibraryDocSchema.extend({
+    copy_id: z.guid().nullable().optional(),
+    household_id: z.guid().nullable().optional(),
+    location: z.string().nullable().optional(),
+    read_by: z.array(z.guid()).optional(),
+    reading_by: z.array(z.guid()).optional(),
+    to_read_by: z.array(z.guid()).optional(),
+    rating_avg: z.number().nullable().optional(),
+  }),
+);
+
+/**
+ * Copies lent to the library carry no reads of its profiles (the lender's, or none): they get
+ * the library's own reads, then the reading-status filter, applied here rather than in the
+ * index for that reason.
+ */
+async function withBorrowedReads(
+  items: LibraryItem[],
+  params: LibraryQuery,
+  signal?: AbortSignal,
+): Promise<LibraryItem[]> {
+  if (items.length === 0) return items;
+  const reads = await fetchReads(params.memberIds, undefined, signal);
+  return items
+    .map((item) => withOwnReads(item, reads))
+    .filter((item) => matchesFilters(item, params.memberId, params.filters));
+}
 
 /**
  * Searches the library in Meilisearch, or falls back to Postgres when search is unavailable
@@ -67,8 +105,11 @@ export async function searchLibrary(
         },
         { signal },
       );
-      return LibraryDocsSchema.parse(response.hits);
+      return uniqueByCopy(LibraryHitsSchema.parse(response.hits));
     });
+    if (params.filters.scope === 'borrowed') {
+      return { items: await withBorrowedReads(items, params, signal), source: 'search' };
+    }
 
     // An empty index while the database has copies: the sync is behind or broken.
     if (
@@ -167,9 +208,8 @@ async function listBorrowed(params: LibraryQuery, signal?: AbortSignal): Promise
   const items = loans.borrowed
     .filter((loan) => loan.status === 'active' && loan.to_household_id === params.householdId)
     .map(loanToDoc)
-    .filter((doc) => query === '' || doc.title.toLocaleLowerCase('fr-FR').includes(query))
-    .filter((doc) => matchesFilters(doc, params.memberId, params.filters));
-  return { items, source: 'database' };
+    .filter((doc) => query === '' || doc.title.toLocaleLowerCase('fr-FR').includes(query));
+  return { items: await withBorrowedReads(items, params, signal), source: 'database' };
 }
 
 /** Distinct locations of the household, for the location filter and the add form. */

@@ -4,7 +4,6 @@ import {
   applyReadStatus,
   localIsoDate,
   readStatusOf,
-  statusByWork,
   statusListsFromReads,
   withReadStatus,
   type ReadRow,
@@ -86,19 +85,5 @@ describe('statusListsFromReads', () => {
 describe('localIsoDate', () => {
   it('formats a local date', () => {
     expect(localIsoDate(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
-  });
-});
-
-describe('statusByWork', () => {
-  it("keeps only the profile's reads, by work (a book lent to me)", () => {
-    const reads: ReadRow[] = [
-      { member_id: 'me', work_key: 'ol:W1', status: 'reading', finished_at: null },
-      { member_id: 'me', work_key: 'custom:x', status: 'read', finished_at: '2026-12-01' },
-      { member_id: 'other', work_key: 'ol:W2', status: 'read', finished_at: null },
-    ];
-    const statuses = statusByWork(reads, 'me');
-    expect(statuses.get('ol:W1')).toBe('reading');
-    expect(statuses.get('custom:x')).toBe('read');
-    expect(statuses.has('ol:W2')).toBe(false);
   });
 });

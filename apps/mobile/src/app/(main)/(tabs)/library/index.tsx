@@ -1,6 +1,5 @@
-import type { LibraryDoc } from '@exlibris/shared';
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -22,22 +21,22 @@ import { IconButton } from '@/components/icon-button';
 import { LIST_SEPARATOR_INSET, LibraryGridItem, LibraryRow } from '@/components/library-item';
 import { StateMessage } from '@/components/state-message';
 import { useLibrarySearch } from '@/hooks/use-library';
-import { useMemberReads, useNotifications } from '@/hooks/use-phase3';
+import { useNotifications } from '@/hooks/use-phase3';
 import { usePreference } from '@/hooks/use-preference';
 import { syncLibraryIndex } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
-import { isBorrowedDoc, loanLineOf } from '@/lib/library-docs';
+import { isBorrowedDoc, loanLineOf, type LibraryItem } from '@/lib/library-docs';
 import { hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
 import { preferenceKeys } from '@/lib/preferences';
-import { readStatusOf, statusByWork } from '@/lib/read-status';
+import { readStatusOf } from '@/lib/read-status';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { hairline, hitSlop, radius, spacing, typography, useColors } from '@/theme';
 
 const VIEW_MODES = ['grid', 'list'] as const;
 const GRID_COLUMNS = 3;
-const NO_DOCS: LibraryDoc[] = [];
+const NO_DOCS: LibraryItem[] = [];
 
 export default function LibraryScreen() {
   const colors = useColors();
@@ -54,16 +53,6 @@ export default function LibraryScreen() {
 
   const docs = data?.items ?? NO_DOCS;
   const borrowedScope = filters.scope === 'borrowed';
-  // A borrowed copy's document carries its lender's reads: mine come from my own reads.
-  const myReads = useMemberReads(activeMember.id, borrowedScope);
-  const myStatuses = useMemo(
-    () => statusByWork(myReads.data ?? [], activeMember.id),
-    [myReads.data, activeMember.id],
-  );
-  const statusOf = (doc: LibraryDoc) =>
-    isBorrowedDoc(doc, household.id)
-      ? (myStatuses.get(doc.work_key) ?? null)
-      : readStatusOf(doc, activeMember.id);
   const filtered = query !== '' || hasActiveFilters(filters);
   const loanLabels = { lentTo: strings.borrowed.lentTo, lentBy: strings.borrowed.lentBy };
   const cellWidth = Math.floor(
@@ -80,14 +69,14 @@ export default function LibraryScreen() {
 
   const openSwitcher = () => router.push('/libraries');
 
-  const openCopy = (doc: LibraryDoc) =>
+  const openCopy = (doc: LibraryItem) =>
     router.push({
       pathname: '/library/[copyId]',
       // A copy lent to me belongs to another library: the sheet shows it read-only.
       params:
         isBorrowedDoc(doc, household.id) && doc.loan_id
-          ? { copyId: doc.id, loanId: doc.loan_id }
-          : { copyId: doc.id },
+          ? { copyId: doc.copy_id, loanId: doc.loan_id }
+          : { copyId: doc.copy_id },
     });
 
   let emptyState: ReactElement;
@@ -288,14 +277,14 @@ export default function LibraryScreen() {
       <FlatList
         key={view}
         data={docs}
-        keyExtractor={(doc) => doc.id}
+        keyExtractor={(doc) => doc.copy_id}
         numColumns={view === 'grid' ? GRID_COLUMNS : 1}
         columnWrapperStyle={view === 'grid' ? styles.gridRow : undefined}
         renderItem={({ item }) =>
           view === 'grid' ? (
             <LibraryGridItem
               doc={item}
-              readStatus={statusOf(item)}
+              readStatus={readStatusOf(item, activeMember.id)}
               onPress={openCopy}
               loanLine={loanLineOf(item, household.id, loanLabels)}
               width={cellWidth}
@@ -303,7 +292,7 @@ export default function LibraryScreen() {
           ) : (
             <LibraryRow
               doc={item}
-              readStatus={statusOf(item)}
+              readStatus={readStatusOf(item, activeMember.id)}
               onPress={openCopy}
               loanLine={loanLineOf(item, household.id, loanLabels)}
             />

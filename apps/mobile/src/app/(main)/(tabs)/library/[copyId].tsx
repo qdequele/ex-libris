@@ -98,7 +98,7 @@ function CopyScreen({ copyId }: { copyId: string }) {
   const removeMutation = useMutation({
     mutationFn: () => deleteCopy(copyId),
     onSuccess: () => {
-      updateCachedLibrary(household.id, (items) => items.filter((doc) => doc.id !== copyId));
+      updateCachedLibrary(household.id, (items) => items.filter((doc) => doc.copy_id !== copyId));
       queryClient.removeQueries({ queryKey: copyKey });
       void afterLibraryWrite(household.id);
       router.back();
@@ -301,7 +301,7 @@ function LocationEditor({
         current ? { ...current, copy } : current,
       );
       updateCachedLibrary(householdId, (items) =>
-        items.map((doc) => (doc.id === copyId ? { ...doc, location: copy.location } : doc)),
+        items.map((doc) => (doc.copy_id === copyId ? { ...doc, location: copy.location } : doc)),
       );
       setEditing(false);
       void afterLibraryWrite(householdId);

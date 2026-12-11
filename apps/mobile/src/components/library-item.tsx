@@ -1,23 +1,24 @@
-import type { LibraryDoc, ReadStatus } from '@exlibris/shared';
+import type { ReadStatus } from '@exlibris/shared';
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { LibraryItem } from '@/lib/library-docs';
 import { strings } from '@/strings';
 import { radius, spacing, typography, useColors } from '@/theme';
 
 import { BookCover, COVER_WIDTH } from './book-cover';
 
 type Props = {
-  doc: LibraryDoc;
+  doc: LibraryItem;
   /** Reading status of the active profile. */
   readStatus: ReadStatus | null;
-  onPress: (doc: LibraryDoc) => void;
+  onPress: (doc: LibraryItem) => void;
   /** "Prêté à Paul" / "Prêté par Quentin". */
   loanLine?: string | null;
 };
 
 function accessibilitySummary(
-  doc: LibraryDoc,
+  doc: LibraryItem,
   readStatus: ReadStatus | null,
   loanLine: string | null | undefined,
 ): string {

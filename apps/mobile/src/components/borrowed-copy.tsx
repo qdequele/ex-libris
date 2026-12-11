@@ -60,7 +60,8 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
       queryClient.setQueryData(readsKey, context?.previous);
       Alert.alert(errorMessage(error));
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: readsKey }),
+    // Also the library lists: "Prêtés par mes amis" shows this status.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['library'] }),
   });
 
   if (loans.isPending) return <StateMessage message={strings.common.loading} loading />;

@@ -1,4 +1,6 @@
-import type { CopyStatus, LibraryDoc } from '@exlibris/shared';
+import type { CopyStatus } from '@exlibris/shared';
+
+import type { LibraryItem } from './library-docs';
 
 import { readStatusOf } from './read-status';
 
@@ -41,8 +43,8 @@ export function quoteFilterValue(value: string): string {
 /**
  * Meilisearch filter expressions (an array is an AND). The tenant token already restricts the
  * index to the caller's households and the copies lent to them; the first clause picks the
- * active library's own copies, or the copies lent to it. Borrowed copies have no status or
- * location filter: they belong to someone else.
+ * active library's own copies, or the copies lent to it. Borrowed copies have no status,
+ * location or reading filter in the index.
  */
 export function buildLibraryFilter(
   householdId: string,
@@ -53,6 +55,9 @@ export function buildLibraryFilter(
   const library = quoteFilterValue(householdId);
   const borrowed = filters.scope === 'borrowed';
   const clauses = [borrowed ? `borrower_household_id = ${library}` : `household_id = ${library}`];
+  // A borrowed copy's document has the lender's reads, or none: its status filter is applied
+  // after the search, with the library's own reads (`searchLibrary`).
+  if (borrowed) return clauses;
   switch (filters.read) {
     case 'read':
       clauses.push(`read_by = ${member}`);
@@ -69,14 +74,13 @@ export function buildLibraryFilter(
     case 'all':
       break;
   }
-  if (borrowed) return clauses;
   if (filters.location !== null) clauses.push(`location = ${quoteFilterValue(filters.location)}`);
   if (filters.status !== null) clauses.push(`status = ${quoteFilterValue(filters.status)}`);
   return clauses;
 }
 
 type FilterableDoc = Pick<
-  LibraryDoc,
+  LibraryItem,
   'read_by' | 'reading_by' | 'to_read_by' | 'location' | 'status'
 >;
 

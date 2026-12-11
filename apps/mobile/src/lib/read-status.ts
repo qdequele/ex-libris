@@ -84,11 +84,3 @@ export function statusListsFromReads(reads: readonly ReadRow[], workKey: string)
   lists.to_read_by.sort();
   return lists;
 }
-
-/** The statuses of one profile by work, from its reads. */
-export function statusByWork(reads: readonly ReadRow[], memberId: string): Map<string, ReadStatus> {
-  const statuses = new Map<string, ReadStatus>();
-  for (const read of reads)
-    if (read.member_id === memberId) statuses.set(read.work_key, read.status);
-  return statuses;
-}

@@ -1,7 +1,6 @@
-import type { LibraryDoc } from '@exlibris/shared';
-
 import { syncLibraryIndex } from '@/lib/copies';
 import type { LibraryResult } from '@/lib/library';
+import type { LibraryItem } from '@/lib/library-docs';
 import { queryClient, queryKeys } from '@/lib/query-client';
 
 /**
@@ -18,7 +17,7 @@ export function afterLibraryWrite(householdId: string): Promise<void> {
 /** Applies `update` to every cached library list of the household; returns a rollback. */
 export function updateCachedLibrary(
   householdId: string,
-  update: (items: LibraryDoc[]) => LibraryDoc[],
+  update: (items: LibraryItem[]) => LibraryItem[],
 ): () => void {
   const key = queryKeys.libraryList(householdId);
   const previous = queryClient.getQueriesData<LibraryResult>({ queryKey: key });
