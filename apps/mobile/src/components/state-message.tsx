@@ -1,7 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { strings } from '@/strings';
-import { hairline, radius, spacing, typography, useColors } from '@/theme';
+import { spacing, typography, useColors } from '@/theme';
+
+import { Button } from './button';
 
 type Props = {
   message: string;
@@ -9,10 +11,11 @@ type Props = {
   tone?: 'neutral' | 'error';
   loading?: boolean;
   onRetry?: () => void;
+  action?: { label: string; onPress: () => void };
 };
 
 /** Centered message for the empty, loading, no-result and error states. */
-export function SearchMessage({ message, hint, tone = 'neutral', loading, onRetry }: Props) {
+export function StateMessage({ message, hint, tone = 'neutral', loading, onRetry, action }: Props) {
   const colors = useColors();
 
   return (
@@ -31,19 +34,9 @@ export function SearchMessage({ message, hint, tone = 'neutral', loading, onRetr
         <Text style={[typography.body, styles.centered, { color: colors.inkFaint }]}>{hint}</Text>
       ) : null}
       {onRetry ? (
-        <Pressable
-          onPress={onRetry}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.button,
-            { borderColor: colors.wood, opacity: pressed ? 0.6 : 1 },
-          ]}
-        >
-          <Text style={[typography.body, styles.buttonLabel, { color: colors.wood }]}>
-            {strings.search.retry}
-          </Text>
-        </Pressable>
+        <Button label={strings.common.retry} variant="secondary" onPress={onRetry} />
       ) : null}
+      {action ? <Button label={action.label} onPress={action.onPress} /> : null}
     </View>
   );
 }
@@ -57,15 +50,5 @@ const styles = StyleSheet.create({
   },
   centered: {
     textAlign: 'center',
-  },
-  button: {
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: hairline * 2,
-  },
-  buttonLabel: {
-    fontWeight: '600',
   },
 });

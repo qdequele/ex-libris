@@ -6,23 +6,36 @@ import { strings } from '@/strings';
 import { hairline, radius, typography, useColors } from '@/theme';
 
 export const COVER_WIDTH = 52;
-const COVER_HEIGHT = 78; // 2:3, the usual book proportion
+const RATIO = 1.5; // 2:3, the usual book proportion
 
 type Props = {
-  coverId: number | null;
   title: string;
+  /** Open Library cover id (catalogue hits). */
+  coverId?: number | null;
+  /** Full cover URL (copies keep a snapshot of it). */
+  uri?: string | null;
+  width?: number;
 };
 
-export function BookCover({ coverId, title }: Props) {
+export function BookCover({ title, coverId, uri, width = COVER_WIDTH }: Props) {
   const colors = useColors();
-  const uri = coverUrl(coverId, 'M');
-  const frame = [styles.frame, { backgroundColor: colors.paperDeep, borderColor: colors.rule }];
+  const source = uri ?? coverUrl(coverId ?? null, width > 120 ? 'L' : 'M');
+  const frame = [
+    styles.frame,
+    { width, height: width * RATIO, backgroundColor: colors.paperDeep, borderColor: colors.rule },
+  ];
 
-  if (uri === null) {
+  if (!source) {
     // No cover: a plain cloth binding stamped with the title's initial.
     return (
       <View style={[frame, styles.placeholder]} accessible={false}>
-        <Text style={[typography.coverInitial, { color: colors.inkFaint }]}>
+        <Text
+          style={[
+            typography.coverInitial,
+            { color: colors.inkFaint, fontSize: Math.max(18, width * 0.35) },
+          ]}
+          allowFontScaling={false}
+        >
           {title.trim().charAt(0).toUpperCase()}
         </Text>
       </View>
@@ -31,11 +44,11 @@ export function BookCover({ coverId, title }: Props) {
 
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: source }}
       style={frame}
       contentFit="cover"
       transition={150}
-      recyclingKey={uri}
+      recyclingKey={source}
       accessibilityLabel={strings.book.coverLabel(title)}
     />
   );
@@ -43,8 +56,6 @@ export function BookCover({ coverId, title }: Props) {
 
 const styles = StyleSheet.create({
   frame: {
-    width: COVER_WIDTH,
-    height: COVER_HEIGHT,
     borderRadius: radius.sm,
     borderWidth: hairline,
     overflow: 'hidden',

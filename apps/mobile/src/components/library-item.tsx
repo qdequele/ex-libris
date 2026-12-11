@@ -1,0 +1,146 @@
+import type { LibraryDoc, ReadStatus } from '@exlibris/shared';
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { strings } from '@/strings';
+import { radius, spacing, typography, useColors } from '@/theme';
+
+import { BookCover, COVER_WIDTH } from './book-cover';
+
+type Props = {
+  doc: LibraryDoc;
+  /** Reading status of the active profile. */
+  readStatus: ReadStatus | null;
+  onPress: (doc: LibraryDoc) => void;
+};
+
+function accessibilitySummary(doc: LibraryDoc, readStatus: ReadStatus | null): string {
+  const parts = [doc.title];
+  if (doc.authors.length > 0) parts.push(doc.authors.join(', '));
+  if (readStatus) parts.push(strings.readStatus[readStatus]);
+  if (doc.status !== 'home') parts.push(strings.copyStatus[doc.status]);
+  if (doc.location) parts.push(doc.location);
+  return parts.join(', ');
+}
+
+function StatusBadge({ readStatus }: { readStatus: ReadStatus | null }) {
+  const colors = useColors();
+  if (!readStatus) return null;
+  return (
+    <View
+      style={[
+        styles.badge,
+        { backgroundColor: readStatus === 'read' ? colors.wood : colors.woodWash },
+      ]}
+    >
+      <Text
+        style={[typography.label, { color: readStatus === 'read' ? colors.onWood : colors.wood }]}
+        numberOfLines={1}
+      >
+        {strings.readStatus[readStatus]}
+      </Text>
+    </View>
+  );
+}
+
+/** A copy in list mode. */
+export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress }: Props) {
+  const colors = useColors();
+  const authors = doc.authors.length > 0 ? doc.authors.join(', ') : strings.book.unknownAuthor;
+  return (
+    <Pressable
+      onPress={() => onPress(doc)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilitySummary(doc, readStatus)}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? colors.paperDeep : undefined },
+      ]}
+    >
+      <BookCover uri={doc.cover_url} title={doc.title} />
+      <View style={styles.text}>
+        <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+          {doc.title}
+        </Text>
+        <Text style={[typography.body, { color: colors.inkMuted }]} numberOfLines={1}>
+          {authors}
+        </Text>
+        <View style={styles.meta}>
+          <StatusBadge readStatus={readStatus} />
+          {doc.status !== 'home' ? (
+            <Text style={[typography.meta, { color: colors.danger }]}>
+              {strings.copyStatus[doc.status]}
+            </Text>
+          ) : null}
+          {doc.location ? (
+            <Text
+              style={[typography.meta, styles.location, { color: colors.inkFaint }]}
+              numberOfLines={1}
+            >
+              {doc.location}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
+/** A copy in grid mode: the cover, then the title. */
+export const LibraryGridItem = memo(function LibraryGridItem({
+  doc,
+  readStatus,
+  onPress,
+  width,
+}: Props & { width: number }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={() => onPress(doc)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilitySummary(doc, readStatus)}
+      style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <BookCover uri={doc.cover_url} title={doc.title} width={width} />
+      <Text style={[typography.label, { color: colors.ink }]} numberOfLines={2}>
+        {doc.title}
+      </Text>
+      <StatusBadge readStatus={readStatus} />
+    </Pressable>
+  );
+});
+
+export const LIST_SEPARATOR_INSET = spacing.xl + COVER_WIDTH + spacing.lg;
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+  },
+  text: {
+    flex: 1,
+    gap: 2,
+  },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  location: {
+    flexShrink: 1,
+  },
+  badge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 1,
+    borderRadius: radius.sm,
+  },
+  cell: {
+    gap: spacing.xs,
+  },
+});
