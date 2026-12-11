@@ -200,7 +200,15 @@ describe('build', () => {
   });
 
   it('reports the build statistics', () => {
-    expect(first.ran).toEqual(['authors', 'works', 'editions', 'work_editions', 'export']);
+    expect(first.ran).toEqual([
+      'authors',
+      'works',
+      'editions',
+      'work_editions',
+      'author_names',
+      'documents',
+      'export',
+    ]);
     expect(first.stats).toEqual({
       work_rows: 4,
       documents: 3,
@@ -229,7 +237,7 @@ describe('build', () => {
       memoryLimit: '1GB',
       threads: 2,
     });
-    expect(partial.ran).toEqual(['works', 'export']);
+    expect(partial.ran).toEqual(['works', 'author_names', 'documents', 'export']);
     expect(partial.stats.documents).toBe(2);
 
     const forced = await build(paths, {
@@ -238,6 +246,6 @@ describe('build', () => {
       memoryLimit: '1GB',
       threads: 2,
     });
-    expect(forced.ran).toHaveLength(5);
+    expect(forced.ran).toHaveLength(7);
   }, 60_000);
 });

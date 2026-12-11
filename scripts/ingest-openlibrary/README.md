@@ -39,9 +39,12 @@ A persistent DuckDB database, `data/build/staging.duckdb`, holds one table per s
 4. `work_editions` — editions grouped per work: count, smallest year, ISBNs normalised to ISBN-13
    (`ol_isbn13`, the SQL twin of `normalizeIsbn`, tested for equivalence) deduplicated, sorted and
    capped at 3000, languages by frequency, most frequent cover.
-5. `export` — joins the above (author names in the work's order, unresolved ones dropped), skips
-   works without a title, computes `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4
-   decimals, and writes `books.parquet` (zstd) through a temporary file.
+5. `author_names` — author names of each work, in the work's order, unresolved ones dropped.
+6. `documents` — joins works, editions and author names into one table and skips works without a
+   title. The join runs in 8 hash slices: a hash join carrying list columns does not spill to disk,
+   and 40 M works in one statement exhaust the memory limit.
+7. `export` — computes `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4 decimals,
+   sorts by `editions_count DESC, id` and writes `books.parquet` (zstd) through a temporary file.
 
 Only the needed JSON fields are extracted while reading. Rows of other types (`/type/redirect`,
 `/type/delete`…) are ignored. Lines of up to 64 MB are accepted; malformed lines (wrong column
