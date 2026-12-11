@@ -16,13 +16,15 @@ export function WhoHasSection({ workKey }: { workKey: string }) {
   if (copies.isPending) return null;
   if (copies.isError) {
     return (
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>
         {strings.whoHas.loadError} {errorMessage(copies.error)}
       </Text>
     );
   }
   if (copies.data.length === 0) {
-    return <Text style={[typography.body, { color: colors.inkFaint }]}>{strings.whoHas.none}</Text>;
+    return (
+      <Text style={[typography.body, { color: colors.textFaint }]}>{strings.whoHas.none}</Text>
+    );
   }
   return (
     <View>
@@ -31,13 +33,13 @@ export function WhoHasSection({ workKey }: { workKey: string }) {
           key={copy.copy_id}
           style={[
             styles.row,
-            { borderTopColor: colors.rule, borderTopWidth: index ? hairline : 0 },
+            { borderTopColor: colors.line, borderTopWidth: index ? hairline : 0 },
           ]}
         >
           <View style={styles.text}>
-            <Text style={[typography.body, { color: colors.ink }]}>{copy.library_name}</Text>
+            <Text style={[typography.body, { color: colors.text }]}>{copy.library_name}</Text>
             {copy.friends.length > 0 ? (
-              <Text style={[typography.meta, { color: colors.inkFaint }]}>
+              <Text style={[typography.meta, { color: colors.textFaint }]}>
                 {strings.whoHas.friendsIn(copy.friends.map((f) => f.display_name).join(', '))}
               </Text>
             ) : null}
@@ -54,10 +56,8 @@ export function WhoHasSection({ workKey }: { workKey: string }) {
 export function AvailabilityBadge({ available }: { available: boolean }) {
   const colors = useColors();
   return (
-    <View
-      style={[styles.badge, { backgroundColor: available ? colors.woodWash : colors.paperDeep }]}
-    >
-      <Text style={[typography.label, { color: available ? colors.wood : colors.inkMuted }]}>
+    <View style={[styles.badge, { backgroundColor: available ? colors.accentWash : colors.inset }]}>
+      <Text style={[typography.label, { color: available ? colors.accent : colors.textMuted }]}>
         {available ? strings.friendLibrary.available : strings.friendLibrary.lent}
       </Text>
     </View>
@@ -103,7 +103,7 @@ export function FriendCopyActions({
           }
         />
         {compact ? null : (
-          <Text style={[typography.meta, { color: colors.inkFaint }]}>
+          <Text style={[typography.meta, { color: colors.textFaint }]}>
             {strings.friendBook.requestHint}
           </Text>
         )}
@@ -115,7 +115,10 @@ export function FriendCopyActions({
   return (
     <View style={compact ? styles.compactState : styles.block}>
       <Text
-        style={[typography.meta, { color: state === 'requested' ? colors.wood : colors.inkMuted }]}
+        style={[
+          typography.meta,
+          { color: state === 'requested' ? colors.accent : colors.textMuted },
+        ]}
       >
         {STATE_LINES[state]}
       </Text>

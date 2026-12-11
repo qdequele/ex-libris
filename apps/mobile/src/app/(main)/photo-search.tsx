@@ -140,11 +140,11 @@ export default function PhotoSearchScreen() {
   const showCamera = state.kind === 'idle' || state.kind === 'error';
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
       <View style={styles.top}>
         <IconButton icon="xmark" accessibilityLabel={strings.common.close} onPress={router.back} />
         <Text
-          style={[typography.title, styles.title, { color: colors.ink }]}
+          style={[typography.title, styles.title, { color: colors.text }]}
           accessibilityRole="header"
         >
           {strings.photoSearch.title}
@@ -154,10 +154,10 @@ export default function PhotoSearchScreen() {
 
       {showCamera ? (
         <View style={styles.flex}>
-          <Text style={[typography.body, styles.intro, { color: colors.inkMuted }]}>
+          <Text style={[typography.body, styles.intro, { color: colors.textMuted }]}>
             {strings.photoSearch.intro}
           </Text>
-          <View style={[styles.viewfinder, { backgroundColor: colors.paperDeep }]}>
+          <View style={[styles.viewfinder, { backgroundColor: colors.inset }]}>
             {granted && focused ? (
               <CameraView
                 ref={camera}
@@ -168,7 +168,7 @@ export default function PhotoSearchScreen() {
             ) : null}
             {permission && !granted ? (
               <View style={styles.permission}>
-                <Text style={[typography.body, { color: colors.inkMuted }]}>
+                <Text style={[typography.body, { color: colors.textMuted }]}>
                   {permission.canAskAgain
                     ? strings.photoSearch.permissionBody
                     : strings.capture.permissionDenied}
@@ -214,8 +214,8 @@ export default function PhotoSearchScreen() {
         </View>
       ) : state.kind === 'working' ? (
         <View style={styles.working} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.inkFaint} size="large" />
-          <Text style={[typography.message, { color: colors.inkMuted }]}>
+          <ActivityIndicator color={colors.textFaint} size="large" />
+          <Text style={[typography.message, { color: colors.textMuted }]}>
             {strings.photoSearch.stage[state.stage]}
           </Text>
         </View>
@@ -224,11 +224,11 @@ export default function PhotoSearchScreen() {
           contentContainerStyle={[styles.results, { paddingBottom: insets.bottom + spacing.xl }]}
         >
           {state.answers.length === 0 ? (
-            <Text style={[typography.message, { color: colors.inkMuted }]}>
+            <Text style={[typography.message, { color: colors.textMuted }]}>
               {strings.photoSearch.unreadable}
             </Text>
           ) : state.answers.length > 1 ? (
-            <Text style={[typography.kicker, { color: colors.wood }]}>
+            <Text style={[typography.kicker, { color: colors.textMuted }]}>
               {strings.photoSearch.several(state.answers.length)}
             </Text>
           ) : null}
@@ -257,9 +257,9 @@ function AnswerCard({
   onAdd: (work: ScanCandidate) => void;
 }) {
   const colors = useColors();
-  const card = [styles.card, { borderColor: colors.rule, backgroundColor: colors.paperRaised }];
+  const card = [styles.card, { borderColor: colors.line, backgroundColor: colors.surface }];
   const readLine = read ? (
-    <Text style={[typography.meta, { color: colors.inkFaint }]}>
+    <Text style={[typography.meta, { color: colors.textFaint }]}>
       {strings.photoSearch.read(read)}
     </Text>
   ) : null;
@@ -268,7 +268,7 @@ function AnswerCard({
     case 'unreadable':
       return (
         <View style={card}>
-          <Text style={[typography.body, { color: colors.inkMuted }]}>
+          <Text style={[typography.body, { color: colors.textMuted }]}>
             {strings.photoSearch.unreadable}
           </Text>
         </View>
@@ -280,8 +280,8 @@ function AnswerCard({
           <View style={styles.book}>
             <BookCover title={answer.work.title} coverId={answer.work.cover_id} width={64} />
             <View style={styles.flex}>
-              <Text style={[typography.title, { color: colors.ink }]}>{answer.work.title}</Text>
-              <Text style={[typography.body, { color: colors.inkMuted }]}>
+              <Text style={[typography.title, { color: colors.text }]}>{answer.work.title}</Text>
+              <Text style={[typography.body, { color: colors.textMuted }]}>
                 {answer.work.authors.join(', ')}
               </Text>
               {readLine}
@@ -291,7 +291,7 @@ function AnswerCard({
             answer.copies.map((copy) => (
               <Text
                 key={copy.id}
-                style={[typography.message, { color: colors.wood }]}
+                style={[typography.message, { color: colors.accent }]}
                 accessibilityLiveRegion="polite"
               >
                 {ownedCopyPhrase(copy)}
@@ -299,7 +299,7 @@ function AnswerCard({
             ))
           ) : (
             <>
-              <Text style={[typography.message, { color: colors.ink }]}>
+              <Text style={[typography.message, { color: colors.text }]}>
                 {strings.photoSearch.no} {strings.photoSearch.add}
               </Text>
               <Button
@@ -314,7 +314,7 @@ function AnswerCard({
     case 'ambiguous':
       return (
         <View style={card}>
-          <Text style={[typography.body, { color: colors.ink }]}>
+          <Text style={[typography.body, { color: colors.text }]}>
             {strings.photoSearch.ambiguous}
           </Text>
           {readLine}
@@ -334,11 +334,13 @@ function AnswerCard({
               >
                 <BookCover title={candidate.title} coverId={candidate.cover_id} width={44} />
                 <View style={styles.flex}>
-                  <Text style={[typography.label, { color: colors.ink }]}>{candidate.title}</Text>
-                  <Text style={[typography.meta, { color: colors.inkMuted }]}>
+                  <Text style={[typography.label, { color: colors.text }]}>{candidate.title}</Text>
+                  <Text style={[typography.meta, { color: colors.textMuted }]}>
                     {candidate.authors.join(', ')}
                   </Text>
-                  <Text style={[typography.meta, { color: owned ? colors.wood : colors.inkFaint }]}>
+                  <Text
+                    style={[typography.meta, { color: owned ? colors.accent : colors.textFaint }]}
+                  >
                     {owned ? strings.photoSearch.owned : strings.photoSearch.addAction}
                   </Text>
                 </View>
@@ -350,7 +352,7 @@ function AnswerCard({
     case 'not_found':
       return (
         <View style={card}>
-          <Text style={[typography.body, { color: colors.ink }]}>
+          <Text style={[typography.body, { color: colors.text }]}>
             {strings.photoSearch.notFound(answer.title)}
           </Text>
           <Button

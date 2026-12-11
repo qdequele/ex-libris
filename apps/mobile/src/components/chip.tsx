@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { hairline, radius, spacing, typography, useColors } from '@/theme';
+import { radius, spacing, typography, useColors } from '@/theme';
 
 import { Icon } from './icon';
 
@@ -21,7 +21,7 @@ export function Chip({
   accessibilityHint,
 }: Props) {
   const colors = useColors();
-  const foreground = selected ? colors.onWood : colors.ink;
+  const foreground = selected ? colors.accentDeep : colors.text;
   return (
     <Pressable
       onPress={onPress}
@@ -31,8 +31,8 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: selected ? colors.wood : colors.paperRaised,
-          borderColor: selected ? colors.wood : colors.rule,
+          backgroundColor: selected ? colors.accentWash : colors.surface,
+          borderColor: selected ? colors.accentWash : colors.line,
           opacity: pressed ? 0.7 : 1,
         },
       ]}
@@ -53,6 +53,6 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    borderWidth: hairline * 2,
+    borderWidth: 1,
   },
 });

@@ -40,7 +40,7 @@ export function ReviewsSection({ workKey, book }: { workKey: string; book?: Book
   if (reviews.isPending) return null;
   if (reviews.isError) {
     return (
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>
         {strings.reviews.loadError} {errorMessage(reviews.error)}
       </Text>
     );
@@ -56,7 +56,7 @@ export function ReviewsSection({ workKey, book }: { workKey: string; book?: Book
       {data.average !== null ? (
         <View style={styles.average} accessible>
           <StarsLine rating={Math.round(data.average)} />
-          <Text style={[typography.meta, { color: colors.inkMuted }]}>
+          <Text style={[typography.meta, { color: colors.textMuted }]}>
             {strings.reviews.average(formatAverage(data.average), data.rating_count)}
           </Text>
         </View>
@@ -74,11 +74,11 @@ export function ReviewsSection({ workKey, book }: { workKey: string; book?: Book
 
       {others.length === 0 ? (
         mine ? null : (
-          <Text style={[typography.body, { color: colors.inkFaint }]}>{strings.reviews.none}</Text>
+          <Text style={[typography.body, { color: colors.textFaint }]}>{strings.reviews.none}</Text>
         )
       ) : (
         <View>
-          <Text style={[typography.label, { color: colors.inkMuted }]}>
+          <Text style={[typography.label, { color: colors.textMuted }]}>
             {strings.reviews.count(others.length)}
           </Text>
           {others.map((review) => (
@@ -147,7 +147,7 @@ function ReviewForm({
 
   return (
     <View style={styles.form}>
-      <Text style={[typography.label, { color: colors.inkMuted }]}>{title}</Text>
+      <Text style={[typography.label, { color: colors.textMuted }]}>{title}</Text>
       <StarPicker rating={rating} onChange={setRating} />
       <TextField
         label={strings.reviews.commentLabel}
@@ -162,7 +162,7 @@ function ReviewForm({
         style={[
           typography.meta,
           styles.counter,
-          { color: remaining < 100 ? colors.danger : colors.inkFaint },
+          { color: remaining < 100 ? colors.danger : colors.textFaint },
         ]}
         accessibilityLiveRegion="polite"
       >
@@ -237,7 +237,7 @@ function StarPicker({
           <Icon
             name={rating !== null && value <= rating ? 'star.fill' : 'star'}
             size={28}
-            color={colors.wood}
+            color={colors.accent}
           />
         </Pressable>
       ))}
@@ -255,7 +255,7 @@ export function StarsLine({ rating }: { rating: number }) {
           key={value}
           name={value <= rating ? 'star.fill' : 'star'}
           size={14}
-          color={colors.wood}
+          color={colors.accent}
         />
       ))}
     </View>
@@ -265,9 +265,9 @@ export function StarsLine({ rating }: { rating: number }) {
 function ReviewRow({ review }: { review: WorkReview }) {
   const colors = useColors();
   return (
-    <View style={[styles.review, { borderTopColor: colors.rule }]}>
+    <View style={[styles.review, { borderTopColor: colors.line }]}>
       <View style={styles.reviewHead}>
-        <Text style={[typography.body, styles.flex, { color: colors.ink }]} numberOfLines={1}>
+        <Text style={[typography.body, styles.flex, { color: colors.text }]} numberOfLines={1}>
           {review.author_name}
         </Text>
         <Badge label={strings.reviews.source[review.source]} />
@@ -275,9 +275,9 @@ function ReviewRow({ review }: { review: WorkReview }) {
       </View>
       {review.rating ? <StarsLine rating={review.rating} /> : null}
       {review.comment ? (
-        <Text style={[typography.body, { color: colors.ink }]}>{review.comment}</Text>
+        <Text style={[typography.body, { color: colors.text }]}>{review.comment}</Text>
       ) : null}
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>
         {formatDate(review.updated_at)}
       </Text>
     </View>
@@ -287,8 +287,8 @@ function ReviewRow({ review }: { review: WorkReview }) {
 function Badge({ label }: { label: string }) {
   const colors = useColors();
   return (
-    <View style={[styles.badge, { backgroundColor: colors.woodWash }]}>
-      <Text style={[typography.label, { color: colors.wood }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: colors.accentWash }]}>
+      <Text style={[typography.label, { color: colors.accent }]}>{label}</Text>
     </View>
   );
 }

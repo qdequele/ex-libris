@@ -33,12 +33,6 @@ export async function fetchNotifications(signal?: AbortSignal): Promise<AppNotif
     });
 }
 
-/** Marks the given notifications read, or all of them without ids. */
-export async function markNotificationsRead(ids?: readonly string[]): Promise<void> {
-  const { error } = await db.rpc('mark_notifications_read', ids ? { p_ids: [...ids] } : {});
-  if (error) throw error;
-}
-
 export async function registerPushToken(token: string, platform: PushPlatform): Promise<void> {
   const { error } = await db.rpc('register_push_token', {
     p_token: token,

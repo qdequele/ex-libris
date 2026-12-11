@@ -73,9 +73,9 @@ export default function ScanAddSheet() {
             onRetry={() => void search.refetch()}
           />
         ) : search.isFetching && !search.data ? (
-          <ActivityIndicator color={colors.inkFaint} />
+          <ActivityIndicator color={colors.textFaint} />
         ) : search.data && search.data.length === 0 ? (
-          <Text style={[typography.body, { color: colors.inkMuted }]}>
+          <Text style={[typography.body, { color: colors.textMuted }]}>
             {strings.add.noResult(search.query)}
           </Text>
         ) : (
@@ -92,7 +92,7 @@ export default function ScanAddSheet() {
       </View>
 
       <View style={styles.block}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
           {strings.scanItem.customSection}
         </Text>
         <TextField

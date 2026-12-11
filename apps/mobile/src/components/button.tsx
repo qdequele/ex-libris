@@ -1,13 +1,13 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
 
-import { hairline, MIN_TOUCH, radius, spacing, typography, useColors } from '@/theme';
+import { MIN_TOUCH, radius, spacing, typography, useColors } from '@/theme';
 
 import { Icon, type IconName } from './icon';
 
 type Props = {
   label: string;
   onPress: () => void;
-  /** primary: walnut fill; secondary: walnut outline; plain: text only; danger: oxblood text. */
+  /** primary: tomato fill; secondary: white with a soft border; plain: text only; danger: red text. */
   variant?: 'primary' | 'secondary' | 'plain' | 'danger';
   icon?: IconName;
   loading?: boolean;
@@ -29,7 +29,7 @@ export function Button({
   const colors = useColors();
   const inactive = disabled || loading;
   const foreground =
-    variant === 'primary' ? colors.onWood : variant === 'danger' ? colors.danger : colors.wood;
+    variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.accent;
 
   return (
     <Pressable
@@ -41,8 +41,12 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => [
         styles.base,
-        variant === 'primary' && { backgroundColor: colors.wood },
-        variant === 'secondary' && { borderColor: colors.wood, borderWidth: hairline * 2 },
+        variant === 'primary' && [styles.primary, { backgroundColor: colors.accent }],
+        variant === 'secondary' && {
+          backgroundColor: colors.surface,
+          borderColor: colors.line,
+          borderWidth: 1,
+        },
         (variant === 'plain' || variant === 'danger') && styles.plain,
         { opacity: inactive ? 0.5 : pressed ? 0.7 : 1 },
         style,
@@ -68,6 +72,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
+  },
+  primary: {
+    minHeight: 52,
   },
   plain: {
     paddingHorizontal: spacing.md,

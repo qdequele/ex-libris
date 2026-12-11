@@ -1,6 +1,7 @@
 import '@/lib/env'; // Validate the environment before anything else renders.
 
 import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -10,9 +11,9 @@ import { useMyContext } from '@/hooks/use-my-context';
 import { needsOnboarding } from '@/lib/onboarding';
 import { queryClient } from '@/lib/query-client';
 import { SessionProvider, useSession } from '@/providers/session';
-import { useColors } from '@/theme';
+import { fontAssets, useColors } from '@/theme';
 
-// Keep the splash screen until we know whether someone is signed in.
+// Keep the splash screen until the fonts are in and we know whether someone is signed in.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -34,14 +35,20 @@ function RootNavigator() {
 
   const hasContext = !!context.data?.profile && context.data.households.length > 0;
   const firstRun = context.data ? needsOnboarding(context.data) : false;
-  const ready = status === 'signed-out' || (signedIn && !context.isPending);
+  // A font that fails to load falls back to the system font: never block start-up on it.
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const fontsReady = fontsLoaded || fontError !== null;
+  const ready = fontsReady && (status === 'signed-out' || (signedIn && !context.isPending));
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
 
+  // Text rendered before the fonts arrive would flash in the system font.
+  if (!fontsReady) return null;
+
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Protected guard={status === 'signed-out'}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>

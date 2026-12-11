@@ -117,17 +117,17 @@ export function JoinInvite({ initialToken, activeLibraryName, onDone, onCancel }
           <BookCover uri={invite.loan.book.cover_url} title={invite.loan.book.title} width={96} />
         </View>
       ) : null}
-      <Text style={[typography.title, { color: colors.ink }]} accessibilityRole="header">
+      <Text style={[typography.title, { color: colors.text }]} accessibilityRole="header">
         {title}
       </Text>
       {details.map((line) => (
-        <Text key={line} style={[typography.body, { color: colors.inkMuted }]}>
+        <Text key={line} style={[typography.body, { color: colors.textMuted }]}>
           {line}
         </Text>
       ))}
       {blocked ? (
-        <View style={[styles.notice, { borderColor: colors.rule }]}>
-          <Text style={[typography.body, { color: colors.inkMuted }]}>{blocked}</Text>
+        <View style={[styles.notice, { borderColor: colors.line }]}>
+          <Text style={[typography.body, { color: colors.textMuted }]}>{blocked}</Text>
         </View>
       ) : null}
       {accept.isError ? (

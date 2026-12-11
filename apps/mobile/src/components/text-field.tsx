@@ -13,10 +13,10 @@ export function TextField({ label, hint, error, ...input }: Props) {
   const colors = useColors();
   return (
     <View style={styles.container}>
-      <Text style={[typography.label, { color: colors.inkMuted }]}>{label}</Text>
+      <Text style={[typography.label, { color: colors.textMuted }]}>{label}</Text>
       <TextInput
-        placeholderTextColor={colors.inkFaint}
-        selectionColor={colors.wood}
+        placeholderTextColor={colors.textFaint}
+        selectionColor={colors.accent}
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
         {...input}
@@ -24,9 +24,9 @@ export function TextField({ label, hint, error, ...input }: Props) {
           typography.body,
           styles.input,
           {
-            color: colors.ink,
-            backgroundColor: colors.paperDeep,
-            borderColor: error ? colors.danger : 'transparent',
+            color: colors.text,
+            backgroundColor: colors.surface,
+            borderColor: error ? colors.danger : colors.line,
           },
         ]}
       />
@@ -35,7 +35,7 @@ export function TextField({ label, hint, error, ...input }: Props) {
           {error}
         </Text>
       ) : hint ? (
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>{hint}</Text>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>{hint}</Text>
       ) : null}
     </View>
   );

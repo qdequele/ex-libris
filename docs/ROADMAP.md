@@ -219,6 +219,39 @@ décisions prises en route et les points à trancher.
   allemande pour Bel-Ami). Afficher l'édition française quand elle existe a été proposé et écarté
   le 2026-12-11 : on garde le plan d'origine.
 
+## Direction artistique « Bouquin » (choisie le 2026-12-11)
+
+- Choisie parmi cinq pistes : la direction E, « Bouquin, en plus doux ». Fond crème `#FBF6EC`,
+  surfaces blanches bordées d'un filet `#EADFCB`, accent tomate. Le tomate vif `#E4572E` n'est pas
+  assez contrasté pour du texte : boutons et textes d'accent utilisent `#C8441E` (4,5:1 sur la
+  crème). Trois tons pastel (beurre, sauge, ciel) marquent les statuts de lecture et les avatars.
+- Polices : Bricolage Grotesque pour les titres et les boutons, DM Sans pour le texte, chargées
+  avec expo-font. Les jetons sont dans `apps/mobile/src/theme.ts`.
+- Bouquin, la mascotte (un livre rouge avec un visage), n'apparaît qu'aux moments clés : accueil,
+  bibliothèque vide, fin d'un scan, icône et écran de lancement. Les étiquettes « autocollants »
+  inclinées restent rares (catalogue ou fiche perso d'un livre).
+- Pas encore de thème sombre : l'app reste claire.
+
+## Navigation sans barre d'onglets (décidée le 2026-12-11)
+
+- Plus de barre d'onglets : la bibliothèque est l'écran d'accueil, avec en haut un bouton **+**
+  tomate et l'avatar.
+- Plus de cloche ni de liste de notifications dans l'app : les notifications push restent, et
+  l'avatar porte une pastille tomate quand un prêt ou une demande d'ami attend une réponse.
+- Les filtres de la bibliothèque sont repliés derrière un bouton à côté du compteur ; ils
+  s'ouvrent d'eux-mêmes si un filtre est actif, et le bouton affiche le nombre de filtres actifs.
+- **+** ouvre Ajouter dans une feuille modale (recherche, scan d'étagère, photo, code-barres, saisie
+  manuelle). « Voir la fiche » ferme la feuille et ouvre le livre sur la bibliothèque.
+- **Prêter et donner se font depuis la fiche d'un livre** : la section Prêt est remontée juste sous
+  « Ta lecture ». L'onglet Prêts disparaît ; la liste « Mes prêts » (prêtés, empruntés, en retard,
+  demandes à accepter, historique) s'ouvre depuis le Profil et depuis les notifications.
+- **L'avatar ouvre le Profil**, qui remplace l'onglet Réglages : nom et e-mail, Mes prêts, la
+  bibliothèque (nom, « Qui lit ? », membres, lectures, mes bibliothèques), les amis, la
+  confidentialité et le compte. Les statistiques de lecture quittent l'en-tête de la bibliothèque
+  pour le Profil.
+- Remplace la décision de la Phase 4 « Amis s'ouvre depuis l'en-tête des Prêts » : Amis s'ouvre
+  depuis le Profil (et reste dans l'en-tête de Mes prêts).
+
 ## Partage d'une bibliothèque (demandé le 2026-12-11, à livrer en Phase 3)
 
 - Partager une bibliothèque, c'est **inviter quelqu'un à créer son compte et à la rejoindre**. La

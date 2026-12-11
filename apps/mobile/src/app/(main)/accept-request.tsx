@@ -55,12 +55,12 @@ export default function AcceptRequestSheet() {
       scroll
     >
       <View style={styles.group}>
-        <Text style={[typography.label, { color: colors.inkMuted }]}>
+        <Text style={[typography.label, { color: colors.textMuted }]}>
           {strings.borrowRequest.dueLabel}
         </Text>
         <View style={styles.row}>
           <Text
-            style={[typography.body, styles.flex, { color: due ? colors.ink : colors.inkFaint }]}
+            style={[typography.body, styles.flex, { color: due ? colors.text : colors.textFaint }]}
           >
             {due ? formatDate(todayIso(due)) : strings.borrowRequest.noDue}
           </Text>
@@ -92,7 +92,7 @@ export default function AcceptRequestSheet() {
             display="inline"
             minimumDate={tomorrow}
             locale="fr-FR"
-            accentColor={colors.wood}
+            accentColor={colors.accent}
             onChange={(event, date) => {
               if (event.type === 'set' && date) setDue(date);
               if (event.type !== 'set') setPicking(false);

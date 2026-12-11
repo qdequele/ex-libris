@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Bouquin } from '@/components/bouquin';
 import { Button } from '@/components/button';
 import { StateMessage } from '@/components/state-message';
 import { scanSummary } from '@/lib/scan-summary';
@@ -32,7 +33,7 @@ export default function ScanSummaryScreen() {
 
   if (!result) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: insets.top }]}>
+      <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
         <StateMessage
           message={strings.errors.unknown}
           action={{ label: strings.scanSummary.viewLibrary, onPress: viewLibrary }}
@@ -48,25 +49,28 @@ export default function ScanSummaryScreen() {
       style={[
         styles.screen,
         {
-          backgroundColor: colors.paper,
+          backgroundColor: colors.bg,
           paddingTop: insets.top + spacing.xxl,
           paddingBottom: insets.bottom + spacing.xl,
         },
       ]}
     >
       <View style={styles.body}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>
+        <View style={styles.mascot}>
+          <Bouquin mood="happy" size={200} />
+        </View>
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
           {strings.scanSummary.kicker}
         </Text>
         <Text
-          style={[typography.display, { color: colors.ink }]}
+          style={[typography.display, { color: colors.text }]}
           accessibilityRole="header"
           accessibilityLiveRegion="polite"
         >
           {summary.headline}
         </Text>
         {summary.details.map((line) => (
-          <Text key={line} style={[typography.body, { color: colors.inkMuted }]}>
+          <Text key={line} style={[typography.body, { color: colors.textMuted }]}>
             {line}
           </Text>
         ))}
@@ -85,6 +89,10 @@ export default function ScanSummaryScreen() {
 }
 
 const styles = StyleSheet.create({
+  mascot: {
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
   screen: {
     flex: 1,
     paddingHorizontal: spacing.xl,

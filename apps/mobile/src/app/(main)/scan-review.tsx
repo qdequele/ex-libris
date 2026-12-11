@@ -244,11 +244,11 @@ export default function ScanReviewScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={[typography.kicker, { color: colors.wood }]}>{strings.review.kicker}</Text>
-      <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+      <Text style={[typography.kicker, { color: colors.textMuted }]}>{strings.review.kicker}</Text>
+      <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
         {strings.review.title}
       </Text>
-      <Text style={[typography.body, { color: colors.inkMuted }]} accessibilityLiveRegion="polite">
+      <Text style={[typography.body, { color: colors.textMuted }]} accessibilityLiveRegion="polite">
         {pending > 0 ? strings.review.progress(done, photos.length) : strings.review.allDone(done)}
       </Text>
       {photos.length > 0 ? (
@@ -305,7 +305,7 @@ export default function ScanReviewScreen() {
         </View>
       ) : null}
       {sections.duplicateCount > 0 ? (
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>
           {strings.review.duplicates(sections.duplicateCount)}
         </Text>
       ) : null}
@@ -313,7 +313,7 @@ export default function ScanReviewScreen() {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <Stack.Screen options={{ title: '' }} />
       <FlatList
         data={empty ? [] : rows}
@@ -322,15 +322,18 @@ export default function ScanReviewScreen() {
         ListEmptyComponent={empty ?? undefined}
         renderItem={({ item: row }) =>
           row.kind === 'section' ? (
-            <View style={[styles.section, { borderTopColor: colors.rule }]}>
-              <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+            <View style={[styles.section, { borderTopColor: colors.line }]}>
+              <Text
+                style={[typography.kicker, { color: colors.textMuted }]}
+                accessibilityRole="header"
+              >
                 {row.title}
               </Text>
               {row.message ? (
-                <Text style={[typography.message, { color: colors.ink }]}>{row.message}</Text>
+                <Text style={[typography.message, { color: colors.text }]}>{row.message}</Text>
               ) : null}
               {row.hint ? (
-                <Text style={[typography.meta, { color: colors.inkFaint }]}>{row.hint}</Text>
+                <Text style={[typography.meta, { color: colors.textFaint }]}>{row.hint}</Text>
               ) : null}
             </View>
           ) : (
@@ -352,18 +355,18 @@ export default function ScanReviewScreen() {
           style={[
             styles.footer,
             {
-              borderTopColor: colors.rule,
-              backgroundColor: colors.paperRaised,
+              borderTopColor: colors.line,
+              backgroundColor: colors.surface,
               paddingBottom: insets.bottom + spacing.md,
             },
           ]}
         >
           {pending > 0 ? (
-            <Text style={[typography.meta, { color: colors.inkMuted }]}>
+            <Text style={[typography.meta, { color: colors.textMuted }]}>
               {strings.review.stillAnalysing}
             </Text>
           ) : counts.unsettled > 0 ? (
-            <Text style={[typography.meta, { color: colors.inkMuted }]}>
+            <Text style={[typography.meta, { color: colors.textMuted }]}>
               {strings.review.unsettled(counts.unsettled)}
             </Text>
           ) : null}
@@ -462,7 +465,7 @@ function PhotoStrip({
                 {uri ? (
                   <Image source={{ uri }} style={styles.stripImage} contentFit="cover" />
                 ) : (
-                  <View style={[styles.stripImage, { backgroundColor: colors.paperDeep }]} />
+                  <View style={[styles.stripImage, { backgroundColor: colors.inset }]} />
                 )}
               </Pressable>
               <PhotoStateChip state={photo.display.state} progress={photo.progress} />

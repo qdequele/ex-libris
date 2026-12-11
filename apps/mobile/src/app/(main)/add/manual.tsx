@@ -63,7 +63,7 @@ export default function ManualEntryScreen() {
   return (
     <FormScreen>
       <Stack.Screen options={{ headerShown: true, title: strings.manual.title }} />
-      <Text style={[typography.body, { color: colors.inkMuted }]}>{strings.manual.intro}</Text>
+      <Text style={[typography.body, { color: colors.textMuted }]}>{strings.manual.intro}</Text>
       <TextField
         label={strings.manual.titleLabel}
         value={title}

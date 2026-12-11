@@ -46,16 +46,16 @@ export default function FriendBookSheet() {
       <View style={styles.identity}>
         <BookCover uri={coverUrl} title={params.title} width={112} />
         <Text
-          style={[typography.heading, styles.centered, { color: colors.ink }]}
+          style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"
         >
           {params.title}
         </Text>
-        <Text style={[typography.subtitle, styles.centered, { color: colors.inkMuted }]}>
+        <Text style={[typography.subtitle, styles.centered, { color: colors.textMuted }]}>
           {authors.length > 0 ? authors.join(', ') : strings.book.unknownAuthor}
         </Text>
         {params.libraryName ? (
-          <Text style={[typography.meta, { color: colors.inkFaint }]}>
+          <Text style={[typography.meta, { color: colors.textFaint }]}>
             {strings.friendBook.inLibrary(params.libraryName)}
           </Text>
         ) : null}
@@ -77,8 +77,8 @@ export default function FriendBookSheet() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const colors = useColors();
   return (
-    <View style={[styles.section, { borderTopColor: colors.rule }]}>
-      <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+    <View style={[styles.section, { borderTopColor: colors.line }]}>
+      <Text style={[typography.kicker, { color: colors.textMuted }]} accessibilityRole="header">
         {title}
       </Text>
       {children}

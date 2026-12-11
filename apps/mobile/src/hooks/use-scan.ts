@@ -37,7 +37,7 @@ export function useOpenScanSessions(householdId: string) {
     queryKey: queryKeys.openScans(householdId),
     queryFn: ({ signal }) => fetchOpenScanSessions(householdId, signal),
     staleTime: 10 * 1000,
-    // The scan backend may be down: the Add tab must keep working without this list.
+    // The scan backend may be down: the Add screen must keep working without this list.
     retry: false,
   });
 }

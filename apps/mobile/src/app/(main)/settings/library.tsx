@@ -249,15 +249,17 @@ export default function LibraryMembersScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       <Stack.Screen options={{ headerShown: true, title: strings.members.title }} />
       <View style={styles.head}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.members.kicker}</Text>
-        <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
+          {strings.members.kicker}
+        </Text>
+        <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {household.name}
         </Text>
       </View>
@@ -293,7 +295,7 @@ export default function LibraryMembersScreen() {
           loading={invite.isPending}
           onPress={() => invite.mutate()}
         />
-        <Text style={[typography.meta, { color: colors.inkMuted }]}>
+        <Text style={[typography.meta, { color: colors.textMuted }]}>
           {strings.members.inviteHint}
         </Text>
       </SettingsSection>
@@ -304,12 +306,12 @@ export default function LibraryMembersScreen() {
             <View key={item.id} style={styles.inviteRow}>
               <View style={styles.inviteText}>
                 <Text
-                  style={[typography.body, styles.code, { color: colors.ink }]}
+                  style={[typography.body, styles.code, { color: colors.text }]}
                   numberOfLines={1}
                 >
                   {formatInviteCode(item.code)}
                 </Text>
-                <Text style={[typography.meta, { color: colors.inkFaint }]}>
+                <Text style={[typography.meta, { color: colors.textFaint }]}>
                   {strings.members.expiresOn(formatDate(item.expires_at))}
                 </Text>
               </View>

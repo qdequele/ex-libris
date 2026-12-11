@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
+import { Bouquin } from '@/components/bouquin';
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
 import { ScreenTitle } from '@/components/screen-title';
@@ -78,10 +79,13 @@ export default function SignInScreen() {
   return (
     <FormScreen padTop>
       <View style={styles.hero}>
+        <Bouquin size={150} />
         <ScreenTitle kicker={strings.auth.kicker} title={strings.auth.title} />
-        <Text style={[typography.message, { color: colors.inkMuted }]}>{strings.auth.tagline}</Text>
+        <Text style={[typography.message, { color: colors.textMuted }]}>
+          {strings.auth.tagline}
+        </Text>
         {invite ? (
-          <Text style={[typography.body, { color: colors.wood }]}>
+          <Text style={[typography.body, { color: colors.accent }]}>
             {strings.join.pendingAfterSignIn}
           </Text>
         ) : null}
@@ -113,9 +117,9 @@ export default function SignInScreen() {
       {appleAvailable ? (
         <>
           <View style={styles.separator}>
-            <View style={[styles.rule, { backgroundColor: colors.rule }]} />
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>{strings.auth.or}</Text>
-            <View style={[styles.rule, { backgroundColor: colors.rule }]} />
+            <View style={[styles.rule, { backgroundColor: colors.line }]} />
+            <Text style={[typography.meta, { color: colors.textFaint }]}>{strings.auth.or}</Text>
+            <View style={[styles.rule, { backgroundColor: colors.line }]} />
           </View>
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}

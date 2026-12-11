@@ -80,32 +80,32 @@ export const ScanItemRow = memo(function ScanItemRow({
           )}
         </View>
         <View style={styles.text}>
-          <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+          <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
             {title}
           </Text>
           {authors ? (
-            <Text style={[typography.body, { color: colors.inkMuted }]} numberOfLines={1}>
+            <Text style={[typography.body, { color: colors.textMuted }]} numberOfLines={1}>
               {authors}
             </Text>
           ) : null}
           {read ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]} numberOfLines={1}>
+            <Text style={[typography.meta, { color: colors.textFaint }]} numberOfLines={1}>
               {strings.review.read(read)}
             </Text>
           ) : null}
           {item.source === 'manual' ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: colors.textFaint }]}>
               {strings.review.manual}
             </Text>
           ) : null}
           {duplicates.length > 0 ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: colors.textFaint }]}>
               {strings.review.seenTwice(duplicates.length + 1)}
             </Text>
           ) : null}
           {mode === 'open' ? (
             <Text
-              style={[typography.label, { color: checked ? colors.wood : colors.inkMuted }]}
+              style={[typography.label, { color: checked ? colors.accent : colors.textMuted }]}
               numberOfLines={1}
             >
               {status}
@@ -116,7 +116,7 @@ export const ScanItemRow = memo(function ScanItemRow({
           <Icon
             name={checked ? 'checkmark.circle.fill' : 'circle'}
             size={26}
-            color={checked ? colors.wood : colors.inkFaint}
+            color={checked ? colors.accent : colors.textFaint}
           />
         ) : null}
       </Pressable>
@@ -127,7 +127,7 @@ export const ScanItemRow = memo(function ScanItemRow({
         style={styles.more}
         hitSlop={4}
       >
-        <Icon name="chevron.right" size={14} color={colors.inkFaint} />
+        <Icon name="chevron.right" size={14} color={colors.textFaint} />
       </Pressable>
     </View>
   );

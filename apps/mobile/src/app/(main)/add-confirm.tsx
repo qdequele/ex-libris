@@ -68,14 +68,14 @@ export default function AddConfirmSheet() {
       <View style={styles.book}>
         <BookCover uri={book.coverUrl} title={book.title} width={72} />
         <View style={styles.bookText}>
-          <Text style={[typography.title, { color: colors.ink }]} numberOfLines={3}>
+          <Text style={[typography.title, { color: colors.text }]} numberOfLines={3}>
             {book.title}
           </Text>
-          <Text style={[typography.body, { color: colors.inkMuted }]} numberOfLines={2}>
+          <Text style={[typography.body, { color: colors.textMuted }]} numberOfLines={2}>
             {authors}
           </Text>
           {book.isbn ? (
-            <Text style={[typography.meta, { color: colors.inkFaint }]}>
+            <Text style={[typography.meta, { color: colors.textFaint }]}>
               {strings.copy.isbn} {book.isbn}
             </Text>
           ) : null}
@@ -84,14 +84,16 @@ export default function AddConfirmSheet() {
 
       {added ? (
         <>
-          <Text style={[typography.body, { color: colors.inkMuted }]}>
+          <Text style={[typography.body, { color: colors.textMuted }]}>
             {strings.confirm.addedHint}
           </Text>
           <Button
             label={strings.confirm.viewCopy}
             onPress={() => {
-              router.back();
-              router.navigate({ pathname: '/library/[copyId]', params: { copyId: added.id } });
+              // Close this sheet and the Ajouter modal below it, then open the book over the
+              // library: otherwise it would open inside the modal.
+              router.dismissAll();
+              router.push({ pathname: '/library/[copyId]', params: { copyId: added.id } });
             }}
           />
           <Button
@@ -103,7 +105,7 @@ export default function AddConfirmSheet() {
       ) : (
         <>
           {params.owned === '1' ? (
-            <Text style={[typography.body, { color: colors.wood }]}>
+            <Text style={[typography.body, { color: colors.accent }]}>
               {strings.confirm.alreadyOwned}
             </Text>
           ) : null}
@@ -146,8 +148,11 @@ export default function AddConfirmSheet() {
             onPress={() => add.mutate()}
           />
           {book.olWorkId ? (
-            <View style={[styles.whoHas, { borderTopColor: colors.rule }]}>
-              <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+            <View style={[styles.whoHas, { borderTopColor: colors.line }]}>
+              <Text
+                style={[typography.kicker, { color: colors.textMuted }]}
+                accessibilityRole="header"
+              >
                 {strings.whoHas.section}
               </Text>
               <WhoHasSection workKey={`ol:${book.olWorkId}`} />

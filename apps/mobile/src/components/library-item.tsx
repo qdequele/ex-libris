@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { LibraryItem } from '@/lib/library-docs';
 import { strings } from '@/strings';
-import { radius, spacing, typography, useColors } from '@/theme';
+import { type Palette, radius, spacing, typography, useColors } from '@/theme';
 
 import { BookCover, COVER_WIDTH } from './book-cover';
 
@@ -31,20 +31,17 @@ function accessibilitySummary(
   return parts.join(', ');
 }
 
+/** Soft tints for reading statuses: read is sage, in progress butter, to read sky. */
+export function statusTint(status: ReadStatus, colors: Palette): string {
+  return status === 'read' ? colors.sage : status === 'reading' ? colors.butter : colors.sky;
+}
+
 function StatusBadge({ readStatus }: { readStatus: ReadStatus | null }) {
   const colors = useColors();
   if (!readStatus) return null;
   return (
-    <View
-      style={[
-        styles.badge,
-        { backgroundColor: readStatus === 'read' ? colors.wood : colors.woodWash },
-      ]}
-    >
-      <Text
-        style={[typography.label, { color: readStatus === 'read' ? colors.onWood : colors.wood }]}
-        numberOfLines={1}
-      >
+    <View style={[styles.badge, { backgroundColor: statusTint(readStatus, colors) }]}>
+      <Text style={[typography.label, { color: colors.text }]} numberOfLines={1}>
         {strings.readStatus[readStatus]}
       </Text>
     </View>
@@ -60,23 +57,20 @@ export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, l
       onPress={() => onPress(doc)}
       accessibilityRole="button"
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? colors.paperDeep : undefined },
-      ]}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
       <BookCover uri={doc.cover_url} title={doc.title} />
       <View style={styles.text}>
-        <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+        <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {doc.title}
         </Text>
-        <Text style={[typography.body, { color: colors.inkMuted }]} numberOfLines={1}>
+        <Text style={[typography.body, { color: colors.textMuted }]} numberOfLines={1}>
           {authors}
         </Text>
         <View style={styles.meta}>
           <StatusBadge readStatus={readStatus} />
           {loanLine ? (
-            <Text style={[typography.meta, { color: colors.wood }]} numberOfLines={1}>
+            <Text style={[typography.meta, { color: colors.accent }]} numberOfLines={1}>
               {loanLine}
             </Text>
           ) : doc.status !== 'home' ? (
@@ -86,7 +80,7 @@ export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, l
           ) : null}
           {doc.location ? (
             <Text
-              style={[typography.meta, styles.location, { color: colors.inkFaint }]}
+              style={[typography.meta, styles.location, { color: colors.textFaint }]}
               numberOfLines={1}
             >
               {doc.location}
@@ -115,11 +109,11 @@ export const LibraryGridItem = memo(function LibraryGridItem({
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
       <BookCover uri={doc.cover_url} title={doc.title} width={width} />
-      <Text style={[typography.label, { color: colors.ink }]} numberOfLines={2}>
+      <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>
         {doc.title}
       </Text>
       {loanLine ? (
-        <Text style={[typography.meta, { color: colors.wood }]} numberOfLines={1}>
+        <Text style={[typography.meta, { color: colors.accent }]} numberOfLines={1}>
           {loanLine}
         </Text>
       ) : null}
@@ -155,8 +149,8 @@ const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
     paddingHorizontal: spacing.sm,
-    paddingVertical: 1,
-    borderRadius: radius.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
   },
   cell: {
     gap: spacing.xs,

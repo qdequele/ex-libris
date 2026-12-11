@@ -8,7 +8,7 @@ import { Sheet } from '@/components/sheet';
 import { ensurePushRegistration } from '@/lib/push';
 import { useHousehold } from '@/providers/household';
 import { formatDate, strings } from '@/strings';
-import { radius, spacing, typography, useColors } from '@/theme';
+import { fonts, radius, spacing, typography, useColors } from '@/theme';
 
 type Params = {
   token: string;
@@ -59,16 +59,18 @@ export default function InviteShareSheet() {
   return (
     <Sheet title={title} hint={strings.invite.codeHint}>
       <View
-        style={[styles.code, { backgroundColor: colors.paperDeep }]}
+        style={[styles.code, { backgroundColor: colors.inset }]}
         accessible
         accessibilityLabel={`${strings.invite.codeLabel} : ${code.split('').join(' ')}`}
       >
-        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.invite.codeLabel}</Text>
-        <Text style={[styles.codeText, { color: colors.ink }]} selectable>
+        <Text style={[typography.kicker, { color: colors.textMuted }]}>
+          {strings.invite.codeLabel}
+        </Text>
+        <Text style={[styles.codeText, { color: colors.text }]} selectable>
           {code}
         </Text>
         {params.expiresAt ? (
-          <Text style={[typography.meta, { color: colors.inkFaint }]}>
+          <Text style={[typography.meta, { color: colors.textFaint }]}>
             {strings.invite.expires(formatDate(params.expiresAt))}
           </Text>
         ) : null}
@@ -93,8 +95,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   codeText: {
+    fontFamily: fonts.display,
     fontSize: 34,
-    fontWeight: '600',
     letterSpacing: 3,
     fontVariant: ['tabular-nums'],
   },

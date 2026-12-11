@@ -119,7 +119,7 @@ export default function ScanScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
@@ -127,7 +127,7 @@ export default function ScanScreen() {
     >
       <Stack.Screen options={{ headerShown: true, title: strings.scan.title }} />
 
-      <View style={[styles.camera, { backgroundColor: colors.ink }]}>
+      <View style={[styles.camera, { backgroundColor: colors.text }]}>
         {permission?.granted ? (
           <>
             {focused ? (
@@ -139,8 +139,8 @@ export default function ScanScreen() {
                 onBarcodeScanned={state.kind === 'looking' ? undefined : onBarcodeScanned}
               />
             ) : null}
-            <View style={[styles.reticle, { borderColor: colors.onWood }]} pointerEvents="none" />
-            <View style={[styles.torch, { backgroundColor: colors.paperRaised }]}>
+            <View style={[styles.reticle, { borderColor: colors.onAccent }]} pointerEvents="none" />
+            <View style={[styles.torch, { backgroundColor: colors.surface }]}>
               <IconButton
                 icon={torch ? 'flashlight.on.fill' : 'flashlight.off.fill'}
                 accessibilityLabel={torch ? strings.scan.torchOff : strings.scan.torchOn}
@@ -151,10 +151,10 @@ export default function ScanScreen() {
           </>
         ) : (
           <View style={styles.permission}>
-            <Text style={[typography.title, { color: colors.onWood }]}>
+            <Text style={[typography.title, { color: colors.onAccent }]}>
               {strings.scan.permissionTitle}
             </Text>
-            <Text style={[typography.body, styles.centered, { color: colors.onWood }]}>
+            <Text style={[typography.body, styles.centered, { color: colors.onAccent }]}>
               {permission && !permission.canAskAgain
                 ? strings.scan.permissionDenied
                 : strings.scan.permissionBody}
@@ -174,7 +174,7 @@ export default function ScanScreen() {
         )}
       </View>
       {permission?.granted ? (
-        <Text style={[typography.meta, styles.centered, { color: colors.inkMuted }]}>
+        <Text style={[typography.meta, styles.centered, { color: colors.textMuted }]}>
           {strings.scan.aim}
         </Text>
       ) : null}
@@ -182,8 +182,8 @@ export default function ScanScreen() {
       <View style={styles.status} accessibilityLiveRegion="polite">
         {state.kind === 'looking' ? (
           <View style={styles.looking}>
-            <ActivityIndicator color={colors.inkFaint} />
-            <Text style={[typography.body, { color: colors.inkMuted }]}>
+            <ActivityIndicator color={colors.textFaint} />
+            <Text style={[typography.body, { color: colors.textMuted }]}>
               {strings.scan.looking(state.isbn)}
             </Text>
           </View>
@@ -193,7 +193,7 @@ export default function ScanScreen() {
         ) : null}
         {failedIsbn ? (
           <>
-            <Text style={[typography.message, { color: colors.inkMuted }]}>
+            <Text style={[typography.message, { color: colors.textMuted }]}>
               {state.kind === 'not-found'
                 ? strings.scan.notFound(failedIsbn)
                 : strings.scan.lookupUnavailable}

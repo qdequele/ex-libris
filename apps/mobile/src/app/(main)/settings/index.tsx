@@ -1,27 +1,34 @@
 import type { LibraryVisibility } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { SettingsRow, SettingsSection, SettingsSwitch } from '@/components/settings-list';
 import { useMyContext } from '@/hooks/use-my-context';
-import { useFriends } from '@/hooks/use-phase3';
+import { useFriends, useMyLoans } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { updateMyProfile } from '@/lib/household';
+import { segmentLoans } from '@/lib/loan-state';
+import { allLoans } from '@/lib/loans';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { useHousehold } from '@/providers/household';
 import { useSession } from '@/providers/session';
 import { strings } from '@/strings';
 import { spacing, typography, useColors } from '@/theme';
 
-export default function SettingsScreen() {
+/**
+ * "Profil", opened from the avatar in the library's top bar: who I am, my loans and friends,
+ * then the library, privacy and account settings.
+ */
+export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { session, signOut } = useSession();
-  const { profile, household, me, isOwner } = useHousehold();
+  const { profile, household, me, isOwner, actableMembers, activeMember } = useHousehold();
   const { data: context } = useMyContext();
   const libraries = context?.households.length ?? 1;
   const members = household.members.filter((member) => !member.is_managed).length;
@@ -29,6 +36,8 @@ export default function SettingsScreen() {
   const friends = useFriends();
   const requests = useFriendRequests();
   const incoming = requests.data?.incoming.length ?? 0;
+  const loans = useMyLoans();
+  const loanLists = loans.data ? segmentLoans(allLoans(loans.data)) : null;
 
   const privacy = useMutation({
     mutationFn: (change: { libraryVisibility?: LibraryVisibility; discoverable?: boolean }) =>
@@ -68,17 +77,56 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.paper }}
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={[
         styles.content,
-        { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.xxl * 2 },
+        { paddingTop: spacing.sm, paddingBottom: insets.bottom + spacing.xxl * 2 },
       ]}
     >
-      <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
-        {strings.settings.title}
-      </Text>
+      <View style={styles.identity}>
+        <Avatar name={profile.display_name} size={72} />
+        <View style={styles.identityText}>
+          <Text style={[typography.kicker, { color: colors.textMuted }]}>
+            {strings.settings.title}
+          </Text>
+          <Text
+            style={[typography.heading, { color: colors.text }]}
+            accessibilityRole="header"
+            numberOfLines={2}
+          >
+            {profile.display_name}
+          </Text>
+          {session?.user.email ? (
+            <Text style={[typography.meta, { color: colors.textFaint }]} numberOfLines={1}>
+              {session.user.email}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <SettingsSection title={strings.loans.title}>
+        <SettingsRow
+          label={strings.loans.kicker}
+          value={
+            loanLists
+              ? strings.settings.loansSummary(
+                  loanLists.toAnswer.length,
+                  loanLists.lent.length + loanLists.borrowed.length,
+                )
+              : undefined
+          }
+          onPress={() => router.push('/loans')}
+        />
+      </SettingsSection>
 
       <SettingsSection title={strings.settings.household}>
+        {actableMembers.length > 1 ? (
+          <SettingsRow
+            label={strings.settings.reader}
+            value={activeMember.id === me.id ? strings.profiles.you : activeMember.display_name}
+            onPress={() => router.push('/profiles')}
+          />
+        ) : null}
         <SettingsRow
           label={strings.settings.householdName}
           value={household.name}
@@ -158,6 +206,15 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  identityText: {
+    flex: 1,
+    gap: 2,
+  },
   content: {
     gap: spacing.xl,
     paddingHorizontal: spacing.xl,

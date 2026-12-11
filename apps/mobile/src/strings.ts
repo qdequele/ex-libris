@@ -119,17 +119,15 @@ export const strings = {
     householdHint: 'Tu pourras la partager en invitant tes proches.',
     nameRequired: 'Ce champ est obligatoire.',
   },
-  tabs: {
-    library: 'Bibliothèque',
-    add: 'Ajouter',
-    loans: 'Prêts',
-    settings: 'Réglages',
-  },
   library: {
     kicker: 'Bibliothèque',
     searchPlaceholder: 'Titre, auteur, ISBN, emplacement…',
     searchLabel: 'Rechercher dans ta bibliothèque',
-    profileButton: (name: string) => `Lecteur actif : ${name}. Changer de profil`,
+    profileButton: (name: string, toAnswer: number) =>
+      `Profil et réglages. Lecteur actif : ${name}${toAnswer > 0 ? `. ${toAnswer} à accepter` : ''}`,
+    addButton: 'Ajouter un livre',
+    filtersButton: (active: number, open: boolean) =>
+      `${open ? 'Masquer' : 'Afficher'} les filtres${active > 0 ? `, ${active} actif${active > 1 ? 's' : ''}` : ''}`,
     gridView: 'Afficher en grille',
     listView: 'Afficher en liste',
     count: (count: number) =>
@@ -264,7 +262,12 @@ export const strings = {
     titleRequired: 'Le titre est obligatoire.',
   },
   settings: {
-    title: 'Réglages',
+    title: 'Profil',
+    reader: 'Qui lit ?',
+    loansSummary: (toAnswer: number, current: number) =>
+      [toAnswer > 0 ? `${toAnswer} à accepter` : null, current > 0 ? `${current} en cours` : null]
+        .filter(Boolean)
+        .join(' · ') || 'Aucun prêt en cours',
     household: 'Bibliothèque',
     householdName: 'Nom de la bibliothèque',
     rename: 'Renommer',
@@ -332,7 +335,7 @@ export const strings = {
     intro:
       'Photographie une étagère, ou une section, bien de face. Ex-libris lit les tranches et te propose les livres avant de les ajouter.',
     detail:
-      'Compte une dizaine de minutes pour 150 livres. Tu pourras aussi le faire plus tard depuis l’onglet Ajouter.',
+      'Compte une dizaine de minutes pour 150 livres. Tu pourras aussi le faire plus tard avec le bouton + de ta bibliothèque.',
     start: 'Commencer le scan',
     later: 'Plus tard',
     back: 'Modifier les noms',
@@ -886,13 +889,6 @@ export const strings = {
     discoverableHint: 'Les autres personnes de l’app peuvent te trouver pour t’ajouter en ami.',
   },
   notifications: {
-    title: 'Notifications',
-    bell: (unread: number) =>
-      unread === 0 ? 'Notifications' : `Notifications, ${count(unread, 'non lue', 'non lues')}`,
-    empty: 'Rien de nouveau.',
-    markAllRead: 'Tout marquer comme lu',
-    loadError: 'Impossible de charger les notifications.',
-    unread: 'Non lue',
     text: {
       unknown: 'Du nouveau dans ta bibliothèque.',
     },

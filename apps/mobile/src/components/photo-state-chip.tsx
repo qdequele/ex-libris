@@ -19,8 +19,8 @@ export function PhotoStateChip({ state, progress, compact = false }: Props) {
   const colors = useColors();
   const busy = state === 'preparing' || state === 'uploading' || state === 'analysing';
   const background =
-    state === 'error' ? colors.danger : state === 'done' ? colors.wood : colors.paperRaised;
-  const foreground = state === 'error' || state === 'done' ? colors.onWood : colors.ink;
+    state === 'error' ? colors.danger : state === 'done' ? colors.accent : colors.surface;
+  const foreground = state === 'error' || state === 'done' ? colors.onAccent : colors.text;
   const label =
     state === 'uploading' && progress && progress.total > 1
       ? `${strings.photoState.uploading} ${progress.done}/${progress.total}`
