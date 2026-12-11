@@ -3,6 +3,9 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { strings } from '@/strings';
 import { useColors } from '@/theme';
 
+// Without it the first route in alphabetical order (add) would open first.
+export const unstable_settings = { initialRouteName: 'library' };
+
 /** Bibliothèque, Ajouter, Réglages. Prêts (Phase 3) and Amis (Phase 4) come later. */
 export default function TabsLayout() {
   const colors = useColors();
