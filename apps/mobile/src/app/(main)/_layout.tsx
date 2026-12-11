@@ -69,6 +69,7 @@ export default function MainLayout() {
         <Stack.Screen name="invite-share" options={sheet} />
         <Stack.Screen name="lend" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
         <Stack.Screen name="transfer-ownership" options={sheet} />
+        <Stack.Screen name="move-copy" options={sheet} />
         <Stack.Screen name="readings" options={pushed} />
         <Stack.Screen name="notifications" options={pushed} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />

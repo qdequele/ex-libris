@@ -1,4 +1,4 @@
-import type { Notification } from '@exlibris/shared';
+import type { MyLoans } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +10,8 @@ import { useNotifications } from '@/hooks/use-phase3';
 import { errorMessage } from '@/lib/error-message';
 import { routeForNotification } from '@/lib/notification-routes';
 import { notificationLine } from '@/lib/notification-text';
-import { markNotificationsRead } from '@/lib/notifications';
+import { allLoans } from '@/lib/loans';
+import { markNotificationsRead, type AppNotification } from '@/lib/notifications';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { formatDate, strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
@@ -28,7 +29,7 @@ export default function NotificationsScreen() {
     onMutate: async (ids) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.notifications });
       const now = new Date().toISOString();
-      queryClient.setQueryData<Notification[]>(queryKeys.notifications, (current) =>
+      queryClient.setQueryData<AppNotification[]>(queryKeys.notifications, (current) =>
         current?.map((item) =>
           !ids || ids.includes(item.id) ? { ...item, read_at: item.read_at ?? now } : item,
         ),
@@ -37,9 +38,12 @@ export default function NotificationsScreen() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
   });
 
-  function open(item: Notification) {
+  function open(item: AppNotification) {
     if (item.read_at === null) markRead.mutate([item.id]);
-    const route = routeForNotification(item);
+    const loans = queryClient.getQueryData<MyLoans>(queryKeys.myLoans);
+    const route = routeForNotification(item, (loanId) =>
+      loans ? (allLoans(loans).find((loan) => loan.id === loanId)?.direction ?? null) : null,
+    );
     // The target lives in a tab: this screen is left and the tab's stack gets its root below the
     // target (anchor), so the target has a back button and the tab bar stays usable.
     if (route) router.navigate(route, { withAnchor: true });
@@ -104,7 +108,8 @@ export default function NotificationsScreen() {
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
         renderItem={({ item }) => {
-          const line = notificationLine(item.type, item.payload);
+          const { title, body } = notificationLine(item.type, item.payload);
+          const line = `${title}. ${body}`;
           const isUnread = item.read_at === null;
           return (
             <Pressable
@@ -123,8 +128,13 @@ export default function NotificationsScreen() {
                 style={[styles.dot, { backgroundColor: isUnread ? colors.wood : 'transparent' }]}
               />
               <View style={styles.text}>
+                <Text
+                  style={[typography.label, { color: isUnread ? colors.ink : colors.inkMuted }]}
+                >
+                  {title}
+                </Text>
                 <Text style={[typography.body, { color: isUnread ? colors.ink : colors.inkMuted }]}>
-                  {line}
+                  {body}
                 </Text>
                 <Text style={[typography.meta, { color: colors.inkFaint }]}>
                   {formatDate(item.created_at)}

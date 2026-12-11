@@ -14,6 +14,7 @@ import { ReadStatusPicker } from '@/components/read-status-picker';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
+import { useMyContext } from '@/hooks/use-my-context';
 import {
   deleteCopy,
   fetchCopy,
@@ -36,7 +37,7 @@ export default function CopyRoute() {
     return (
       <>
         <Stack.Screen options={{ headerShown: true, title: '' }} />
-        <BorrowedCopy loanId={loanId} />
+        <BorrowedCopy copyId={copyId} loanId={loanId} />
       </>
     );
   }
@@ -49,6 +50,8 @@ function CopyScreen({ copyId }: { copyId: string }) {
   const { household, activeMember, me } = useHousehold();
   const memberIds = household.members.map((member) => member.id);
   const copyKey = queryKeys.copy(copyId);
+  const { data: context } = useMyContext();
+  const libraryCount = context?.households.length ?? 1;
 
   const detail = useQuery({
     queryKey: copyKey,
@@ -228,6 +231,26 @@ function CopyScreen({ copyId }: { copyId: string }) {
       </Section>
 
       {/* Phase 4: rating and review. */}
+
+      {libraryCount > 1 && copy.household_id === household.id ? (
+        <Button
+          label={strings.copy.move}
+          variant="secondary"
+          icon="arrow.right.arrow.left"
+          disabled={copy.status !== 'home'}
+          accessibilityHint={copy.status !== 'home' ? strings.copy.moveUnavailable : undefined}
+          onPress={() =>
+            router.push({
+              pathname: '/move-copy',
+              params: {
+                copyId: copy.id,
+                householdId: copy.household_id,
+                title: copy.title_snapshot,
+              },
+            })
+          }
+        />
+      ) : null}
 
       <Button
         label={strings.copy.deleteAction}

@@ -1,5 +1,5 @@
 import type { ReadStatus } from '@exlibris/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { afterLoanWrite, useMemberReads, useMyLoans } from '@/hooks/use-phase3';
 import { setReadStatus } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
-import { allLoans, returnLoan } from '@/lib/loans';
+import { allLoans, fetchBorrowedCopy, returnLoan } from '@/lib/loans';
 import { loanActions } from '@/lib/loan-state';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { applyReadStatus, localIsoDate, type ReadRow } from '@/lib/read-status';
@@ -28,12 +28,18 @@ function lenderOf(loan: { lender_name: string | null }): string {
 
 /**
  * A copy lent to me: what it is, who lent it, until when. Not editable, it is not mine, except
- * the active profile's reading status: reads attach to the work, not to the copy.
+ * the active profile's reading status: reads attach to the work, not to the copy. An active loan
+ * is read through `borrowed_copy`; a proposal not accepted yet only through `my_loans`.
  */
-export function BorrowedCopy({ loanId }: { loanId: string }) {
+export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const loans = useMyLoans();
+  const borrowed = useQuery({
+    queryKey: queryKeys.borrowedCopy(copyId),
+    queryFn: ({ signal }) => fetchBorrowedCopy(copyId, signal),
+    retry: false,
+  });
   const respond = useRespondToLoan();
   const giveBack = useMutation({
     mutationFn: (id: string) => returnLoan(id),
@@ -64,7 +70,9 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['library'] }),
   });
 
-  if (loans.isPending) return <StateMessage message={strings.common.loading} loading />;
+  if (loans.isPending || borrowed.isPending) {
+    return <StateMessage message={strings.common.loading} loading />;
+  }
   if (loans.isError) {
     return (
       <StateMessage
@@ -75,10 +83,19 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
       />
     );
   }
-  const loan = allLoans(loans.data).find((item) => item.id === loanId);
+  const copy = borrowed.data?.loan.id === loanId ? borrowed.data : null;
+  const loan = allLoans(loans.data).find((item) => item.id === loanId) ?? copy?.loan;
   if (!loan) return <StateMessage message={strings.copy.notFound} />;
   const actions = loanActions(loan, 'borrower');
-  const workKey = loan.book.work_key;
+  const book = copy
+    ? {
+        title: copy.title,
+        authors: copy.authors,
+        cover_url: copy.cover_url,
+        work_key: copy.work_key,
+      }
+    : loan.book;
+  const workKey = book.work_key;
   const myRead = workKey
     ? (reads.data?.find(
         (read) => read.work_key === workKey && read.member_id === activeMember.id,
@@ -93,16 +110,21 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
     >
       <View style={styles.identity}>
-        <BookCover uri={loan.book.cover_url} title={loan.book.title} width={132} />
+        <BookCover uri={book.cover_url} title={book.title} width={132} />
         <Text
           style={[typography.heading, styles.centered, { color: colors.ink }]}
           accessibilityRole="header"
         >
-          {loan.book.title}
+          {book.title}
         </Text>
         <Text style={[typography.subtitle, styles.centered, { color: colors.inkMuted }]}>
-          {loan.book.authors.length > 0 ? loan.book.authors.join(', ') : strings.book.unknownAuthor}
+          {book.authors.length > 0 ? book.authors.join(', ') : strings.book.unknownAuthor}
         </Text>
+        {copy?.owner_library_name ? (
+          <Text style={[typography.meta, styles.centered, { color: colors.inkFaint }]}>
+            {strings.borrowed.fromLibrary(copy.owner_library_name)}
+          </Text>
+        ) : null}
       </View>
       {workKey && reads.isSuccess ? (
         <View style={[styles.section, { borderTopColor: colors.rule }]}>

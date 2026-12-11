@@ -39,7 +39,10 @@ export function useLibraryCounts(householdIds: readonly string[]) {
   });
 }
 
-/** While a proposal waits on the other side, its answer is fetched sooner than the notification poll. */
+/**
+ * While a proposal or a borrow request waits on the other side, its answer is fetched sooner than
+ * the notification poll.
+ */
 const PENDING_LOAN_POLL_MS = 10 * 1000;
 
 export function useMyLoans() {
@@ -47,7 +50,10 @@ export function useMyLoans() {
     queryKey: queryKeys.myLoans,
     queryFn: ({ signal }) => fetchMyLoans(signal),
     refetchInterval: (query) =>
-      query.state.data && allLoans(query.state.data).some((loan) => loan.status === 'pending')
+      query.state.data &&
+      allLoans(query.state.data).some(
+        (loan) => loan.status === 'pending' || loan.status === 'requested',
+      )
         ? PENDING_LOAN_POLL_MS
         : false,
   });

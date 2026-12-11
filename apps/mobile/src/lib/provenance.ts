@@ -14,6 +14,7 @@ export type ProvenanceLabels = {
   returned: (date: string) => string;
   given: (name: string, date: string) => string;
   received: (name: string, date: string) => string;
+  moved: (library: string, date: string) => string;
   unknownName: string;
 };
 
@@ -50,6 +51,10 @@ export function provenanceLines(
         break;
       case 'received':
         text = labels.received(from, date);
+        break;
+      case 'moved':
+        // From one of my libraries to another (`move_copy`).
+        text = labels.moved(event.to.household_name ?? labels.unknownName, date);
         break;
     }
     lines.push({ id: event.id, at: event.at, text });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { toLibraryItem, uniqueByCopy, withOwnReads, type LibraryHit } from './library-docs';
+import { docKindOf, toLibraryItem, withOwnReads, type LibraryHit } from './library-docs';
 
 const lenderDoc: LibraryHit = {
   id: '11111111-1111-1111-1111-111111111111',
+  copy_id: '11111111-1111-1111-1111-111111111111',
+  doc_kind: 'owner',
   household_id: '22222222-2222-2222-2222-222222222222',
   work_key: 'ol:OL1W',
   ol_work_id: 'OL1W',
@@ -21,15 +23,26 @@ const lenderDoc: LibraryHit = {
   rating_avg: 4,
   borrower_name: 'Camille',
   loan_id: '33333333-3333-3333-3333-333333333333',
-  borrower_household_id: '44444444-4444-4444-4444-444444444444',
 };
 
 // The borrower's own document: its own id, the copy in `copy_id`, no lender-only fields.
-const { household_id: _h, location: _l, read_by: _r, rating_avg: _a, ...rest } = lenderDoc;
+const {
+  household_id: _h,
+  location: _l,
+  read_by: _r,
+  reading_by: _g,
+  to_read_by: _t,
+  rating_avg: _a,
+  ...rest
+} = lenderDoc;
 const borrowerDoc: LibraryHit = {
   ...rest,
-  id: '55555555-5555-5555-5555-555555555555',
-  copy_id: lenderDoc.id,
+  id: '33333333-3333-3333-3333-333333333333',
+  doc_kind: 'borrower',
+  added_via: 'loan_in',
+  borrower_household_id: '44444444-4444-4444-4444-444444444444',
+  lender_name: 'Quentin',
+  owner_library_name: 'Maison',
 };
 
 describe('library documents of both shapes', () => {
@@ -48,10 +61,13 @@ describe('library documents of both shapes', () => {
     expect(item.rating_avg).toBeNull();
   });
 
-  it('keeps one item per copy, the borrower document first', () => {
-    expect(uniqueByCopy([lenderDoc, borrowerDoc]).map((item) => item.id)).toEqual([borrowerDoc.id]);
-    expect(uniqueByCopy([borrowerDoc, lenderDoc]).map((item) => item.id)).toEqual([borrowerDoc.id]);
-    expect(uniqueByCopy([lenderDoc])).toHaveLength(1);
+  it('tells the two kinds apart, also on documents indexed before doc_kind', () => {
+    expect(docKindOf(lenderDoc)).toBe('owner');
+    expect(docKindOf(borrowerDoc)).toBe('borrower');
+    const { doc_kind: _k, ...legacyOwner } = lenderDoc;
+    expect(docKindOf(legacyOwner)).toBe('owner');
+    const { doc_kind: _b, ...legacyBorrower } = borrowerDoc;
+    expect(docKindOf(legacyBorrower)).toBe('borrower');
   });
 
   it("replaces the lender's reads with the library's own", () => {

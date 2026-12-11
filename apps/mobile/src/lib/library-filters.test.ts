@@ -57,7 +57,7 @@ describe('buildLibraryFilter', () => {
         location: 'Salon',
         status: 'home',
       }),
-    ).toEqual(['borrower_household_id = "h1"']);
+    ).toEqual(['doc_kind = "borrower"', 'borrower_household_id = "h1"']);
   });
 });
 

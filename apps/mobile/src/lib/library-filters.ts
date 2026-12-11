@@ -54,7 +54,10 @@ export function buildLibraryFilter(
   const member = quoteFilterValue(memberId);
   const library = quoteFilterValue(householdId);
   const borrowed = filters.scope === 'borrowed';
-  const clauses = [borrowed ? `borrower_household_id = ${library}` : `household_id = ${library}`];
+  // Owner documents of the active library, or the borrower documents of the copies lent to it.
+  const clauses = borrowed
+    ? ['doc_kind = "borrower"', `borrower_household_id = ${library}`]
+    : [`household_id = ${library}`];
   // A borrowed copy's document has the lender's reads, or none: its status filter is applied
   // after the search, with the library's own reads (`searchLibrary`).
   if (borrowed) return clauses;

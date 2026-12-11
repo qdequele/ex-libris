@@ -33,6 +33,7 @@ export const queryKeys = {
   myLoans: ['me', 'loans'] as const,
   friends: ['me', 'friends'] as const,
   provenance: (copyId: string) => ['copy', copyId, 'provenance'] as const,
+  borrowedCopy: (copyId: string) => ['copy', copyId, 'borrowed'] as const,
   notifications: ['me', 'notifications'] as const,
   coverUrl: (path: string) => ['cover-url', path] as const,
   /** Every read of one profile (statuses of books lent to me, not in my library's index). */

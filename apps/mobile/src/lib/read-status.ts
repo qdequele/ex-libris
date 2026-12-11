@@ -1,11 +1,12 @@
-import type { LibraryDoc, ReadStatus } from '@exlibris/shared';
+import type { ReadStatus } from '@exlibris/shared';
 
 /**
  * Reading statuses are per profile (household member) and per work. Pure helpers used for
  * display, filters and optimistic updates.
  */
 
-type StatusLists = Pick<LibraryDoc, 'read_by' | 'reading_by' | 'to_read_by'>;
+/** The reading lists of a library item (always set in the app, see `toLibraryItem`). */
+export type StatusLists = { read_by: string[]; reading_by: string[]; to_read_by: string[] };
 
 export function readStatusOf(doc: StatusLists, memberId: string): ReadStatus | null {
   if (doc.read_by.includes(memberId)) return 'read';

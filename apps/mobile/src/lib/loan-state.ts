@@ -4,6 +4,8 @@ import type { LoanStatus, LoanType } from '@exlibris/shared';
  * What a loan or a gift means on screen, for the lender and for the recipient. Pure. Statuses
  * are the shared `LoanStatus` (see `packages/shared/src/loans.ts`):
  *
+ * - borrow request (Phase 4): `requested` (a friend asks my library) → `active` / `declined` /
+ *   `cancelled` (the friend withdraws it);
  * - loan: `pending` (offered to a friend or by invite) → `active` → `returned`;
  * - gift: `pending` → `completed` (the copy changed library);
  * - a proposal can be `declined` (recipient) or `cancelled` (lender);
@@ -31,13 +33,27 @@ export type LoanActions = {
   cancel: boolean;
   /** Recipient: accept or decline a proposal. */
   respond: boolean;
+  /** Owning library: accept (optional due date) or decline a borrow request. */
+  answerRequest: boolean;
+  /** Borrower: withdraw my borrow request. */
+  cancelRequest: boolean;
 };
 
-const NO_ACTION: LoanActions = { markReturned: false, cancel: false, respond: false };
+const NO_ACTION: LoanActions = {
+  markReturned: false,
+  cancel: false,
+  respond: false,
+  answerRequest: false,
+  cancelRequest: false,
+};
 
 /** The actions offered to each side of a loan or a gift, by status. */
 export function loanActions(loan: Pick<LoanLike, 'type' | 'status'>, role: LoanRole): LoanActions {
   switch (loan.status) {
+    case 'requested':
+      return role === 'lender'
+        ? { ...NO_ACTION, answerRequest: true }
+        : { ...NO_ACTION, cancelRequest: true };
     case 'pending':
       return role === 'lender' ? { ...NO_ACTION, cancel: true } : { ...NO_ACTION, respond: true };
     case 'active':
@@ -53,7 +69,7 @@ export function loanActions(loan: Pick<LoanLike, 'type' | 'status'>, role: LoanR
 
 /** A loan or gift still running: the copy cannot be lent or given again meanwhile. */
 export function isOpenLoan(loan: Pick<LoanLike, 'status'>): boolean {
-  return loan.status === 'pending' || loan.status === 'active';
+  return loan.status === 'requested' || loan.status === 'pending' || loan.status === 'active';
 }
 
 /** Lend and give are offered on a copy of mine, at home, with no open loan. */
@@ -90,11 +106,11 @@ export const LOAN_SEGMENTS = ['lent', 'borrowed', 'overdue'] as const;
 export type LoanSegment = (typeof LOAN_SEGMENTS)[number];
 
 export type SegmentedLoans<T> = {
-  /** Proposals sent to me, waiting for my answer. */
+  /** Proposals sent to me and borrow requests to my libraries, waiting for my answer. */
   toAnswer: T[];
   /** Lent or given by me, still open. */
   lent: T[];
-  /** Lent to me and accepted. */
+  /** Lent to me and accepted, and my own borrow requests ("Demande envoyée"). */
   borrowed: T[];
   /** Late, on either side. */
   overdue: T[];
@@ -103,6 +119,15 @@ export type SegmentedLoans<T> = {
 };
 
 const NO_DUE = '9999-12-31';
+
+/** A proposal offered to me, or a friend's request to borrow from my library. */
+export function needsMyAnswer(loan: Pick<LoanLike, 'status'> & { direction: 'lent' | 'borrowed' }) {
+  const role = roleOf(loan);
+  return (
+    (role === 'borrower' && loan.status === 'pending') ||
+    (role === 'lender' && loan.status === 'requested')
+  );
+}
 
 /**
  * Sorts my loans into the tab's lists. Open loans by due date (soonest first, no date last),
@@ -120,7 +145,7 @@ export function segmentLoans<
   };
   for (const loan of loans) {
     if (!isOpenLoan(loan)) result.history.push(loan);
-    else if (roleOf(loan) === 'borrower' && loan.status === 'pending') result.toAnswer.push(loan);
+    else if (needsMyAnswer(loan)) result.toAnswer.push(loan);
     else {
       (roleOf(loan) === 'lender' ? result.lent : result.borrowed).push(loan);
       if (isOverdue(loan, today)) result.overdue.push(loan);

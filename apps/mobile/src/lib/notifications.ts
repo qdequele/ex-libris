@@ -1,9 +1,4 @@
-import {
-  NotificationSchema,
-  PushPlatformSchema,
-  type Notification,
-  type PushPlatform,
-} from '@exlibris/shared';
+import { NotificationSchema, PushPlatformSchema, type PushPlatform } from '@exlibris/shared';
 import { z } from 'zod';
 
 import { db } from './rpc';
@@ -12,8 +7,15 @@ import { db } from './rpc';
 
 const LIMIT = 100;
 
-/** Newest first. A row the app does not understand (a newer type) is left out. */
-export async function fetchNotifications(signal?: AbortSignal): Promise<Notification[]> {
+/**
+ * A notification row. `type` stays a string: a type newer than the app is still listed, with a
+ * generic line (`notificationLine`).
+ */
+export const AppNotificationSchema = NotificationSchema.extend({ type: z.string().min(1) });
+export type AppNotification = z.infer<typeof AppNotificationSchema>;
+
+/** Newest first. A malformed row is left out; an unknown type is kept. */
+export async function fetchNotifications(signal?: AbortSignal): Promise<AppNotification[]> {
   let request = db
     .from('notifications')
     .select('id, user_id, type, payload, created_at, read_at, push_status')
@@ -26,7 +28,7 @@ export async function fetchNotifications(signal?: AbortSignal): Promise<Notifica
     .array(z.unknown())
     .parse(data)
     .flatMap((row) => {
-      const parsed = NotificationSchema.safeParse(row);
+      const parsed = AppNotificationSchema.safeParse(row);
       return parsed.success ? [parsed.data] : [];
     });
 }

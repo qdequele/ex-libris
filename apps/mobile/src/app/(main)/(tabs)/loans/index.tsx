@@ -186,6 +186,20 @@ export function loanRowLines(loan: Loan): { who: string; detail: string | null; 
     ? (loan.borrower_name ?? strings.loan.someone)
     : (loan.lender_name ?? loan.from_household_name ?? strings.loan.someone);
   const late = daysLate(loan);
+  if (loan.status === 'requested') {
+    // A borrow request: a friend asks my library, or I asked a friend's.
+    return lender
+      ? {
+          who: strings.loans.requestFrom(loan.borrower_name ?? strings.loan.someone),
+          detail: loan.note ? strings.join.note(loan.note) : null,
+          late: false,
+        }
+      : {
+          who: strings.loans.requestTo(loan.from_household_name ?? strings.loan.someone),
+          detail: strings.loans.requestSent,
+          late: false,
+        };
+  }
   if (loan.status === 'pending') {
     if (!lender) {
       return {

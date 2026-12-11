@@ -124,3 +124,15 @@ export async function syncLibraryIndex(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Moves a copy of one of my libraries to another of mine (`move_copy`): at home, no open loan;
+ * it arrives at home without location. `copy_not_available` otherwise.
+ */
+export async function moveCopy(copyId: string, householdId: string): Promise<void> {
+  const { error } = await supabase.rpc('move_copy', {
+    p_copy_id: copyId,
+    p_household_id: householdId,
+  });
+  if (error) throw error;
+}

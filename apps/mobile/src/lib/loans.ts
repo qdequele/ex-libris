@@ -1,8 +1,10 @@
 import {
+  BorrowedCopySchema,
   CopyProvenanceSchema,
   LendCopyResultSchema,
   LoanSchema,
   MyLoansSchema,
+  type BorrowedCopy,
   type CopyEvent,
   type LendCopyResult,
   type Loan,
@@ -68,4 +70,12 @@ export function allLoans(loans: MyLoans): Loan[] {
 
 export function fetchProvenance(copyId: string, signal?: AbortSignal): Promise<CopyEvent[]> {
   return callRpc('copy_provenance', { p_copy_id: copyId }, CopyProvenanceSchema, signal);
+}
+
+/**
+ * A copy lent to me (active loan): the book, its library and lender, and the loan. The borrower
+ * cannot read the `copies` row itself. `copy_not_found` when I do not borrow it (any more).
+ */
+export function fetchBorrowedCopy(copyId: string, signal?: AbortSignal): Promise<BorrowedCopy> {
+  return callRpc('borrowed_copy', { p_copy_id: copyId }, BorrowedCopySchema, signal);
 }

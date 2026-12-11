@@ -9,10 +9,12 @@ import { z } from 'zod';
 import { isAbortError } from './errors';
 import {
   copyRowToDoc,
+  docKindOf,
   loanToDoc,
-  uniqueByCopy,
+  toLibraryItem,
   withOwnReads,
   type CopyRow,
+  type LibraryHit,
   type LibraryItem,
 } from './library-docs';
 import {
@@ -49,22 +51,16 @@ export type LibraryResult = {
   source: LibrarySource;
 };
 
-/**
- * The shared schema, loosened for the borrower's own document of a borrowed copy (`copy_id`
- * set; no `household_id`, location, reads or rating). The shared schema is not changed: the
- * sync still writes the lender's shape with it.
- */
-const LibraryHitsSchema = z.array(
-  LibraryDocSchema.extend({
-    copy_id: z.guid().nullable().optional(),
-    household_id: z.guid().nullable().optional(),
-    location: z.string().nullable().optional(),
-    read_by: z.array(z.guid()).optional(),
-    reading_by: z.array(z.guid()).optional(),
-    to_read_by: z.array(z.guid()).optional(),
-    rating_avg: z.number().nullable().optional(),
-  }),
-);
+/** One hit the app cannot read (a newer field value) is left out, not the whole page. */
+function parseHits(hits: unknown): LibraryHit[] {
+  return z
+    .array(z.unknown())
+    .parse(hits)
+    .flatMap((hit) => {
+      const parsed = LibraryDocSchema.safeParse(hit);
+      return parsed.success ? [parsed.data] : [];
+    });
+}
 
 /**
  * Copies lent to the library carry no reads of its profiles (the lender's, or none): they get
@@ -105,7 +101,11 @@ export async function searchLibrary(
         },
         { signal },
       );
-      return uniqueByCopy(LibraryHitsSchema.parse(response.hits));
+      // The filter already picks one kind; a document of the other kind is never shown.
+      const kind = params.filters.scope === 'borrowed' ? 'borrower' : 'owner';
+      return parseHits(response.hits)
+        .filter((hit) => docKindOf(hit) === kind)
+        .map(toLibraryItem);
     });
     if (params.filters.scope === 'borrowed') {
       return { items: await withBorrowedReads(items, params, signal), source: 'search' };

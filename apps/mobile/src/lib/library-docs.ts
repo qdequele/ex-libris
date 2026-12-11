@@ -3,25 +3,44 @@ import { AddedViaSchema, CopyStatusSchema, type LibraryDoc, type Loan } from '@e
 import { statusListsFromReads, type ReadRow } from './read-status';
 
 /**
- * A library document as the app uses it. The borrower of an active loan may get a document of
- * its own (not the lender's): its `id` is then not the copy id, `copy_id` is, and it has no
- * `household_id`, location or reads. `copy_id` is always set here (`copy_id ?? id`), and
- * `household_id` is null when the document had none.
+ * A library document as the app uses it. The index holds two kinds (`doc_kind`, shared
+ * `LibraryDocSchema`): the owner document of a copy (`id` = copy id, `household_id`, location,
+ * reads) and the borrower document of an active loan to one of my libraries (`id` = loan id,
+ * `copy_id`, `borrower_household_id`, book and loan fields only). Here `copy_id` is always set
+ * (`copy_id ?? id`), `household_id` is null on a borrower document, and the owner-only fields
+ * get empty values.
  */
-export type LibraryItem = Omit<LibraryDoc, 'household_id'> & {
+export type LibraryItem = Omit<
+  LibraryDoc,
+  | 'household_id'
+  | 'copy_id'
+  | 'location'
+  | 'read_by'
+  | 'reading_by'
+  | 'to_read_by'
+  | 'rating_avg'
+  | 'borrower_name'
+> & {
   household_id: string | null;
   copy_id: string;
+  location: string | null;
+  read_by: string[];
+  reading_by: string[];
+  to_read_by: string[];
+  rating_avg: number | null;
+  borrower_name: string | null;
 };
 
-/** The search document as the index may hold it: lender's shape or borrower's shape. */
-export type LibraryHit = Omit<
-  LibraryDoc,
-  'household_id' | 'location' | 'read_by' | 'reading_by' | 'to_read_by' | 'rating_avg'
-> &
-  Partial<Pick<LibraryDoc, 'location' | 'read_by' | 'reading_by' | 'to_read_by' | 'rating_avg'>> & {
-    household_id?: string | null;
-    copy_id?: string | null;
-  };
+/** A search hit: either kind of document, as the shared schema parses it. */
+export type LibraryHit = LibraryDoc;
+
+/** The document kind; documents indexed before `doc_kind` existed are owner documents. */
+export function docKindOf(
+  hit: Pick<LibraryDoc, 'doc_kind' | 'borrower_household_id' | 'household_id'>,
+) {
+  if (hit.doc_kind) return hit.doc_kind;
+  return hit.household_id ? 'owner' : 'borrower';
+}
 
 export function toLibraryItem(hit: LibraryHit): LibraryItem {
   return {
@@ -33,21 +52,8 @@ export function toLibraryItem(hit: LibraryHit): LibraryItem {
     reading_by: hit.reading_by ?? [],
     to_read_by: hit.to_read_by ?? [],
     rating_avg: hit.rating_avg ?? null,
+    borrower_name: hit.borrower_name ?? null,
   };
-}
-
-/**
- * One item per copy. While both document shapes exist, a borrowed copy may match twice (the
- * lender's document and the borrower's own): the borrower's one (`copy_id` set) wins.
- */
-export function uniqueByCopy(hits: readonly LibraryHit[]): LibraryItem[] {
-  const byCopy = new Map<string, LibraryItem>();
-  for (const hit of hits) {
-    const item = toLibraryItem(hit);
-    const current = byCopy.get(item.copy_id);
-    if (!current || (hit.copy_id && current.copy_id === current.id)) byCopy.set(item.copy_id, item);
-  }
-  return [...byCopy.values()];
 }
 
 /**

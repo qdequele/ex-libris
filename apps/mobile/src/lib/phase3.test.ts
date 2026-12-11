@@ -2,6 +2,7 @@ import {
   formatInviteCode,
   inviteLink,
   normalizeInviteCode,
+  type CopyEventType,
   type LoanStatus,
   type LoanType,
 } from '@exlibris/shared';
@@ -64,7 +65,15 @@ describe('invite links and codes', () => {
 });
 
 describe('loan state', () => {
+  const none = {
+    markReturned: false,
+    cancel: false,
+    respond: false,
+    answerRequest: false,
+    cancelRequest: false,
+  };
   const statuses: LoanStatus[] = [
+    'requested',
     'pending',
     'active',
     'returned',
@@ -76,13 +85,11 @@ describe('loan state', () => {
   it('offers cancel to the lender and an answer to the recipient while pending', () => {
     for (const type of ['loan', 'gift'] as LoanType[]) {
       expect(loanActions({ type, status: 'pending' }, 'lender')).toEqual({
-        markReturned: false,
+        ...none,
         cancel: true,
-        respond: false,
       });
       expect(loanActions({ type, status: 'pending' }, 'borrower')).toEqual({
-        markReturned: false,
-        cancel: false,
+        ...none,
         respond: true,
       });
     }
@@ -91,9 +98,8 @@ describe('loan state', () => {
   it('offers "marquer comme rendu" on an active loan, to both sides', () => {
     expect(loanActions({ type: 'loan', status: 'active' }, 'lender').markReturned).toBe(true);
     expect(loanActions({ type: 'loan', status: 'active' }, 'borrower')).toEqual({
+      ...none,
       markReturned: true,
-      cancel: false,
-      respond: false,
     });
     expect(loanActions({ type: 'gift', status: 'active' }, 'lender').markReturned).toBe(false);
   });
@@ -101,11 +107,7 @@ describe('loan state', () => {
   it('offers nothing once finished', () => {
     for (const status of ['returned', 'completed', 'cancelled', 'declined'] as LoanStatus[]) {
       for (const role of ['lender', 'borrower'] as LoanRole[]) {
-        expect(Object.values(loanActions({ type: 'loan', status }, role))).toEqual([
-          false,
-          false,
-          false,
-        ]);
+        expect(loanActions({ type: 'loan', status }, role)).toEqual(none);
       }
     }
   });
@@ -116,6 +118,7 @@ describe('loan state', () => {
     expect(canLendCopy({ status: 'home' }, [{ status: 'pending' }])).toBe(false);
     expect(canLendCopy({ status: 'lent_out' }, [])).toBe(false);
     expect(statuses.filter((status) => !canLendCopy({ status: 'home' }, [{ status }]))).toEqual([
+      'requested',
       'pending',
       'active',
     ]);
@@ -151,14 +154,17 @@ describe('loan state', () => {
         make('e', 'borrowed', 'pending'),
         make('f', 'lent', 'returned', null, '2026-11-01T10:00:00Z'),
         make('g', 'borrowed', 'declined', null, '2026-11-20T10:00:00Z'),
+        make('h', 'lent', 'requested', null, '2026-12-02T10:00:00Z'),
+        make('i', 'borrowed', 'requested'),
       ],
       '2026-12-11',
     );
     const ids = (list: { id: string }[]) => list.map((loan) => loan.id);
     expect(ids(result.lent)).toEqual(['b', 'a', 'c']);
     expect(ids(result.overdue)).toEqual(['b', 'd']);
-    expect(ids(result.borrowed)).toEqual(['d']);
-    expect(ids(result.toAnswer)).toEqual(['e']);
+    // My own request waits among what I borrow, a friend's request to me is to answer.
+    expect(ids(result.borrowed)).toEqual(['d', 'i']);
+    expect(ids(result.toAnswer)).toEqual(['h', 'e']);
     expect(ids(result.history)).toEqual(['g', 'f']);
     expect(roleOf({ direction: 'borrowed' })).toBe('borrower');
   });
@@ -215,8 +221,27 @@ describe('notification routes', () => {
       routeForNotification({ type: 'household_joined', payload: { household_id: 'h' } }),
     ).toEqual({ pathname: '/settings/library', params: { householdId: 'h' } });
     expect(
-      routeForNotification({ type: 'invite_accepted', payload: { invite_type: 'friend' } }),
-    ).toBeNull();
+      routeForNotification({ type: 'invite_accepted', payload: { invite_type: 'household' } }),
+    ).toEqual({ pathname: '/settings/library' });
+    expect(routeForNotification({ type: 'loan_requested', payload: { loan_id: 'l' } })).toEqual({
+      pathname: '/loans',
+    });
+  });
+
+  it('sends the answer to a borrow request to what I borrow', () => {
+    const accepted = { type: 'loan_accepted', payload: { loan_id: 'l' } };
+    expect(routeForNotification(accepted, () => 'borrowed')).toEqual({
+      pathname: '/loans',
+      params: { segment: 'borrowed' },
+    });
+    expect(routeForNotification(accepted)).toEqual({
+      pathname: '/loans',
+      params: { segment: 'lent' },
+    });
+  });
+
+  it('leads nowhere for a type the app does not know', () => {
+    expect(routeForNotification({ type: 'club_invited', payload: {} })).toBeNull();
   });
 });
 
@@ -228,6 +253,7 @@ describe('provenance', () => {
     returned: (d: string) => `Rendu le ${d}`,
     given: (n: string, d: string) => `Offert à ${n} le ${d}`,
     received: (n: string, d: string) => `Offert par ${n} le ${d}`,
+    moved: (l: string, d: string) => `Déplacé vers « ${l} » le ${d}`,
     unknownName: 'quelqu’un',
   };
   const party = (household_name: string | null, person_name: string | null) => ({
@@ -236,7 +262,7 @@ describe('provenance', () => {
   });
   const event = (
     id: string,
-    type: 'added' | 'lent' | 'returned' | 'given' | 'received',
+    type: CopyEventType,
     from: ReturnType<typeof party>,
     to: ReturnType<typeof party>,
     loan_id: string | null = null,
@@ -259,6 +285,7 @@ describe('provenance', () => {
         event('4', 'given', party('Maison', 'Quentin'), party('Chez Claire', 'Claire'), 'l2'),
         event('5', 'received', party('Maison', 'Quentin'), party('Chez Claire', 'Claire'), 'l2'),
         event('6', 'given', party('Chez Claire', 'Claire'), party(null, null), 'l3'),
+        event('7', 'moved', party('Maison', 'Quentin'), party('Bureau', 'Quentin'), null),
       ],
       labels,
       (value) => value,
@@ -269,6 +296,7 @@ describe('provenance', () => {
       'Rendu le 2026-03-01',
       'Offert par Quentin le 2026-05-01',
       'Offert à quelqu’un le 2026-06-01',
+      'Déplacé vers « Bureau » le 2026-07-01',
     ]);
   });
 });
@@ -276,71 +304,39 @@ describe('provenance', () => {
 describe('notification text', () => {
   const line = notificationLine;
 
-  it('invite_accepted', () => {
-    expect(line('invite_accepted', { invite_type: 'friend', by_name: 'Claire' })).toBe(
-      'Claire a accepté ton invitation.',
+  it('uses the shared wording, with typographic apostrophes', () => {
+    expect(line('invite_accepted', { invite_type: 'friend', by_name: 'Claire' })).toEqual({
+      title: 'Invitation acceptée',
+      body: 'Claire a accepté ton invitation.',
+    });
+    expect(line('loan_received', { loan_type: 'gift', from_name: 'Claire' }).body).toBe(
+      'Claire t’offre un livre.',
     );
-    expect(line('invite_accepted', { by_name: null })).toBe('Quelqu’un a accepté ton invitation.');
-  });
-
-  it('household_joined', () => {
-    expect(line('household_joined', { member_name: 'Dan', household_name: 'Maison' })).toBe(
-      'Dan a rejoint « Maison ».',
-    );
-    expect(line('household_joined', {})).toBe('Quelqu’un a rejoint ta bibliothèque.');
-  });
-
-  it('loan_received, loan and gift', () => {
-    expect(
-      line('loan_received', { loan_type: 'loan', from_name: 'Claire', book_title: 'Nadja' }),
-    ).toBe('Claire te propose de te prêter « Nadja ».');
-    expect(
-      line('loan_received', { loan_type: 'gift', from_name: 'Claire', book_title: 'Nadja' }),
-    ).toBe('Claire te propose de t’offrir « Nadja ».');
-    expect(line('loan_received', {})).toBe('Quelqu’un te propose de te prêter un livre.');
-  });
-
-  it('loan_accepted, loan and gift', () => {
-    expect(line('loan_accepted', { loan_type: 'loan', by_name: 'Dan', book_title: 'Nadja' })).toBe(
-      'Dan a accepté le prêt de « Nadja ».',
-    );
-    expect(line('loan_accepted', { loan_type: 'gift', by_name: 'Dan', book_title: 'Nadja' })).toBe(
-      'Dan a accepté « Nadja ».',
+    expect(line('return_reminder', { kind: 'due_tomorrow', book_title: 'Nadja' }).body).toBe(
+      '« Nadja » est à rendre demain à son propriétaire.',
     );
   });
 
-  it('loan_declined', () => {
-    expect(line('loan_declined', { loan_type: 'loan', by_name: 'Dan', book_title: 'Nadja' })).toBe(
-      'Dan a refusé « Nadja ».',
+  it('covers the Phase 4 types', () => {
+    expect(line('friend_request', { from_name: 'Dan' })).toEqual({
+      title: 'Demande d’ami',
+      body: 'Dan veut devenir ton ami.',
+    });
+    expect(line('friend_accepted', { by_name: 'Dan' }).body).toBe(
+      'Dan a accepté ta demande d’ami.',
     );
-    expect(line('loan_declined', {})).toBe('Quelqu’un a refusé un livre.');
-  });
-
-  it('loan_returned', () => {
-    expect(line('loan_returned', { by_name: 'Dan', book_title: 'Nadja' })).toBe(
-      '« Nadja » est rendu, d’après Dan.',
-    );
-    expect(line('loan_returned', {})).toBe('Un livre est rendu, d’après ton ami.');
-  });
-
-  it('return_reminder: due tomorrow, overdue, and to the lender', () => {
-    const base = { book_title: 'Nadja', lender_name: 'Claire', to_lender: false };
-    expect(line('return_reminder', { ...base, kind: 'due_tomorrow' })).toBe(
-      '« Nadja » est à rendre demain à Claire.',
-    );
-    expect(line('return_reminder', { ...base, kind: 'overdue' })).toBe(
-      '« Nadja » devait être rendu à Claire.',
-    );
-    expect(line('return_reminder', { kind: 'overdue', to_lender: true, book_title: 'Nadja' })).toBe(
-      'Ton emprunteur devait te rendre « Nadja ».',
-    );
-    expect(line('return_reminder', { kind: 'due_tomorrow' })).toBe(
-      'Un livre est à rendre demain à son propriétaire.',
-    );
+    expect(line('loan_requested', { by_name: 'Dan', book_title: 'Nadja' })).toEqual({
+      title: 'Demande d’emprunt',
+      body: 'Dan aimerait t’emprunter « Nadja ».',
+    });
+    expect(line('friend_request', {}).body).toBe('Quelqu’un veut devenir ton ami.');
   });
 
   it('falls back on a type the app does not know', () => {
-    expect(line('club_invited', { by_name: 'Claire' })).toBe('Du nouveau dans ta bibliothèque.');
+    expect(line('club_invited', { by_name: 'Claire' })).toEqual({
+      title: 'Notification',
+      body: 'Du nouveau dans ta bibliothèque.',
+    });
   });
 });
 
