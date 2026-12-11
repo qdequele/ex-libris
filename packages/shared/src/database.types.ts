@@ -102,8 +102,13 @@ export type Database = {
           copy_id: string;
           created_by: string | null;
           from_household_id: string | null;
+          from_household_name: string | null;
+          from_person_name: string | null;
           id: string;
+          loan_id: string | null;
           to_household_id: string | null;
+          to_household_name: string | null;
+          to_person_name: string | null;
           type: string;
         };
         ComputedFields: never;
@@ -112,8 +117,13 @@ export type Database = {
           copy_id: string;
           created_by?: string | null;
           from_household_id?: string | null;
+          from_household_name?: string | null;
+          from_person_name?: string | null;
           id?: string;
+          loan_id?: string | null;
           to_household_id?: string | null;
+          to_household_name?: string | null;
+          to_person_name?: string | null;
           type: string;
         };
         Update: {
@@ -121,8 +131,13 @@ export type Database = {
           copy_id?: string;
           created_by?: string | null;
           from_household_id?: string | null;
+          from_household_name?: string | null;
+          from_person_name?: string | null;
           id?: string;
+          loan_id?: string | null;
           to_household_id?: string | null;
+          to_household_name?: string | null;
+          to_person_name?: string | null;
           type?: string;
         };
         Relationships: [
@@ -138,6 +153,13 @@ export type Database = {
             columns: ['from_household_id'];
             isOneToOne: false;
             referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'copy_events_loan_id_fkey';
+            columns: ['loan_id'];
+            isOneToOne: false;
+            referencedRelation: 'loans';
             referencedColumns: ['id'];
           },
           {
@@ -282,37 +304,56 @@ export type Database = {
       };
       invites: {
         Row: {
+          accepted_at: string | null;
           accepted_by: string | null;
+          code: string;
           created_at: string;
           created_by: string;
           expires_at: string;
+          household_id: string | null;
           id: string;
           loan_id: string | null;
+          revoked_at: string | null;
           token: string;
           type: string;
         };
         ComputedFields: never;
         Insert: {
+          accepted_at?: string | null;
           accepted_by?: string | null;
+          code?: string;
           created_at?: string;
           created_by: string;
           expires_at?: string;
+          household_id?: string | null;
           id?: string;
           loan_id?: string | null;
+          revoked_at?: string | null;
           token?: string;
           type: string;
         };
         Update: {
+          accepted_at?: string | null;
           accepted_by?: string | null;
+          code?: string;
           created_at?: string;
           created_by?: string;
           expires_at?: string;
+          household_id?: string | null;
           id?: string;
           loan_id?: string | null;
+          revoked_at?: string | null;
           token?: string;
           type?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'invites_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'invites_loan_id_fkey';
             columns: ['loan_id'];
@@ -324,50 +365,74 @@ export type Database = {
       };
       loans: {
         Row: {
+          authors_snapshot: string[];
           copy_id: string;
+          cover_url_snapshot: string | null;
           created_at: string;
+          created_by: string | null;
           due_date: string | null;
           ended_at: string | null;
+          ended_by: string | null;
           from_household_id: string;
           id: string;
           invite_id: string | null;
+          last_reminder_on: string | null;
           note: string | null;
           started_at: string | null;
           status: string;
+          title_snapshot: string | null;
           to_household_id: string | null;
+          to_name: string | null;
           to_user_id: string | null;
           type: string;
+          work_key: string | null;
         };
         ComputedFields: never;
         Insert: {
+          authors_snapshot?: string[];
           copy_id: string;
+          cover_url_snapshot?: string | null;
           created_at?: string;
+          created_by?: string | null;
           due_date?: string | null;
           ended_at?: string | null;
+          ended_by?: string | null;
           from_household_id: string;
           id?: string;
           invite_id?: string | null;
+          last_reminder_on?: string | null;
           note?: string | null;
           started_at?: string | null;
           status?: string;
+          title_snapshot?: string | null;
           to_household_id?: string | null;
+          to_name?: string | null;
           to_user_id?: string | null;
           type: string;
+          work_key?: string | null;
         };
         Update: {
+          authors_snapshot?: string[];
           copy_id?: string;
+          cover_url_snapshot?: string | null;
           created_at?: string;
+          created_by?: string | null;
           due_date?: string | null;
           ended_at?: string | null;
+          ended_by?: string | null;
           from_household_id?: string;
           id?: string;
           invite_id?: string | null;
+          last_reminder_on?: string | null;
           note?: string | null;
           started_at?: string | null;
           status?: string;
+          title_snapshot?: string | null;
           to_household_id?: string | null;
+          to_name?: string | null;
           to_user_id?: string | null;
           type?: string;
+          work_key?: string | null;
         };
         Relationships: [
           {
@@ -399,6 +464,46 @@ export type Database = {
             referencedColumns: ['id'];
           },
         ];
+      };
+      notifications: {
+        Row: {
+          created_at: string;
+          id: string;
+          payload: NonNullable<Json>;
+          push_attempts: number;
+          push_claimed_until: string | null;
+          push_status: string;
+          pushed_at: string | null;
+          read_at: string | null;
+          type: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          payload?: NonNullable<Json>;
+          push_attempts?: number;
+          push_claimed_until?: string | null;
+          push_status?: string;
+          pushed_at?: string | null;
+          read_at?: string | null;
+          type: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          payload?: NonNullable<Json>;
+          push_attempts?: number;
+          push_claimed_until?: string | null;
+          push_status?: string;
+          pushed_at?: string | null;
+          read_at?: string | null;
+          type?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       profiles: {
         Row: {
@@ -441,6 +546,31 @@ export type Database = {
             referencedColumns: ['id'];
           },
         ];
+      };
+      push_tokens: {
+        Row: {
+          created_at: string;
+          platform: string;
+          token: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          platform: string;
+          token: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          platform?: string;
+          token?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       reads: {
         Row: {
@@ -820,6 +950,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      accept_invite: { Args: { p_household_id?: string; p_token_or_code: string }; Returns: Json };
       add_copy: {
         Args: {
           p_added_via?: string;
@@ -859,10 +990,23 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      cancel_loan: { Args: { p_loan_id: string }; Returns: Json };
       commit_scan_session: {
         Args: { p_decisions?: Json; p_location?: string; p_session_id: string };
         Returns: Json;
       };
+      copy_borrowers: {
+        Args: { p_copy_ids: string[] };
+        Returns: {
+          borrower_name: string;
+          copy_id: string;
+          due_date: string;
+          loan_id: string;
+          since: string;
+        }[];
+      };
+      copy_provenance: { Args: { p_copy_id: string }; Returns: Json };
+      create_friend_invite: { Args: Record<PropertyKey, never>; Returns: Json };
       create_household: {
         Args: { p_name: string };
         Returns: {
@@ -878,6 +1022,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_household_invite: { Args: { p_household_id?: string }; Returns: Json };
       create_managed_profile: {
         Args: { p_display_name: string; p_household_id?: string };
         Returns: {
@@ -896,10 +1041,53 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      delete_household: { Args: { p_household_id: string }; Returns: Json };
       delete_managed_profile: { Args: { p_member_id: string }; Returns: undefined };
       get_my_context: { Args: Record<PropertyKey, never>; Returns: Json };
+      leave_household: { Args: { p_household_id: string }; Returns: Json };
+      lend_copy: {
+        Args: {
+          p_copy_id: string;
+          p_due_date?: string;
+          p_note?: string;
+          p_to_name?: string;
+          p_to_user_id?: string;
+          p_type?: string;
+        };
+        Returns: Json;
+      };
       library_documents: { Args: { p_copy_ids: string[] }; Returns: Json[] };
+      library_reading_stats: { Args: { p_household_id?: string }; Returns: Json };
+      mark_notifications_read: { Args: { p_ids?: string[] }; Returns: number };
+      my_friends: { Args: Record<PropertyKey, never>; Returns: Json };
       my_household_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      my_invites: { Args: Record<PropertyKey, never>; Returns: Json };
+      my_loans: { Args: Record<PropertyKey, never>; Returns: Json };
+      notify_ack: {
+        Args: {
+          p_failed?: string[];
+          p_invalid_tokens?: string[];
+          p_retry?: string[];
+          p_sent?: string[];
+        };
+        Returns: undefined;
+      };
+      notify_claim: {
+        Args: { p_limit?: number };
+        Returns: {
+          attempts: number;
+          created_at: string;
+          id: string;
+          payload: Json;
+          tokens: string[];
+          type: string;
+          user_id: string;
+        }[];
+      };
+      preview_invite: { Args: { p_token_or_code: string }; Returns: Json };
+      register_push_token: { Args: { p_platform?: string; p_token: string }; Returns: undefined };
+      remove_friend: { Args: { p_user_id: string }; Returns: boolean };
+      remove_household_member: { Args: { p_member_id: string }; Returns: Json };
       rename_household_member: {
         Args: { p_display_name: string; p_member_id: string };
         Returns: {
@@ -918,6 +1106,12 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      respond_to_loan: {
+        Args: { p_accept: boolean; p_household_id?: string; p_loan_id: string };
+        Returns: Json;
+      };
+      return_loan: { Args: { p_loan_id: string }; Returns: Json };
+      revoke_invite: { Args: { p_invite_id: string }; Returns: Json };
       scan_photo_claim: {
         Args: { p_force?: boolean; p_photo_id: string; p_stale_seconds?: number };
         Returns: Json;
@@ -989,6 +1183,11 @@ export type Database = {
         }[];
       };
       sync_library_pending: { Args: { p_household_ids?: string[] }; Returns: number };
+      transfer_household_ownership: {
+        Args: { p_household_id: string; p_member_id: string };
+        Returns: Json;
+      };
+      unregister_push_token: { Args: { p_token: string }; Returns: boolean };
       update_my_profile: {
         Args: {
           p_avatar_url?: string;

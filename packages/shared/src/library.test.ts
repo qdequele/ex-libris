@@ -3,6 +3,7 @@ import {
   customWorkKey,
   householdFilter,
   LIBRARY_INDEX,
+  libraryFilter,
   LIBRARY_SETTINGS,
   LibraryDocSchema,
   olWorkKey,
@@ -32,7 +33,15 @@ const doc = {
   reading_by: [],
   to_read_by: [],
   rating_avg: 4.5,
-  borrower_name: null,
+  borrower_name: 'Paul',
+  owner_library_name: 'Bibliothèque de Léa',
+  loan_id: '3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+  loan_type: 'loan',
+  loan_status: 'active',
+  lender_name: 'Léa',
+  borrower_household_id: '4d2e3f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a',
+  loan_started_at: 1_765_100_000,
+  loan_due_date: '2027-01-15',
 };
 
 describe('work keys', () => {
@@ -64,6 +73,21 @@ describe('LibraryDocSchema', () => {
     expect(LibraryDocSchema.parse(doc)).toEqual(doc);
   });
 
+  it('accepts a document indexed before Phase 3 (no loan fields)', () => {
+    const {
+      owner_library_name: _a,
+      loan_id: _b,
+      loan_type: _c,
+      loan_status: _d,
+      lender_name: _e,
+      borrower_household_id: _f,
+      loan_started_at: _g,
+      loan_due_date: _h,
+      ...phase1
+    } = doc;
+    expect(LibraryDocSchema.safeParse({ ...phase1, borrower_name: null }).success).toBe(true);
+  });
+
   it('accepts a custom book (no catalogue work)', () => {
     const custom = { ...doc, work_key: `custom:${COPY_ID}`, ol_work_id: null, rating_avg: null };
     expect(LibraryDocSchema.safeParse(custom).success).toBe(true);
@@ -82,8 +106,11 @@ describe('library index settings', () => {
     expect(LIBRARY_SETTINGS.searchableAttributes).toEqual(['title', 'authors', 'isbn', 'location']);
     expect([...LIBRARY_SETTINGS.filterableAttributes].sort()).toEqual(
       [
+        'borrower_household_id',
         'household_id',
         'isbn',
+        'loan_status',
+        'loan_type',
         'location',
         'ol_work_id',
         'read_by',
@@ -93,7 +120,7 @@ describe('library index settings', () => {
         'work_key',
       ].sort(),
     );
-    expect(LIBRARY_SETTINGS.sortableAttributes).toEqual(['created_at', 'title']);
+    expect(LIBRARY_SETTINGS.sortableAttributes).toEqual(['created_at', 'title', 'loan_started_at']);
   });
 
   it('only filters on document fields', () => {
@@ -116,5 +143,17 @@ describe('householdFilter', () => {
 
   it('matches nothing without households', () => {
     expect(householdFilter([])).toBe('household_id = "00000000-0000-0000-0000-000000000000"');
+  });
+});
+
+describe('libraryFilter', () => {
+  it('adds the copies lent to the given households', () => {
+    expect(libraryFilter(['a', 'b'])).toBe(
+      'household_id IN ["a", "b"] OR borrower_household_id IN ["a", "b"]',
+    );
+  });
+
+  it('matches nothing without households', () => {
+    expect(libraryFilter([])).toBe(householdFilter([]));
   });
 });
