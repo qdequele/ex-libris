@@ -10,7 +10,11 @@ import { readStatusOf } from './read-status';
 export const READ_FILTERS = ['all', 'read', 'reading', 'to_read', 'unread'] as const;
 export type ReadFilter = (typeof READ_FILTERS)[number];
 
+/** `mine`: copies of the active library. `borrowed`: copies lent to it ("Prêtés par mes amis"). */
+export type LibraryScope = 'mine' | 'borrowed';
+
 export type LibraryFilters = {
+  scope: LibraryScope;
   read: ReadFilter;
   /** Exact location, or null for every location. */
   location: string | null;
@@ -18,7 +22,12 @@ export type LibraryFilters = {
   status: CopyStatus | null;
 };
 
-export const DEFAULT_FILTERS: LibraryFilters = { read: 'all', location: null, status: null };
+export const DEFAULT_FILTERS: LibraryFilters = {
+  scope: 'mine',
+  read: 'all',
+  location: null,
+  status: null,
+};
 
 export function hasActiveFilters(filters: LibraryFilters): boolean {
   return filters.read !== 'all' || filters.location !== null || filters.status !== null;
@@ -31,7 +40,9 @@ export function quoteFilterValue(value: string): string {
 
 /**
  * Meilisearch filter expressions (an array is an AND). The tenant token already restricts the
- * index to the caller's households; the household clause picks the active one among them.
+ * index to the caller's households and the copies lent to them; the first clause picks the
+ * active library's own copies, or the copies lent to it. Borrowed copies have no status or
+ * location filter: they belong to someone else.
  */
 export function buildLibraryFilter(
   householdId: string,
@@ -39,7 +50,9 @@ export function buildLibraryFilter(
   filters: LibraryFilters,
 ): string[] {
   const member = quoteFilterValue(memberId);
-  const clauses = [`household_id = ${quoteFilterValue(householdId)}`];
+  const library = quoteFilterValue(householdId);
+  const borrowed = filters.scope === 'borrowed';
+  const clauses = [borrowed ? `borrower_household_id = ${library}` : `household_id = ${library}`];
   switch (filters.read) {
     case 'read':
       clauses.push(`read_by = ${member}`);
@@ -56,6 +69,7 @@ export function buildLibraryFilter(
     case 'all':
       break;
   }
+  if (borrowed) return clauses;
   if (filters.location !== null) clauses.push(`location = ${quoteFilterValue(filters.location)}`);
   if (filters.status !== null) clauses.push(`status = ${quoteFilterValue(filters.status)}`);
   return clauses;
@@ -85,6 +99,7 @@ export function matchesFilters(
   filters: LibraryFilters,
 ): boolean {
   if (!matchesReadFilter(doc, memberId, filters.read)) return false;
+  if (filters.scope === 'borrowed') return true;
   if (filters.location !== null && doc.location !== filters.location) return false;
   if (filters.status !== null && doc.status !== filters.status) return false;
   return true;

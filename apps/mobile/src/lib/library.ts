@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 
 import { isAbortError } from './errors';
-import { copyRowToDoc, type CopyRow } from './library-docs';
+import { copyRowToDoc, loanToDoc, type CopyRow } from './library-docs';
 import {
   buildLibraryFilter,
   containsPattern,
@@ -17,6 +17,7 @@ import {
   type LibraryFilters,
 } from './library-filters';
 import type { ReadRow } from './read-status';
+import { fetchMyLoans } from './loans';
 import { searchHealth } from './search-health';
 import { withSearchClient } from './search';
 import { supabase } from './supabase';
@@ -70,7 +71,12 @@ export async function searchLibrary(
     });
 
     // An empty index while the database has copies: the sync is behind or broken.
-    if (items.length === 0 && params.query.trim() === '' && !hasActiveFilters(params.filters)) {
+    if (
+      items.length === 0 &&
+      params.filters.scope === 'mine' &&
+      params.query.trim() === '' &&
+      !hasActiveFilters(params.filters)
+    ) {
       const count = await countCopies(params.householdId, signal);
       if (count > 0) return listFromDatabase(params, signal);
     }
@@ -129,6 +135,7 @@ export async function listFromDatabase(
   params: LibraryQuery,
   signal?: AbortSignal,
 ): Promise<LibraryResult> {
+  if (params.filters.scope === 'borrowed') return listBorrowed(params, signal);
   let request = supabase
     .from('copies')
     .select(COPY_COLUMNS)
@@ -149,6 +156,18 @@ export async function listFromDatabase(
 
   const items = data
     .map((row) => copyRowToDoc(row, reads))
+    .filter((doc) => matchesFilters(doc, params.memberId, params.filters));
+  return { items, source: 'database' };
+}
+
+/** "Prêtés par mes amis" without search: the active loans to the library, from `my_loans`. */
+async function listBorrowed(params: LibraryQuery, signal?: AbortSignal): Promise<LibraryResult> {
+  const loans = await fetchMyLoans(signal);
+  const query = params.query.trim().toLocaleLowerCase('fr-FR');
+  const items = loans.borrowed
+    .filter((loan) => loan.status === 'active' && loan.to_household_id === params.householdId)
+    .map(loanToDoc)
+    .filter((doc) => query === '' || doc.title.toLocaleLowerCase('fr-FR').includes(query))
     .filter((doc) => matchesFilters(doc, params.memberId, params.filters));
   return { items, source: 'database' };
 }

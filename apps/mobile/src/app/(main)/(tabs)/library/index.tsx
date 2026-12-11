@@ -22,9 +22,11 @@ import { IconButton } from '@/components/icon-button';
 import { LIST_SEPARATOR_INSET, LibraryGridItem, LibraryRow } from '@/components/library-item';
 import { StateMessage } from '@/components/state-message';
 import { useLibrarySearch } from '@/hooks/use-library';
+import { useNotifications } from '@/hooks/use-phase3';
 import { usePreference } from '@/hooks/use-preference';
 import { syncLibraryIndex } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
+import { isBorrowedDoc, loanLineOf } from '@/lib/library-docs';
 import { hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
 import { preferenceKeys } from '@/lib/preferences';
@@ -42,6 +44,8 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { household, activeMember, me } = useHousehold();
+  const notifications = useNotifications();
+  const unread = (notifications.data ?? []).filter((item) => item.read_at === null).length;
   const [input, setInput] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = usePreference(preferenceKeys.libraryView, 'grid', VIEW_MODES);
@@ -49,7 +53,9 @@ export default function LibraryScreen() {
     useLibrarySearch(input);
 
   const docs = data?.items ?? NO_DOCS;
+  const borrowedScope = filters.scope === 'borrowed';
   const filtered = query !== '' || hasActiveFilters(filters);
+  const loanLabels = { lentTo: strings.borrowed.lentTo, lentBy: strings.borrowed.lentBy };
   const cellWidth = Math.floor(
     (width - spacing.xl * 2 - spacing.lg * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
   );
@@ -63,7 +69,14 @@ export default function LibraryScreen() {
   }
 
   const openCopy = (doc: LibraryDoc) =>
-    router.push({ pathname: '/library/[copyId]', params: { copyId: doc.id } });
+    router.push({
+      pathname: '/library/[copyId]',
+      // A copy lent to me belongs to another library: the sheet shows it read-only.
+      params:
+        isBorrowedDoc(doc, household.id) && doc.loan_id
+          ? { copyId: doc.id, loanId: doc.loan_id }
+          : { copyId: doc.id },
+    });
 
   let emptyState: ReactElement;
   if (isPending) {
@@ -75,6 +88,13 @@ export default function LibraryScreen() {
         message={strings.library.loadError}
         hint={errorMessage(error)}
         onRetry={() => void refetch()}
+      />
+    );
+  } else if (borrowedScope && !filtered) {
+    emptyState = (
+      <StateMessage
+        message={strings.borrowed.empty}
+        action={{ label: strings.loans.title, onPress: () => router.navigate('/loans') }}
       />
     );
   } else if (!filtered) {
@@ -106,16 +126,35 @@ export default function LibraryScreen() {
   const header = (
     <View style={[styles.header, { borderBottomColor: colors.rule }]}>
       <View style={styles.titleRow}>
-        <View style={styles.titleText}>
+        <Pressable
+          style={({ pressed }) => [styles.titleText, { opacity: pressed ? 0.6 : 1 }]}
+          onPress={() => router.push('/libraries')}
+          accessibilityRole="button"
+          accessibilityLabel={strings.libraries.switchLabel(household.name)}
+        >
           <Text style={[typography.kicker, { color: colors.wood }]}>{strings.library.kicker}</Text>
-          <Text
-            style={[typography.heading, { color: colors.ink }]}
-            accessibilityRole="header"
-            numberOfLines={2}
-          >
-            {household.name}
-          </Text>
-        </View>
+          <View style={styles.titleLine}>
+            <Text
+              style={[typography.heading, styles.titleName, { color: colors.ink }]}
+              accessibilityRole="header"
+              numberOfLines={2}
+            >
+              {household.name}
+            </Text>
+            <Icon name="chevron.down" size={14} color={colors.wood} />
+          </View>
+        </Pressable>
+        <IconButton
+          icon="bell"
+          badge={unread}
+          accessibilityLabel={strings.notifications.bell(unread)}
+          onPress={() => router.push('/notifications')}
+        />
+        <IconButton
+          icon="chart.bar"
+          accessibilityLabel={strings.readings.title}
+          onPress={() => router.push('/readings')}
+        />
         <IconButton
           icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
           accessibilityLabel={view === 'grid' ? strings.library.listView : strings.library.gridView}
@@ -155,6 +194,19 @@ export default function LibraryScreen() {
         ) : null}
       </View>
 
+      <View style={styles.scopes} accessibilityRole="tablist">
+        <Chip
+          label={strings.borrowed.ownFilter}
+          selected={!borrowedScope}
+          onPress={() => libraryFiltersStore.update({ scope: 'mine' })}
+        />
+        <Chip
+          label={strings.borrowed.filter}
+          selected={borrowedScope}
+          onPress={() => libraryFiltersStore.update({ scope: 'borrowed' })}
+        />
+      </View>
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -169,23 +221,31 @@ export default function LibraryScreen() {
             onPress={() => libraryFiltersStore.update({ read })}
           />
         ))}
-        <View style={[styles.chipRule, { backgroundColor: colors.rule }]} />
-        <Chip
-          label={filters.location ?? strings.library.locationFilter}
-          selected={filters.location !== null}
-          disclosure
-          onPress={() => router.push({ pathname: '/library-filter', params: { kind: 'location' } })}
-        />
-        <Chip
-          label={
-            filters.status !== null
-              ? strings.copyStatus[filters.status]
-              : strings.library.statusFilter
-          }
-          selected={filters.status !== null}
-          disclosure
-          onPress={() => router.push({ pathname: '/library-filter', params: { kind: 'status' } })}
-        />
+        {borrowedScope ? null : (
+          <>
+            <View style={[styles.chipRule, { backgroundColor: colors.rule }]} />
+            <Chip
+              label={filters.location ?? strings.library.locationFilter}
+              selected={filters.location !== null}
+              disclosure
+              onPress={() =>
+                router.push({ pathname: '/library-filter', params: { kind: 'location' } })
+              }
+            />
+            <Chip
+              label={
+                filters.status !== null
+                  ? strings.copyStatus[filters.status]
+                  : strings.library.statusFilter
+              }
+              selected={filters.status !== null}
+              disclosure
+              onPress={() =>
+                router.push({ pathname: '/library-filter', params: { kind: 'status' } })
+              }
+            />
+          </>
+        )}
       </ScrollView>
 
       {data?.source === 'database' ? (
@@ -219,6 +279,7 @@ export default function LibraryScreen() {
               doc={item}
               readStatus={readStatusOf(item, activeMember.id)}
               onPress={openCopy}
+              loanLine={loanLineOf(item, household.id, loanLabels)}
               width={cellWidth}
             />
           ) : (
@@ -226,6 +287,7 @@ export default function LibraryScreen() {
               doc={item}
               readStatus={readStatusOf(item, activeMember.id)}
               onPress={openCopy}
+              loanLine={loanLineOf(item, household.id, loanLabels)}
             />
           )
         }
@@ -273,6 +335,18 @@ const styles = StyleSheet.create({
   titleText: {
     flex: 1,
     gap: 2,
+  },
+  titleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  titleName: {
+    flexShrink: 1,
+  },
+  scopes: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   profile: {
     marginLeft: spacing.xs,

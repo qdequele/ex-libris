@@ -8,7 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/button';
+import { BorrowedCopy } from '@/components/borrowed-copy';
 import { Chip } from '@/components/chip';
+import { CopyLoanSection, ProvenanceTimeline } from '@/components/copy-loan';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
@@ -30,10 +32,22 @@ import { hairline, radius, spacing, typography, useColors } from '@/theme';
 const READ_STATUSES: ReadStatus[] = ['to_read', 'reading', 'read'];
 
 /** "Fiche exemplaire": one physical copy, its location and the household's reading statuses. */
-export default function CopyScreen() {
+export default function CopyRoute() {
+  const { copyId, loanId } = useLocalSearchParams<{ copyId: string; loanId?: string }>();
+  if (loanId) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: true, title: '' }} />
+        <BorrowedCopy loanId={loanId} />
+      </>
+    );
+  }
+  return <CopyScreen copyId={copyId} />;
+}
+
+function CopyScreen({ copyId }: { copyId: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { copyId } = useLocalSearchParams<{ copyId: string }>();
   const { household, activeMember, me } = useHousehold();
   const memberIds = household.members.map((member) => member.id);
   const copyKey = queryKeys.copy(copyId);
@@ -227,7 +241,19 @@ export default function CopyScreen() {
         </Text>
       </Section>
 
-      {/* Phase 3: lend / give and provenance (copy_events). Phase 4: rating and review. */}
+      <Section title={strings.loan.section}>
+        <CopyLoanSection
+          copyId={copy.id}
+          copyStatus={copy.status}
+          bookTitle={copy.title_snapshot}
+        />
+      </Section>
+
+      <Section title={strings.provenance.section}>
+        <ProvenanceTimeline copyId={copy.id} />
+      </Section>
+
+      {/* Phase 4: rating and review. */}
 
       <Button
         label={strings.copy.deleteAction}

@@ -40,8 +40,24 @@ describe('buildLibraryFilter', () => {
 
   it('adds location and status', () => {
     expect(
-      buildLibraryFilter('h1', 'm1', { read: 'all', location: 'Salon', status: 'lent_out' }),
+      buildLibraryFilter('h1', 'm1', {
+        ...DEFAULT_FILTERS,
+        location: 'Salon',
+        status: 'lent_out',
+      }),
     ).toEqual(['household_id = "h1"', 'location = "Salon"', 'status = "lent_out"']);
+  });
+
+  it('lists the copies lent to the library, without status or location', () => {
+    expect(
+      buildLibraryFilter('h1', 'm1', {
+        ...DEFAULT_FILTERS,
+        scope: 'borrowed',
+        read: 'read',
+        location: 'Salon',
+        status: 'home',
+      }),
+    ).toEqual(['borrower_household_id = "h1"', 'read_by = "m1"']);
   });
 });
 

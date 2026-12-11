@@ -1,4 +1,4 @@
-import { AddedViaSchema, CopyStatusSchema, type LibraryDoc } from '@exlibris/shared';
+import { AddedViaSchema, CopyStatusSchema, type LibraryDoc, type Loan } from '@exlibris/shared';
 
 import { statusListsFromReads, type ReadRow } from './read-status';
 
@@ -44,4 +44,64 @@ export function copyRowToDoc(row: CopyRow, reads: readonly ReadRow[]): LibraryDo
     rating_avg: null,
     borrower_name: null,
   };
+}
+
+/**
+ * A copy lent to me, as a library document, for the Postgres fallback of "Prêtés par mes amis"
+ * (built from `my_loans`, since RLS does not let me read the lender's copies).
+ */
+export function loanToDoc(loan: Loan): LibraryDoc {
+  const startedAt = loan.started_at ? Math.floor(Date.parse(loan.started_at) / 1000) : null;
+  return {
+    id: loan.copy_id,
+    household_id: loan.from_household_id,
+    work_key: loan.book.work_key ?? `copy:${loan.copy_id}`,
+    ol_work_id: null,
+    isbn: null,
+    title: loan.book.title,
+    authors: loan.book.authors,
+    cover_url: loan.book.cover_url,
+    status: 'lent_out',
+    location: null,
+    added_via: 'manual',
+    created_at: Math.floor(Date.parse(loan.created_at) / 1000),
+    read_by: [],
+    reading_by: [],
+    to_read_by: [],
+    rating_avg: null,
+    borrower_name: loan.borrower_name,
+    owner_library_name: loan.from_household_name,
+    loan_id: loan.id,
+    loan_type: loan.type,
+    loan_status: loan.status === 'pending' ? 'pending' : 'active',
+    lender_name: loan.lender_name,
+    borrower_household_id: loan.to_household_id,
+    loan_started_at: startedAt,
+    loan_due_date: loan.due_date,
+  };
+}
+
+/** A copy of another library, shown because it is lent to the active one. */
+export function isBorrowedDoc(doc: Pick<LibraryDoc, 'household_id'>, householdId: string): boolean {
+  return doc.household_id !== householdId;
+}
+
+/**
+ * The loan line of a copy in the library: "Prêté à Paul" on my copies, "Prêté par Quentin" on
+ * the copies lent to me. Null when the copy has no open loan worth showing.
+ */
+export function loanLineOf(
+  doc: Pick<
+    LibraryDoc,
+    'household_id' | 'borrower_name' | 'lender_name' | 'owner_library_name' | 'loan_status'
+  >,
+  householdId: string,
+  labels: { lentTo: (name: string) => string; lentBy: (name: string) => string },
+): string | null {
+  if (isBorrowedDoc(doc, householdId)) {
+    const lender = doc.lender_name ?? doc.owner_library_name;
+    return lender ? labels.lentBy(lender) : null;
+  }
+  if (doc.loan_status === 'active' && doc.borrower_name) return labels.lentTo(doc.borrower_name);
+  return null;
 }

@@ -19,6 +19,7 @@ import {
   type LoanRole,
 } from './loan-state';
 import { routeForNotification } from './notification-routes';
+import { provenanceLines } from './provenance';
 import { formatMemberStat, rankMembers, readPercent } from './reading-stats';
 
 describe('invite links and codes', () => {
@@ -214,5 +215,58 @@ describe('notification routes', () => {
     expect(
       routeForNotification({ type: 'invite_accepted', payload: { invite_type: 'friend' } }),
     ).toBeNull();
+  });
+});
+
+describe('provenance', () => {
+  const labels = {
+    added: (d: string) => `Ajouté le ${d}`,
+    addedTo: (l: string, d: string) => `Ajouté à « ${l} » le ${d}`,
+    lent: (n: string, d: string) => `Prêté à ${n} le ${d}`,
+    returned: (d: string) => `Rendu le ${d}`,
+    given: (n: string, d: string) => `Offert à ${n} le ${d}`,
+    received: (n: string, d: string) => `Offert par ${n} le ${d}`,
+    unknownName: 'quelqu’un',
+  };
+  const party = (household_name: string | null, person_name: string | null) => ({
+    household_name,
+    person_name,
+  });
+  const event = (
+    id: string,
+    type: 'added' | 'lent' | 'returned' | 'given' | 'received',
+    from: ReturnType<typeof party>,
+    to: ReturnType<typeof party>,
+    loan_id: string | null = null,
+  ) => ({
+    id,
+    type,
+    at: `2026-0${id}-01`,
+    loan_id,
+    loan_type: null,
+    from,
+    to,
+  });
+
+  it('writes one line per step, and one for a gift to someone with the app', () => {
+    const lines = provenanceLines(
+      [
+        event('1', 'added', party(null, null), party('Maison', 'Quentin')),
+        event('2', 'lent', party('Maison', 'Quentin'), party(null, 'Paul'), 'l1'),
+        event('3', 'returned', party(null, 'Paul'), party('Maison', null), 'l1'),
+        event('4', 'given', party('Maison', 'Quentin'), party('Chez Claire', 'Claire'), 'l2'),
+        event('5', 'received', party('Maison', 'Quentin'), party('Chez Claire', 'Claire'), 'l2'),
+        event('6', 'given', party('Chez Claire', 'Claire'), party(null, null), 'l3'),
+      ],
+      labels,
+      (value) => value,
+    );
+    expect(lines.map((line) => line.text)).toEqual([
+      'Ajouté à « Maison » le 2026-01-01',
+      'Prêté à Paul le 2026-02-01',
+      'Rendu le 2026-03-01',
+      'Offert par Quentin le 2026-05-01',
+      'Offert à quelqu’un le 2026-06-01',
+    ]);
   });
 });

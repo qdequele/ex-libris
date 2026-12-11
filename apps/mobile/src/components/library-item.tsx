@@ -12,13 +12,20 @@ type Props = {
   /** Reading status of the active profile. */
   readStatus: ReadStatus | null;
   onPress: (doc: LibraryDoc) => void;
+  /** "Prêté à Paul" / "Prêté par Quentin". */
+  loanLine?: string | null;
 };
 
-function accessibilitySummary(doc: LibraryDoc, readStatus: ReadStatus | null): string {
+function accessibilitySummary(
+  doc: LibraryDoc,
+  readStatus: ReadStatus | null,
+  loanLine: string | null | undefined,
+): string {
   const parts = [doc.title];
   if (doc.authors.length > 0) parts.push(doc.authors.join(', '));
   if (readStatus) parts.push(strings.readStatus[readStatus]);
-  if (doc.status !== 'home') parts.push(strings.copyStatus[doc.status]);
+  if (loanLine) parts.push(loanLine);
+  else if (doc.status !== 'home') parts.push(strings.copyStatus[doc.status]);
   if (doc.location) parts.push(doc.location);
   return parts.join(', ');
 }
@@ -44,14 +51,14 @@ function StatusBadge({ readStatus }: { readStatus: ReadStatus | null }) {
 }
 
 /** A copy in list mode. */
-export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress }: Props) {
+export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, loanLine }: Props) {
   const colors = useColors();
   const authors = doc.authors.length > 0 ? doc.authors.join(', ') : strings.book.unknownAuthor;
   return (
     <Pressable
       onPress={() => onPress(doc)}
       accessibilityRole="button"
-      accessibilityLabel={accessibilitySummary(doc, readStatus)}
+      accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [
         styles.row,
         { backgroundColor: pressed ? colors.paperDeep : undefined },
@@ -67,7 +74,11 @@ export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress }:
         </Text>
         <View style={styles.meta}>
           <StatusBadge readStatus={readStatus} />
-          {doc.status !== 'home' ? (
+          {loanLine ? (
+            <Text style={[typography.meta, { color: colors.wood }]} numberOfLines={1}>
+              {loanLine}
+            </Text>
+          ) : doc.status !== 'home' ? (
             <Text style={[typography.meta, { color: colors.danger }]}>
               {strings.copyStatus[doc.status]}
             </Text>
@@ -91,6 +102,7 @@ export const LibraryGridItem = memo(function LibraryGridItem({
   doc,
   readStatus,
   onPress,
+  loanLine,
   width,
 }: Props & { width: number }) {
   const colors = useColors();
@@ -98,13 +110,18 @@ export const LibraryGridItem = memo(function LibraryGridItem({
     <Pressable
       onPress={() => onPress(doc)}
       accessibilityRole="button"
-      accessibilityLabel={accessibilitySummary(doc, readStatus)}
+      accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
       <BookCover uri={doc.cover_url} title={doc.title} width={width} />
       <Text style={[typography.label, { color: colors.ink }]} numberOfLines={2}>
         {doc.title}
       </Text>
+      {loanLine ? (
+        <Text style={[typography.meta, { color: colors.wood }]} numberOfLines={1}>
+          {loanLine}
+        </Text>
+      ) : null}
       <StatusBadge readStatus={readStatus} />
     </Pressable>
   );
