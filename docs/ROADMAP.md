@@ -8,7 +8,7 @@ décisions prises en route et les points à trancher.
 | Phase                      | Contenu                                                                                                                                 | Critère de sortie                                                        | État    |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------- |
 | 0. Fondations              | Monorepo, app Expo, Supabase local, ingestion Open Library, index `exlibris_books`                                                      | « petit prince » dans l'app, résultats avec couvertures                  | fait    |
-| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | à faire |
+| 1. Ma bibliothèque         | Auth Apple, foyer, profils, schéma + RLS + tests, ajout (recherche, ISBN, manuel), index `exlibris_library`, tenant tokens, lu / pas lu | Deux profils d'un foyer voient la même bibliothèque, chacun ses statuts  | fait    |
 | 2. Scan d'étagères         | Capture, extraction vision, matching, revue, non trouvés, jeu d'évaluation, recherche par photo                                         | 150 livres importés en moins de 10 min ; rappel ≥ 85 %, précision ≥ 95 % | à faire |
 | 3. Prêts, dons, provenance | Invitations, deep links, prêts, dons, historique, notifications                                                                         |                                                                          | à faire |
 | 4. Social                  | Amis, bibliothèques des amis, notes, commentaires, « qui a ce livre »                                                                   |                                                                          | à faire |
@@ -48,15 +48,35 @@ décisions prises en route et les points à trancher.
 - « petit prince » renvoie _Le petit prince_ (700 éditions) en premier ; « les miserable hugo »
   renvoie _Les Misérables_.
 
-## Ajustements proposés au modèle de données (à valider avant la Phase 1)
+## Décisions prises en Phase 1
 
-- `household_members.id` comme clé primaire : `reads` et `reviews` référencent un membre, et un
-  profil géré n'a pas de `user_id`.
-- Foyer actif : `profiles.active_household_id`.
-- `copies` : contrainte `CHECK` « exactement un de `ol_work_id` / `custom_book_id` ».
-- `reads.work_key` / `reviews.work_key` : clé texte préfixée (`ol:OL45883W`, `custom:<uuid>`) pour
-  éviter une colonne ambiguë.
-- `loans.to_household_id` nullable tant que l'invitation n'est pas acceptée.
+- **Modèle de données** : `household_members.id` est la clé des profils (un profil géré n'a pas de
+  `user_id`) ; foyer actif dans `profiles.active_household_id` ; `copies` porte une contrainte
+  « exactement un de `ol_work_id` / `custom_book_id` » et une colonne générée `work_key`
+  (`ol:OL45883W` ou `custom:<uuid>`), qui sert de clé à `reads` et `reviews`. Les tables des phases
+  suivantes (`loans`, `invites`, `friendships`, `scan_*`) existent déjà, fermées par défaut.
+- **Connexion** : code à 6 chiffres reçu par e-mail (fonctionne dans Expo Go) et Sign in with Apple
+  (flux natif par id token, à tester sur un development build). À l'inscription, un trigger crée le
+  profil, un foyer par défaut et le membre propriétaire.
+- **Écriture des statuts de lecture** : pour son propre profil, ou pour un profil géré de son
+  foyer. C'est ce qui permet le sélecteur « Qui lit ? ».
+- **L'app ne porte plus aucune clé Meilisearch.** `search-token` émet un tenant token d'une heure :
+  `exlibris_books` sans filtre, `exlibris_library` filtré sur les foyers de l'appelant. Deux clés
+  côté backend, créées par `pnpm ingest setup` : une clé d'écriture limitée aux index `exlibris_*`
+  et une clé parente de recherche pour signer les tokens. La master key ne sert qu'à ce script.
+- **Synchro Postgres → `exlibris_library`** : table outbox alimentée par triggers, vidée par la
+  fonction `sync-library` (réveillée par `pg_net`, relancée chaque minute par `pg_cron` tant qu'il
+  reste des lignes). Un document invalide part en lettre morte au lieu de bloquer le lot. Ce choix
+  fonctionne en local comme en distant ; Connect reste une option pour plus tard.
+- **ISBN** : `isbn-lookup` cherche dans `exlibris_books`, puis Open Library, puis Google Books, et
+  résout l'édition via Open Library. Depuis une source externe, seul l'ISBN demandé est ajouté au
+  catalogue partagé (Open Library est modifiable par tous).
+- **Durcissement après relecture** : colonnes serveur (`id`, `created_at`, `created_by`) non
+  modifiables par l'app, contraintes sur les listes d'auteurs et les longueurs, suppression du foyer
+  quand son dernier compte disparaît, avis privés visibles du seul profil auteur, confirmation
+  d'e-mail activée et mot de passe de 12 caractères minimum.
+- **Hors recherche** : si Meilisearch ou `search-token` ne répond pas, la bibliothèque est lue dans
+  Postgres et l'ajout manuel reste possible.
 
 ## Ce que le Lab Meilisearch fournit déjà
 
@@ -67,9 +87,6 @@ décisions prises en route et les points à trancher.
 
 ## Questions ouvertes
 
-- **ISBN → édition** : à l'ajout par code-barres, résoudre l'édition via l'API Open Library
-  (`/isbn/{isbn}.json`) ou via un second index `editions` ? Le fallback Open Library puis Google
-  Books pour les ISBN absents demande de toute façon une Edge Function (clé d'écriture).
 - **Découpage des photos d'étagères** : les Edge Functions ont peu de mémoire et de CPU. Découper et
   redimensionner sur l'iPhone (`expo-image-manipulator`), puis envoyer les tuiles, paraît plus sûr
   que de le faire dans `scan-shelf`.
