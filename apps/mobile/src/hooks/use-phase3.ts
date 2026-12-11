@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { syncLibraryIndex } from '@/lib/copies';
 import { fetchMyInvites } from '@/lib/invites';
@@ -10,6 +12,8 @@ import { fetchReads } from '@/lib/library';
 import { fetchNotifications } from '@/lib/notifications';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { resetSearchClient } from '@/lib/search';
+import { supabase } from '@/lib/supabase';
+import { useSession } from '@/providers/session';
 
 /**
  * After the set of libraries or the active one changed (switch, create, join, leave, delete):
@@ -75,25 +79,79 @@ export function useMyInvites() {
   });
 }
 
-const NOTIFICATIONS_POLL_MS = 30 * 1000;
+/** Realtime pushes new rows; this slow poll only covers a dropped socket. */
+const NOTIFICATIONS_POLL_MS = 2 * 60 * 1000;
 
-/** In-app notifications, polled while the app is open (no Realtime subscription yet). */
+/** The newest notification already seen, shared by every mounted `useNotifications`. */
+let seenNewest: string | null | undefined;
+
+/**
+ * In-app notifications: a Realtime subscription to my new rows, a slow poll as a fallback, and a
+ * refetch when the app comes back to the foreground or a screen using it regains focus.
+ */
 export function useNotifications() {
+  const userId = useSession().session?.user.id ?? null;
   const query = useQuery({
     queryKey: queryKeys.notifications,
     queryFn: ({ signal }) => fetchNotifications(signal),
     refetchInterval: NOTIFICATIONS_POLL_MS,
     retry: false,
+    enabled: userId !== null,
   });
 
-  // A new notification means someone else changed something: refetch what it may concern.
+  // One channel per hook instance (two screens may use the hook at once), renewed on return to
+  // the foreground since the socket may have been closed meanwhile. Removed on sign-out.
+  const instance = useId();
+  const [channelKey, setChannelKey] = useState(0);
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`notifications:${userId}:${instance}:${channelKey}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => void queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+      )
+      .subscribe();
+    return () => void supabase.removeChannel(channel);
+  }, [userId, instance, channelKey]);
+
+  useEffect(() => {
+    let wasBackground = false;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && wasBackground) {
+        wasBackground = false;
+        setChannelKey((key) => key + 1);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+      } else if (state === 'background') {
+        wasBackground = true;
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+      }
+      focused.current = true;
+    }, []),
+  );
+
+  // A new notification means someone else changed something: refetch what it may concern (once,
+  // however many screens use the hook).
   const newest = query.data?.[0]?.id ?? null;
-  const seen = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (query.data === undefined) return;
-    const first = seen.current === undefined;
-    if (!first && newest !== seen.current) void refreshAfterRemoteChange();
-    seen.current = newest;
+    if (seenNewest !== undefined && newest !== seenNewest) void refreshAfterRemoteChange();
+    seenNewest = newest;
   }, [newest, query.data]);
 
   return query;
