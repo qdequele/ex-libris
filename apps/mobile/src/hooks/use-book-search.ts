@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { isRetryableSearchError, searchBooks } from '@/lib/catalogue';
+import { queryKeys } from '@/lib/query-client';
 
 import { useDebouncedValue } from './use-debounced-value';
 
@@ -14,7 +15,7 @@ export function useBookSearch(input: string) {
   const query = useDebouncedValue(input.trim(), DEBOUNCE_MS);
 
   const result = useQuery({
-    queryKey: ['books', 'search', query],
+    queryKey: queryKeys.books(query),
     queryFn: ({ signal }) => searchBooks(query, signal),
     enabled: query.length > 0,
     placeholderData: keepPreviousData,

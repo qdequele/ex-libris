@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 const EnvSchema = z.object({
-  EXPO_PUBLIC_MEILI_URL: z.url({ protocol: /^https?$/ }),
-  EXPO_PUBLIC_MEILI_SEARCH_KEY: z.string().min(1),
+  EXPO_PUBLIC_SUPABASE_URL: z.url({ protocol: /^https?$/ }),
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
 });
 
 // EXPO_PUBLIC_* variables are inlined at build time only when read as literal
 // `process.env.NAME` accesses, so they are listed one by one.
 const result = EnvSchema.safeParse({
-  EXPO_PUBLIC_MEILI_URL: process.env.EXPO_PUBLIC_MEILI_URL,
-  EXPO_PUBLIC_MEILI_SEARCH_KEY: process.env.EXPO_PUBLIC_MEILI_SEARCH_KEY,
+  EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 });
 
 if (!result.success) {

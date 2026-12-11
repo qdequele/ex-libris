@@ -10,7 +10,8 @@
     "backgroundColor": "#F6F1E7",
     "ios": {
       "bundleIdentifier": "com.qdequele.exlibris",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.qdequele.exlibris",
@@ -29,6 +30,16 @@
           "backgroundColor": "#F6F1E7",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Ex-libris utilise l’appareil photo pour lire le code-barres ISBN au dos de tes livres.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ]
     ],
