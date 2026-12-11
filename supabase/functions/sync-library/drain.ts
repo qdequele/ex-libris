@@ -8,8 +8,9 @@ import type { z } from 'zod';
 import { defaultSleep, type MeiliClient } from '../_shared/meili.ts';
 
 /**
- * A copy of a claim as read by `sync_library_documents`: its document, or the reason it could not
- * be built. A claimed copy without a row no longer exists.
+ * A document of a claimed copy as read by `sync_library_documents` (its owner document, then its
+ * borrower document while lent to a library), or the reason the copy's documents could not be
+ * built. A claimed copy without any row no longer exists.
  */
 export interface DocumentRow {
   copyId: string;
@@ -57,39 +58,56 @@ function issueReason(error: z.ZodError): string {
 }
 
 /**
- * Splits the rows of a batch: valid documents are pushed, the others are dead-lettered. A copy
- * whose document cannot be built or does not match `LibraryDocSchema` must never block the
- * healthy ones (they are claimed oldest first, so a poison copy would be in every batch).
+ * Splits the rows of a batch: valid documents are pushed, the copies with an invalid one are
+ * dead-lettered (all their documents are left out). A copy whose document cannot be built or does
+ * not match `LibraryDocSchema` must never block the healthy ones (they are claimed oldest first,
+ * so a poison copy would be in every batch). `synced` are the copies whose documents are pushed.
  */
 export function sortDocuments(
   copyIds: readonly string[],
   rows: readonly DocumentRow[],
-): { docs: LibraryDoc[]; gone: string[]; dead: DeadLetter[] } {
-  const docs: LibraryDoc[] = [];
-  const dead: DeadLetter[] = [];
-  const seen = new Set<string>();
+): { docs: LibraryDoc[]; gone: string[]; dead: DeadLetter[]; synced: string[] } {
+  const byCopy = new Map<string, LibraryDoc[]>();
+  const dead = new Map<string, string>();
   for (const row of rows) {
-    seen.add(row.copyId);
+    if (!byCopy.has(row.copyId)) byCopy.set(row.copyId, []);
+    if (dead.has(row.copyId)) continue;
     if (row.error !== null || row.document === null) {
-      dead.push({ copyId: row.copyId, reason: row.error ?? 'build_failed' });
+      dead.set(row.copyId, row.error ?? 'build_failed');
       continue;
     }
     const parsed = LibraryDocSchema.safeParse(row.document);
     if (!parsed.success) {
-      dead.push({ copyId: row.copyId, reason: issueReason(parsed.error) });
-    } else if (parsed.data.id !== row.copyId) {
-      dead.push({ copyId: row.copyId, reason: 'invalid_document:id mismatch' });
+      dead.set(row.copyId, issueReason(parsed.error));
+      continue;
+    }
+    const doc = parsed.data;
+    const owner = (doc.doc_kind ?? 'owner') === 'owner';
+    if ((doc.copy_id ?? doc.id) !== row.copyId || (owner && doc.id !== row.copyId)) {
+      dead.set(row.copyId, 'invalid_document:id mismatch');
     } else {
-      docs.push(parsed.data);
+      byCopy.get(row.copyId)!.push(doc);
     }
   }
-  return { docs, gone: copyIds.filter((id) => !seen.has(id)), dead };
+  const synced = [...byCopy.keys()].filter((id) => !dead.has(id));
+  return {
+    docs: synced.flatMap((id) => byCopy.get(id)!),
+    gone: copyIds.filter((id) => !byCopy.has(id)),
+    dead: [...dead].map(([copyId, reason]) => ({ copyId, reason })),
+    synced,
+  };
+}
+
+/** Borrower documents of the given copies (deleted before their current ones are written). */
+export function borrowerDocsFilter(copyIds: readonly string[]): string {
+  return `copy_id IN [${copyIds.map((id) => JSON.stringify(id)).join(', ')}] AND doc_kind = "borrower"`;
 }
 
 /**
  * Drains the library outbox into Meilisearch: claim a batch of copies, read their documents,
- * upsert the valid ones, delete the missing ones (deleted copies), wait for the tasks, move the
- * copies whose document is invalid to the dead letters, then acknowledge the rest. A batch whose
+ * delete their borrower documents (a returned or given copy has none any more), upsert the valid
+ * documents, delete the missing copies, wait for the tasks (Meilisearch runs them in order), move
+ * the copies whose document is invalid to the dead letters, then acknowledge the rest. A batch whose
  * tasks fail is not acknowledged and is retried when its lease expires (pg_cron wakes the drain
  * every minute while rows wait). Idempotent: documents are always rebuilt from the current
  * Postgres state.
@@ -113,9 +131,13 @@ export async function drainLibraryOutbox(
       const { claimId, copyIds } = await store.claim(batchSize, leaseSeconds);
       if (copyIds.length === 0) break;
 
-      const { docs, gone, dead } = sortDocuments(copyIds, await store.documents(copyIds));
+      const { docs, gone, dead, synced } = sortDocuments(copyIds, await store.documents(copyIds));
 
       const tasks: number[] = [];
+      const touched = [...synced, ...gone];
+      if (touched.length > 0) {
+        tasks.push(await meili.deleteDocumentsByFilter(LIBRARY_INDEX, borrowerDocsFilter(touched)));
+      }
       if (docs.length > 0) tasks.push(await meili.addDocuments(LIBRARY_INDEX, docs));
       if (gone.length > 0) tasks.push(await meili.deleteDocuments(LIBRARY_INDEX, gone));
       await meili.waitForTasks(tasks, Math.max(deadline - now(), 1000), sleep);

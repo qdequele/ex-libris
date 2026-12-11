@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { serveFunction } from '../../functions/_shared/http.ts';
 import { MeiliClient } from '../../functions/_shared/meili.ts';
 import {
+  borrowerDocsFilter,
   drainLibraryOutbox,
+  sortDocuments,
   type DeadLetter,
   type DocumentRow,
   type OutboxStore,
@@ -86,6 +88,11 @@ function meili(taskStatus: 'succeeded' | 'failed' = 'succeeded') {
       respond: () => jsonResponse({ taskUid: ++uid }, 202),
     },
     {
+      method: 'POST',
+      url: /\/documents\/delete$/,
+      respond: () => jsonResponse({ taskUid: ++uid }, 202),
+    },
+    {
       url: /\/tasks\/\d+$/,
       respond: ({ url }) =>
         jsonResponse({
@@ -119,6 +126,44 @@ describe('sync-library drain', () => {
     expect(add?.body).toEqual([docOf(A)]);
     const del = mock.calls.find((call) => call.url.endsWith('/delete-batch'));
     expect(del?.body).toEqual([B]);
+    // The borrower documents of both copies go first (a returned or deleted copy has none).
+    const byFilter = mock.calls.find((call) => call.url.endsWith('/documents/delete'));
+    expect(byFilter?.body).toEqual({
+      filter: `copy_id IN ["${A}", "${B}"] AND doc_kind = "borrower"`,
+    });
+    const order = mock.calls.map((call) => call.url);
+    expect(order.findIndex((url) => url.endsWith('/documents/delete'))).toBeLessThan(
+      order.findIndex((url) => url.includes('/documents?primaryKey')),
+    );
+  });
+
+  it('pushes the borrower document of a lent copy, and drops a copy with a bad one', async () => {
+    const LOAN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const borrowerDoc = {
+      ...docOf(A),
+      id: LOAN,
+      copy_id: A,
+      doc_kind: 'borrower',
+      household_id: undefined,
+      borrower_household_id: HOUSEHOLD,
+      added_via: 'loan_in',
+    };
+    delete (borrowerDoc as Record<string, unknown>).household_id;
+    const rows: DocumentRow[] = [
+      { copyId: A, document: { ...docOf(A), copy_id: A, doc_kind: 'owner' }, error: null },
+      { copyId: A, document: borrowerDoc, error: null },
+      { copyId: B, document: { ...docOf(B), copy_id: B, doc_kind: 'owner' }, error: null },
+      // A borrower document pointing at another copy: the whole copy B is dead-lettered.
+      { copyId: B, document: { ...borrowerDoc, copy_id: C }, error: null },
+    ];
+    const { docs, dead, synced, gone } = sortDocuments([A, B, C], rows);
+    expect(docs.map((doc) => doc.id)).toEqual([A, LOAN]);
+    expect(synced).toEqual([A]);
+    expect(gone).toEqual([C]);
+    expect(dead).toEqual([{ copyId: B, reason: 'invalid_document:id mismatch' }]);
+    expect(borrowerDocsFilter([A, C])).toBe(
+      `copy_id IN ["${A}", "${C}"] AND doc_kind = "borrower"`,
+    );
   });
 
   it('dead-letters invalid documents and still pushes the healthy ones', async () => {

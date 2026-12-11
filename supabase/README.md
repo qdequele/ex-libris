@@ -111,8 +111,12 @@ identityToken, nonce })`. `client_id` in `config.jsonc` is the bundle id
 
 ## Library search and sync
 
-Copies, reads and reviews live in Postgres; `exlibris_library` in Meilisearch is a projection,
-one document per copy, built by `public.library_documents(copy_ids)`.
+Copies, reads and reviews live in Postgres; `exlibris_library` in Meilisearch is a projection
+built by `private.library_document_rows(copy_ids)`: one owner document per copy (`id` = `copy_id`
+= the copy, `doc_kind` `owner`), plus one borrower document while the copy is lent to a library
+(`id` = the loan, `copy_id` = the copy, `doc_kind` `borrower`, `borrower_household_id`; book and
+loan fields only: no `household_id`, `location`, read arrays, `rating_avg` or `borrower_name`).
+`LibraryDocSchema` describes both; the app reads the copy id as `doc.copy_id ?? doc.id`.
 
 Signed-in users write `copies`, `custom_books`, `reads`, `reviews`, `households` (name) and
 `profiles` through column grants: ids, timestamps, `created_by` and the member and work of a
@@ -129,7 +133,9 @@ arrays are one-dimensional without nulls (at most 50 of 300 characters), timesta
    `library_sync_secret`, created by `seed.sql` locally).
 3. `sync-library` claims a batch (`sync_library_claim`: a lease, serialised by an advisory lock,
    so overlapping drains never take the same copy), rebuilds the documents from the current
-   state, upserts them, deletes the copies that no longer exist, waits for the Meilisearch tasks
+   state, deletes the batch's borrower documents (filter `copy_id IN [...] AND doc_kind =
+"borrower"`, so a returned, given or deleted copy loses its own), upserts the current
+   documents, deletes the copies that no longer exist, waits for the Meilisearch tasks
    and acknowledges (`sync_library_ack`). A failed batch is not acknowledged and is claimed again
    when its lease expires. Rebuilding from the current state makes every drain idempotent.
    Documents are built per copy (`sync_library_documents`) and validated one by one: a copy
@@ -149,8 +155,10 @@ Search: the app calls `search-token`, which returns a Meilisearch tenant token (
 with the tenant parent key, ten minutes: a member removed from a library stops searching it soon
 after) whose rules allow `exlibris_books` and `exlibris_library`
 restricted to `household_id IN [<the caller's households>] OR borrower_household_id IN [<same>]`:
-the caller's copies and the copies lent to their libraries (`borrower_household_id` is set while a
-loan is active). The households are read with the caller's JWT, never from the request.
+the owner documents of the caller's copies and the borrower documents of the copies lent to their
+libraries (`borrower_household_id` is only on borrower documents). The households are read with
+the caller's JWT, never from the request. `copy_id` and `doc_kind` must be filterable
+(`LIBRARY_SETTINGS`, `pnpm ingest setup`) before the sync runs: the drain deletes by filter.
 
 ## Sharing, loans and notifications (Phase 3)
 
@@ -160,25 +168,44 @@ schemas of every result are in `packages/shared/src` (`invites.ts`, `loans.ts`,
 `notifications.ts`, `household.ts`, `rpc-errors.ts`).
 
 - Libraries: any member invites (`create_household_invite`); the owner removes members, transfers
-  the ownership and deletes the library. Leaving or losing one's last library creates a fresh
-  default one (`private.ensure_active_household`).
+  the ownership and deletes the library. One owner per library (partial unique index); the
+  owner's account deleted, the oldest remaining member with an account becomes the owner. Leaving
+  or losing one's last library creates a fresh default one (`private.ensure_active_household`).
+  A member who leaves or is removed: their pending loans / gifts from that library are cancelled
+  and their pending invites for it revoked; the active loans they created stay with the library
+  (lender-side notifications go to its owner).
+- Copies change library only through `move_copy(p_copy_id, p_household_id)` (both libraries of
+  the caller, copy at home without open loan; a `moved` copy event). `copies.household_id` is not
+  writable by the app.
 - Invitations: a 48-hex token for links (`exlibris://invite/{token}`) and a 10-character code
   (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`). Single use, 14 days, revocable. Ten unknown tokens or codes
-  in 15 minutes block a user's lookups (`PT429`).
+  in 15 minutes block a user's lookups (`PT429`, serialised per user). `preview_invite` and
+  `accept_invite` refuse a read-only transaction (`read_only_transaction`, 25006 → 405): call
+  them with POST.
 - Loans and gifts attach to a copy; one open (pending or active) loan per copy. `copies.status`
-  is server-owned (RPCs only). An active loan lets the borrower read the copy (RLS), its covers
-  in Storage and its provenance; an accepted gift moves the copy (and a copy of its custom book).
+  is server-owned (RPCs only). An active loan lets the borrower read the copy through
+  `borrowed_copy(p_copy_id)` (book, lending library and lender names, the loan; never the
+  `copies` row or its location), `my_loans`, `copy_provenance`, and its covers in Storage under
+  the lending library's folder; an accepted gift moves the copy (and a copy of its custom book,
+  whose `origin_household_id` keeps its visuals readable). Storage paths written by the app into
+  `custom_books.cover_path` / `spine_crop_path` or `copies.cover_url_snapshot` must be under the
+  row's own library folder (`invalid_storage_path`).
   `copy_events` is written by triggers with the names of the time.
 - Loan changes, library renames and display-name changes queue the affected copies in the library
   outbox, for the lender's and the borrower's libraries.
 - Notifications: triggers insert rows in `public.notifications`; a statement trigger wakes the
   `notify` function (URL from Vault `notify_url`, else `library_sync_url` with `sync-library`
   replaced by `notify`; secret `library_sync_secret`). `notify` claims pending rows
-  (`notify_claim`), sends them to `https://exp.host/--/api/v2/push/send` (100 per request), and
-  reports (`notify_ack`): sent, failed, retried later, and device tokens Expo answered
-  `DeviceNotRegistered` for, which are deleted. Push receipts are not polled. pg_cron jobs:
-  `exlibris_notify_retry` (every minute while rows are pending) and `exlibris_return_reminders`
-  (08:00 UTC: due tomorrow, overdue the day after the due date then weekly).
+  (`notify_claim`, which counts the attempt; a row claimed 5 times without an answer is
+  `failed`), sends them to `https://exp.host/--/api/v2/push/send` (at most 100 messages per
+  request, a notification's devices in one request) and reports each request at once
+  (`notify_ack`): sent, failed, retried later (Expo unreachable, `MessageRateExceeded`,
+  `InvalidCredentials`), released (not attempted within the call's 40 s budget), and device
+  tokens Expo answered `DeviceNotRegistered` for, which are deleted. A malformed row is reported
+  failed on its own. Push receipts are not polled. At most 10 push tokens per user (the oldest
+  are dropped). pg_cron jobs: `exlibris_notify_retry` (every minute while rows are pending) and
+  `exlibris_return_reminders` (08:00 UTC: due tomorrow to the borrower; overdue to the borrower
+  and the lender side, once then weekly, by `last_reminder_on`).
 
 ## Shelf scan and photo search
 

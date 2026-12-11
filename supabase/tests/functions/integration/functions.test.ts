@@ -172,7 +172,9 @@ describe('search-token', () => {
     const { payload } = decodeJwt(token.token);
     expect(JSON.stringify(payload)).toContain(alice.householdId);
     expect(JSON.stringify(payload)).not.toContain(bob.householdId);
-    expect(Number(payload.exp) - Date.now() / 1000).toBeGreaterThan(3500);
+    // Ten minutes.
+    expect(Number(payload.exp) - Date.now() / 1000).toBeGreaterThan(590);
+    expect(Number(payload.exp) - Date.now() / 1000).toBeLessThanOrEqual(600);
 
     const search = await meili<{ hits: { id: string; household_id: string }[] }>(
       `/indexes/${token.indexes.library}/search`,

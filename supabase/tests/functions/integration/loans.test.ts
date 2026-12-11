@@ -35,6 +35,14 @@ async function libraryDoc(id: string) {
   );
 }
 
+async function documentStatus(id: string) {
+  const response = await fetch(`${stack.meiliUrl}/indexes/exlibris_library/documents/${id}`, {
+    headers: { Authorization: `Bearer ${stack.meiliBackendKey}` },
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
 async function searchAs(library: Library, q: string, filter?: string) {
   const { body } = await callFunction('search-token', library.user);
   const token = SearchTokenResponseSchema.parse(body);
@@ -75,23 +83,41 @@ describe('loans in search', () => {
     await rpc(fred.user, 'accept_invite', { p_token_or_code: invite!.code });
     await sync(fred);
 
+    // The lender's document: no borrower library, the borrower's name.
     const doc = await libraryDoc(lent.id);
     expect(doc).toMatchObject({
+      copy_id: lent.id,
+      doc_kind: 'owner',
       household_id: lea.householdId,
       status: 'lent_out',
       borrower_name: 'Fred',
-      borrower_household_id: fred.householdId,
       owner_library_name: 'Bibliothèque de Léa',
       lender_name: 'Léa',
       loan_id: loan.id,
       loan_status: 'active',
     });
+    expect(doc.borrower_household_id).toBeUndefined();
     expect(doc.loan_started_at).toBeGreaterThan(0);
 
-    expect(await searchAs(fred, 'Quasar Lointain')).toEqual([lent.id]);
+    // The borrower's document (id = loan id): book and loan fields only.
+    const borrowed = await libraryDoc(loan.id);
+    expect(borrowed).toMatchObject({
+      copy_id: lent.id,
+      doc_kind: 'borrower',
+      borrower_household_id: fred.householdId,
+      owner_library_name: 'Bibliothèque de Léa',
+      lender_name: 'Léa',
+      loan_status: 'active',
+      title: 'Prêt Quasar Lointain',
+    });
+    for (const field of ['household_id', 'location', 'read_by', 'rating_avg', 'borrower_name']) {
+      expect(borrowed).not.toHaveProperty(field);
+    }
+
+    expect(await searchAs(fred, 'Quasar Lointain')).toEqual([loan.id]);
     // "Prêtés par mes amis": the borrowed copies of a library.
     expect(await searchAs(fred, '', `borrower_household_id = "${fred.householdId}"`)).toEqual([
-      lent.id,
+      loan.id,
     ]);
     expect(await searchAs(sam, 'Quasar Lointain')).toEqual([]);
     expect((await searchAs(lea, 'Quasar Lointain')).sort()).toEqual([lent.id, kept.id].sort());
@@ -101,9 +127,10 @@ describe('loans in search', () => {
     expect(await libraryDoc(lent.id)).toMatchObject({
       status: 'home',
       borrower_name: null,
-      borrower_household_id: null,
       loan_id: null,
     });
+    // The returned loan's borrower document is gone from the index.
+    expect(await documentStatus(loan.id)).toBe(404);
     expect(await searchAs(fred, 'Quasar Lointain')).toEqual([]);
   });
 

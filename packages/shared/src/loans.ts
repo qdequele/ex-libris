@@ -139,3 +139,24 @@ export const CopyBorrowerSchema = z.object({
   due_date: DateOnly.nullable(),
 });
 export type CopyBorrower = z.infer<typeof CopyBorrowerSchema>;
+
+/**
+ * `borrowed_copy(p_copy_id)`: a copy lent to the caller or one of the caller's libraries (active
+ * loan). The borrower no longer reads the `copies` row itself: no location, no member ids.
+ * Errors: `copy_not_found` (PT404) when the caller does not borrow it.
+ */
+export const BorrowedCopySchema = z.object({
+  id: z.guid(),
+  work_key: z.string(),
+  ol_work_id: z.string().nullable(),
+  ol_edition_id: z.string().nullable(),
+  isbn: z.string().nullable(),
+  title: z.string(),
+  authors: z.array(z.string()),
+  cover_url: z.string().nullable(),
+  status: z.enum(['home', 'lent_out', 'given_away']),
+  owner_library_name: z.string().nullable(),
+  lender_name: z.string().nullable(),
+  loan: LoanSchema,
+});
+export type BorrowedCopy = z.infer<typeof BorrowedCopySchema>;

@@ -71,17 +71,35 @@ export function parseWorkKey(key: string): ParsedWorkKey | null {
     : { kind: 'custom', customBookId: key.slice(7) };
 }
 
+export const LIBRARY_DOC_KINDS = ['owner', 'borrower'] as const;
+export type LibraryDocKind = (typeof LIBRARY_DOC_KINDS)[number];
+
 /**
- * A document of the library index, as produced by `public.library_documents()` in Postgres.
- * Member ids are `household_members.id` (a profile, possibly managed), not user ids.
+ * A document of the library index, as produced by `private.library_document_rows()` in
+ * Postgres. Member ids are `household_members.id` (a profile, possibly managed), not user ids.
+ *
+ * Two kinds (`doc_kind`):
+ * - `owner`: one per copy, `id` = `copy_id` = `copies.id`, visible to the copy's library
+ *   (`household_id`). Carries everything about the copy, and the open loan from the lender's
+ *   side (`borrower_name`).
+ * - `borrower`: one per active loan to a library, `id` = the loan id, `copy_id` = the copy,
+ *   visible to the borrowing library (`borrower_household_id`). Book and loan fields only: no
+ *   `household_id`, `location`, read arrays, `rating_avg` or `borrower_name`.
+ * Read the copy id as `doc.copy_id ?? doc.id` (documents indexed before `copy_id` have none).
  */
 export const LibraryDocSchema = z.object({
   /**
-   * `copies.id`. Any UUID-shaped id (`z.guid()`), not only RFC 9562 ones: Postgres accepts ids
-   * such as `11111111-1111-1111-1111-111111111111`, and one such row must not stop the sync.
+   * The copy id (owner document) or the loan id (borrower document). Any UUID-shaped id
+   * (`z.guid()`), not only RFC 9562 ones: Postgres accepts ids such as
+   * `11111111-1111-1111-1111-111111111111`, and one such row must not stop the sync.
    */
   id: z.guid(),
-  household_id: z.guid(),
+  /** `copies.id`. Optional only for documents indexed before it existed. */
+  copy_id: z.guid().optional(),
+  /** Optional only for documents indexed before it existed (they are owner documents). */
+  doc_kind: z.enum(LIBRARY_DOC_KINDS).optional(),
+  /** The copy's library. Owner documents only. */
+  household_id: z.guid().optional(),
   work_key: WorkKeySchema,
   ol_work_id: z.string().regex(OL_WORK_ID_REGEX).nullable(),
   isbn: z.string().nullable(),
@@ -89,22 +107,27 @@ export const LibraryDocSchema = z.object({
   authors: z.array(z.string()),
   cover_url: z.string().nullable(),
   status: CopyStatusSchema,
-  location: z.string().nullable(),
+  /** Owner documents only. */
+  location: z.string().nullable().optional(),
+  /** `loan_in` on a borrower document. */
   added_via: AddedViaSchema,
-  /** Unix seconds. */
+  /** Unix seconds: added to the library (owner), the loan started (borrower). */
   created_at: z.number().int(),
-  read_by: z.array(z.guid()),
-  reading_by: z.array(z.guid()),
-  to_read_by: z.array(z.guid()),
-  /** Average rating (1..5) of the household's reviews of the work; null without ratings. */
-  rating_avg: z.number().nullable(),
+  /** Owner documents only. */
+  read_by: z.array(z.guid()).optional(),
+  reading_by: z.array(z.guid()).optional(),
+  to_read_by: z.array(z.guid()).optional(),
+  /**
+   * Average rating (1..5) of the household's reviews of the work; null without ratings. Owner
+   * documents only.
+   */
+  rating_avg: z.number().nullable().optional(),
   /**
    * Recipient of the copy's open loan or gift (pending or active): the borrower's display name, or
    * the free-text name. Null when the copy has no open loan, or for an invite not accepted yet.
+   * Owner documents only.
    */
-  borrower_name: z.string().nullable(),
-  // Phase 3 fields. Optional only for documents indexed before Phase 3 (re-indexed by the
-  // migration); the sync always writes them.
+  borrower_name: z.string().nullable().optional(),
   /** Name of the library that owns the copy ("Prêté par Quentin" / "Bibliothèque de …"). */
   owner_library_name: z.string().nullable().optional(),
   /** The open loan or gift of the copy (pending or active), if any. */
@@ -114,8 +137,8 @@ export const LibraryDocSchema = z.object({
   /** Who lent it (display name of the user who called `lend_copy`). */
   lender_name: z.string().nullable().optional(),
   /**
-   * Library of the borrower while the loan is active: the borrower's tenant token matches the
-   * copy through it (`libraryFilter`). Null otherwise.
+   * The borrowing library: set on borrower documents only (the borrower's tenant token matches
+   * them through it, `libraryFilter`).
    */
   borrower_household_id: z.guid().nullable().optional(),
   /** Unix seconds; set while active ("Prêté à Paul depuis le 3 mars"). */
@@ -131,6 +154,8 @@ export const LIBRARY_SETTINGS = {
   searchableAttributes: ['title', 'authors', 'isbn', 'location'],
   filterableAttributes: [
     'household_id',
+    'copy_id',
+    'doc_kind',
     'status',
     'read_by',
     'reading_by',
@@ -160,8 +185,8 @@ export function householdFilter(householdIds: readonly string[]): string {
 }
 
 /**
- * Tenant-token filter of the library index (Phase 3): the copies of the given households and the
- * copies lent to them (active loans). Needs `borrower_household_id` filterable
+ * Tenant-token filter of the library index (Phase 3): the owner documents of the given
+ * households' copies and the borrower documents of the copies lent to them (active loans). Needs `borrower_household_id` filterable
  * (`LIBRARY_SETTINGS`, `pnpm ingest setup`).
  */
 export function libraryFilter(householdIds: readonly string[]): string {

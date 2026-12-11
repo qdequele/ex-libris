@@ -99,8 +99,8 @@ select is((select count(*) from public.loans), 1::bigint, 'but reads the loan of
 select is((select jsonb_array_length(public.my_loans()->'borrowed')), 1, 'my_loans lists the offer as borrowed');
 select is((select public.respond_to_loan(current_setting('test.loan1')::uuid, true)->>'status'), 'active', 'Fred accepts: the loan is active');
 select is((select to_household_id::text from public.loans where id = current_setting('test.loan1')::uuid), current_setting('test.hh_f'), 'into his active library');
-select is((select title_snapshot from public.copies where id = current_setting('test.x')::uuid), 'Germinal', 'he reads the borrowed copy');
-select is((select count(*) from public.copies where household_id = current_setting('test.hh_l')::uuid), 1::bigint, 'and nothing else of Léa''s library');
+select is((select public.borrowed_copy(current_setting('test.x')::uuid)->>'title'), 'Germinal', 'he reads the borrowed copy (borrowed_copy)');
+select is((select count(*) from public.copies where household_id = current_setting('test.hh_l')::uuid), 0::bigint, 'and no row of Léa''s library');
 select is((select count(*) from public.household_members where household_id = current_setting('test.hh_l')::uuid), 0::bigint, 'nor its members');
 update public.copies set location = 'Chez Fred' where id = current_setting('test.x')::uuid;
 select is((select location from public.copies where id = current_setting('test.x')::uuid), null, 'he cannot change it');
@@ -125,7 +125,7 @@ select throws_ok(format('select public.cancel_loan(%L)', current_setting('test.l
 
 select pg_temp.logout();
 select is(
-  (select jsonb_build_object('bh', d->'borrower_household_id', 'bn', d->'borrower_name', 'ls', d->'loan_status', 'ln', d->'lender_name', 'lib', d->'owner_library_name', 'due', d->'loan_due_date', 'started', (d->>'loan_started_at') is not null)
+  (select jsonb_build_object('bh', private.library_borrower_document(current_setting('test.x')::uuid)->'borrower_household_id', 'bn', d->'borrower_name', 'ls', d->'loan_status', 'ln', d->'lender_name', 'lib', d->'owner_library_name', 'due', d->'loan_due_date', 'started', (d->>'loan_started_at') is not null)
    from (select private.library_document(current_setting('test.x')::uuid) as d) x),
   jsonb_build_object('bh', current_setting('test.hh_f'), 'bn', 'Fred', 'ls', 'active', 'ln', 'Léa', 'lib', 'Bibliothèque de Léa', 'due', (current_date + 1)::text, 'started', true),
   'the library document carries the loan');
@@ -204,7 +204,7 @@ select is(
 select is((select public.accept_invite(j->'invite'->>'token')->>'household_id' from linv), current_setting('test.hh_s'), 'Sam accepts it into his library');
 select is((select status || ' ' || to_user_id from public.loans where id = (select (j->'loan'->>'id')::uuid from linv)), 'active d0000000-0000-4000-8000-000000000005', 'the loan is his and active');
 select is((select public.my_friends()->0->>'display_name'), 'Léa', 'and Léa is his friend');
-select is((select count(*) from public.copies), 1::bigint, 'he sees the borrowed copy only');
+select is((select count(*) from public.copies), 0::bigint, 'he reads no copy row of Léa''s');
 select public.return_loan((select (j->'loan'->>'id')::uuid from linv));
 
 -- ---------------------------------------------------------------------------------------------

@@ -18,6 +18,8 @@ const MEMBER_ID = '9a7d3c2b-1e0f-4d5c-8b6a-7f8e9d0c1b2a';
 
 const doc = {
   id: COPY_ID,
+  copy_id: COPY_ID,
+  doc_kind: 'owner',
   household_id: HOUSEHOLD_ID,
   work_key: 'ol:OL45804W',
   ol_work_id: 'OL45804W',
@@ -88,6 +90,27 @@ describe('LibraryDocSchema', () => {
     expect(LibraryDocSchema.safeParse({ ...phase1, borrower_name: null }).success).toBe(true);
   });
 
+  it('accepts a borrower document (no lender-internal field)', () => {
+    const {
+      household_id: _a,
+      location: _b,
+      read_by: _c,
+      reading_by: _d,
+      to_read_by: _e,
+      rating_avg: _f,
+      borrower_name: _g,
+      ...shared
+    } = doc;
+    const borrower = {
+      ...shared,
+      id: shared.loan_id,
+      doc_kind: 'borrower',
+      added_via: 'loan_in',
+    };
+    expect(LibraryDocSchema.parse(borrower)).toEqual(borrower);
+    expect(LibraryDocSchema.safeParse({ ...borrower, doc_kind: 'lender' }).success).toBe(false);
+  });
+
   it('accepts a custom book (no catalogue work)', () => {
     const custom = { ...doc, work_key: `custom:${COPY_ID}`, ol_work_id: null, rating_avg: null };
     expect(LibraryDocSchema.safeParse(custom).success).toBe(true);
@@ -107,6 +130,8 @@ describe('library index settings', () => {
     expect([...LIBRARY_SETTINGS.filterableAttributes].sort()).toEqual(
       [
         'borrower_household_id',
+        'copy_id',
+        'doc_kind',
         'household_id',
         'isbn',
         'loan_status',

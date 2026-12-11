@@ -135,6 +135,13 @@ export class MeiliClient {
     );
   }
 
+  /** Deletes the documents matching a filter (`POST /indexes/{uid}/documents/delete`). */
+  deleteDocumentsByFilter(index: string, filter: string): Promise<number> {
+    return this.#enqueue('POST', `/indexes/${encodeURIComponent(index)}/documents/delete`, {
+      filter,
+    });
+  }
+
   deleteDocuments(index: string, ids: readonly string[]): Promise<number> {
     return this.#enqueue(
       'POST',
