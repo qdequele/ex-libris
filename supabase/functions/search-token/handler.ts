@@ -1,7 +1,7 @@
 import {
   BOOKS_INDEX,
-  householdFilter,
   LIBRARY_INDEX,
+  libraryFilter,
   MEILI_KEYS,
   SearchTokenRequestSchema,
   type SearchTokenResponse,
@@ -27,7 +27,8 @@ const HouseholdIdsSchema = z.array(z.uuid());
 
 /**
  * Issues a tenant token searching `exlibris_books` freely and `exlibris_library` restricted to
- * the caller's households. The households come from Postgres with the caller's JWT (RLS), never
+ * the copies of the caller's households and the copies lent to them (`borrower_household_id`,
+ * set while a loan is active). The households come from Postgres with the caller's JWT (RLS), never
  * from the request.
  */
 export function createSearchTokenHandler(deps: SearchTokenDeps): Handler {
@@ -47,7 +48,7 @@ export function createSearchTokenHandler(deps: SearchTokenDeps): Handler {
       apiKeyUid: MEILI_KEYS.tenantParent.uid,
       searchRules: {
         [BOOKS_INDEX]: {},
-        [LIBRARY_INDEX]: { filter: householdFilter(householdIds) },
+        [LIBRARY_INDEX]: { filter: libraryFilter(householdIds) },
       },
       expiresAt,
     });

@@ -462,9 +462,13 @@
   },
 
   // Edge Functions. search-token and isbn-lookup keep JWT verification at the gateway;
-  // sync-library is also called by the database trigger (x-sync-secret) and checks users itself.
+  // sync-library is also called by the database trigger (x-sync-secret) and checks users itself;
+  // notify is called by the database only.
   "functions": {
     "sync-library": {
+      "verify_jwt": false
+    },
+    "notify": {
       "verify_jwt": false
     }
   },

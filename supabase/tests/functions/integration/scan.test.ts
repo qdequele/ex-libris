@@ -388,6 +388,26 @@ describe('photo-search', () => {
     expect(await storage(alice.user, 'GET', path)).not.toBe(200);
   });
 
+  it('names the borrower of a lent copy', async () => {
+    const copy = await rpc<{ id: string }>(alice.user, 'add_copy', {
+      p_title: 'Le petit prince',
+      p_ol_work_id: 'OL10263W',
+      p_household_id: alice.householdId,
+    });
+    await rpc(alice.user, 'lend_copy', { p_copy_id: copy.id, p_to_name: 'Paul' });
+    const { status, body } = await callFunction('photo-search', alice.user, {
+      image: Buffer.concat([JPEG, Buffer.alloc(200)]).toString('base64'),
+      mimeType: 'image/jpeg',
+    });
+    expect(status).toBe(200);
+    const prince = PhotoSearchResponseSchema.parse(body).books.find(
+      (b) => b.title === 'Le Petit Prince',
+    )!;
+    const lent = prince.copies.find((c) => c.id === copy.id);
+    expect(lent).toMatchObject({ status: 'lent_out', borrower: { name: 'Paul' } });
+    expect(Date.parse(lent!.borrower!.since)).toBeGreaterThan(Date.now() - 60_000);
+  });
+
   it('accepts a small inline image', async () => {
     const { status, body } = await callFunction('photo-search', bob.user, {
       image: Buffer.concat([JPEG, Buffer.alloc(200)]).toString('base64'),

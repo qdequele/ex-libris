@@ -35,6 +35,13 @@ interface CopyRow {
   status: OwnedCopy['status'];
 }
 
+/** A row of `copy_borrowers` (active loans of the caller's copies). */
+interface BorrowerRow {
+  copy_id: string;
+  borrower_name: string | null;
+  since: string;
+}
+
 function decodeBase64(value: string): Uint8Array {
   try {
     const binary = atob(value.replace(/^data:[^,]*,/, '').replace(/\s+/g, ''));
@@ -100,15 +107,36 @@ export function createPhotoSearchHandler(deps: PhotoSearchDeps): Handler {
         if (match.status === 'matched' && match.workId) workIds.add(match.workId);
         if (match.status === 'ambiguous') match.candidates.forEach((c) => workIds.add(c.work_id));
       }
-      const copies =
+      // The caller's own libraries only: RLS also lets a borrower read the copies lent to them.
+      const householdIds =
         workIds.size === 0
+          ? []
+          : ((await rpc<string[] | null>(deps.supabase, 'my_household_ids', {}, auth)) ?? []);
+      const copies =
+        householdIds.length === 0
           ? []
           : await restSelect<CopyRow>(
               deps.supabase,
               `copies?select=id,household_id,ol_work_id,title_snapshot,location,status` +
-                `&ol_work_id=in.(${[...workIds].join(',')})&order=created_at.asc`,
+                `&ol_work_id=in.(${[...workIds].join(',')})` +
+                `&household_id=in.(${householdIds.join(',')})&order=created_at.asc`,
               auth,
             );
+      const lentIds = copies.filter((copy) => copy.status === 'lent_out').map((copy) => copy.id);
+      const borrowers = new Map<string, OwnedCopy['borrower']>();
+      if (lentIds.length > 0) {
+        const rows =
+          (await rpc<BorrowerRow[] | null>(
+            deps.supabase,
+            'copy_borrowers',
+            { p_copy_ids: lentIds },
+            auth,
+          )) ?? [];
+        for (const row of rows) {
+          // A loan to an invite not accepted yet is pending, never active: the name is set.
+          borrowers.set(row.copy_id, { name: row.borrower_name ?? '', since: row.since });
+        }
+      }
 
       const books: PhotoSearchBook[] = detected.detections.map((detection, index) => {
         const match = matches[index]!;
@@ -127,8 +155,7 @@ export function createPhotoSearchHandler(deps: PhotoSearchDeps): Handler {
             title: copy.title_snapshot,
             location: copy.location,
             status: copy.status,
-            // Phase 3 (loans) fills it for lent copies.
-            borrower: null,
+            borrower: borrowers.get(copy.id) ?? null,
           }));
         return {
           title: detection.title,

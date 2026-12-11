@@ -64,7 +64,7 @@ describe('tenant token', () => {
 });
 
 describe('search-token', () => {
-  it("restricts the library index to the caller's households", async () => {
+  it("restricts the library index to the caller's households and the copies lent to them", async () => {
     const { serve, mock } = handler(MINE);
     const response = await serve(post('user-jwt'));
     expect(response.status).toBe(200);
@@ -80,7 +80,11 @@ describe('search-token', () => {
       exp: NOW.getTime() / 1000 + TOKEN_TTL_SECONDS,
       searchRules: {
         exlibris_books: {},
-        exlibris_library: { filter: `household_id IN ["${MINE[0]}", "${MINE[1]}"]` },
+        exlibris_library: {
+          filter:
+            `household_id IN ["${MINE[0]}", "${MINE[1]}"] OR ` +
+            `borrower_household_id IN ["${MINE[0]}", "${MINE[1]}"]`,
+        },
       },
     });
     expect(body.token).not.toContain(PARENT_KEY);
