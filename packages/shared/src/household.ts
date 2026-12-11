@@ -161,7 +161,8 @@ export const PersonRelationSchema = z.enum(PERSON_RELATIONS);
 export type PersonRelation = z.infer<typeof PersonRelationSchema>;
 
 /**
- * A row of `search_people(p_query)`: 2 to 50 characters, word prefix, accents and case ignored,
+ * A row of `search_people(p_query)`: at least 3 letters (after trimming and removing accents;
+ * digits and signs do not count) and at most 50 characters, word prefix, accents and case ignored,
  * at most 20, never the caller nor a person who opted out (`profiles.discoverable` false) unless
  * already a friend. Call it with POST (it records the throttle: 60 per 10 minutes).
  * Errors: `invalid_query`, `too_many_attempts`, `read_only_transaction`.
@@ -178,8 +179,10 @@ export const SearchPeopleSchema = z.array(PersonSchema);
 /**
  * `send_friend_request(p_user_id)` (asking someone who asked me accepts their request),
  * `respond_to_friend_request(p_user_id, p_accept)`. Errors: `invalid_recipient`,
- * `user_not_found`, `friend_request_not_found`, `too_many_attempts` (20 new requests a day, or
- * asking again within 30 days of a decline). `cancel_friend_request(p_user_id)` returns a boolean.
+ * `user_not_found`, `friend_request_not_found`, `too_many_attempts` (20 new requests a day,
+ * asking again within 30 days of a decline, or within 24 hours of withdrawing a request to the
+ * same person). `cancel_friend_request(p_user_id)` returns a boolean. A person is notified of
+ * requests from the same asker at most 3 times in 30 days (later ones arrive silently).
  */
 export const FriendRequestResultSchema = z.object({
   user_id: z.guid(),
@@ -238,7 +241,10 @@ export const FriendLibrarySchema = z.object({
 export type FriendLibrary = z.infer<typeof FriendLibrarySchema>;
 export const FriendLibrariesSchema = z.array(FriendLibrarySchema);
 
-/** `available`: at home without open offer or loan. Anything else is `lent`. */
+/**
+ * `available`: at home without open offer or loan (borrow requests do not count). Anything else
+ * is `lent`.
+ */
 export const COPY_AVAILABILITIES = ['available', 'lent'] as const;
 export const CopyAvailabilitySchema = z.enum(COPY_AVAILABILITIES);
 export type CopyAvailability = z.infer<typeof CopyAvailabilitySchema>;
@@ -249,7 +255,10 @@ export const FriendCopySchema = z.object({
   ol_work_id: z.string().nullable(),
   title: z.string(),
   authors: z.array(z.string()),
-  /** http(s) cover URLs only: a cover stored in the library's Storage is not shared. */
+  /**
+   * Open Library covers only (`https://covers.openlibrary.org/…`): any other URL and a cover
+   * stored in the library's Storage are null (show the placeholder).
+   */
   cover_url: z.string().nullable(),
   availability: CopyAvailabilitySchema,
 });
@@ -281,8 +290,10 @@ export type WorkBook = z.infer<typeof WorkBookSchema>;
  * `upsert_review(p_member_id, p_work_key, p_rating?, p_comment?, p_private = false, p_title?,
  * p_authors?, p_cover_url?)`. Rating 1..5 or null, comment up to 2000 characters or null, not
  * both null. `p_title`/`p_authors`/`p_cover_url`: the book when the member's library has no copy
- * of the work. Errors: `member_not_found`, `invalid_work_key`, `invalid_rating`,
- * `invalid_comment`, `empty_review`. `delete_review(p_member_id, p_work_key)` returns a boolean.
+ * of the work (an Open Library cover only, else null; never taken from another library). Errors:
+ * `member_not_found`, `invalid_work_key`, `invalid_rating`, `invalid_comment`, `empty_review`.
+ * `delete_review(p_member_id, p_work_key)` returns a boolean. These RPCs are the only way to
+ * write `reviews` (no direct insert, update or delete).
  */
 export const ReviewSchema = z.object({
   member_id: z.guid(),
@@ -342,7 +353,10 @@ export const FriendProfileSchema = z.object({
     read: z.number().int().nonnegative(),
     reviews: z.number().int().nonnegative(),
   }),
-  /** The 20 most recent works read. `book` is null when no copy names the work. */
+  /**
+   * The 20 most recent works read. `book` is null when no copy of a library the caller sees (a
+   * friend's library visible to them, or one they share) names the work.
+   */
   recent_reads: z.array(
     z.object({
       work_key: z.string(),
@@ -350,7 +364,11 @@ export const FriendProfileSchema = z.object({
       book: WorkBookSchema.nullable(),
     }),
   ),
-  /** The 20 most recent non-private reviews. */
+  /**
+   * The 20 most recent non-private reviews. `book`: from a library the caller sees, else the
+   * review's own snapshot for a catalogue work; a custom work of a library the caller does not
+   * see has a null title and no authors.
+   */
   reviews: z.array(
     z.object({
       work_key: z.string(),
@@ -380,7 +398,10 @@ export const FriendWithWorkSchema = z.object({
   authors: z.array(z.string()),
   cover_url: z.string().nullable(),
   availability: CopyAvailabilitySchema,
-  /** At home without any open request, offer or loan. */
+  /**
+   * At home without pending offer or active loan, the caller has no open request on it, and no
+   * member declined the caller's request for it in the last 7 days.
+   */
   can_request: z.boolean(),
   /** The caller's own open request / offer / loan of this copy. */
   my_request: z
