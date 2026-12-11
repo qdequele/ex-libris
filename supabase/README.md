@@ -1,0 +1,141 @@
+# Supabase backend
+
+Postgres schema, RLS, RPCs, Auth configuration and the Edge Functions of Ex-libris. The product
+rules (work / edition / copy, households, managed profiles) are in `docs/BRIEF.md`.
+
+```
+config.jsonc          local stack configuration (Auth, functions)
+migrations/           schema, RLS, RPCs, library sync (outbox + triggers)
+seed.sql              local-only settings: Vault secrets of the sync trigger
+templates/otp.html    sign-in email carrying the 6-digit code
+functions/            Edge Functions (Deno): search-token, isbn-lookup, sync-library, _shared/
+tests/database/       pgTAP tests (`supabase test db`)
+tests/functions/      function unit tests (`pnpm test`) and integration tests (`pnpm test:functions`)
+```
+
+## Local run
+
+```sh
+pnpm meili:up                                   # Meilisearch on :7711
+pnpm ingest setup                               # indexes, settings, backend and tenant-parent keys
+cp supabase/functions/.env.example supabase/functions/.env
+supabase start                                  # Postgres, Auth, REST, Studio, Mailpit, Edge Functions
+```
+
+`supabase start` serves the Edge Functions too (they reload on save; a newly imported file of
+`packages/shared` needs a restart: `supabase stop && supabase start`). `supabase functions serve`
+is only needed to see their logs in a terminal. `supabase db reset` re-applies the migrations and
+`seed.sql` (it deletes every local user).
+
+| Service   | URL                                                     |
+| --------- | ------------------------------------------------------- |
+| API       | http://127.0.0.1:54321                                  |
+| Functions | http://127.0.0.1:54321/functions/v1/<name>              |
+| Studio    | http://127.0.0.1:54323                                  |
+| Mailpit   | http://127.0.0.1:54324 (sign-in codes)                  |
+| Postgres  | postgresql://postgres:postgres@127.0.0.1:54322/postgres |
+
+`supabase status` prints the local keys. The app uses the publishable (anon) key only.
+
+### Tests
+
+```sh
+supabase test db        # pgTAP: schema, sign-up trigger, RLS isolation, read rules, sync outbox
+pnpm test               # includes the function unit tests (mocked network, no stack)
+pnpm test:functions     # integration: needs the stack, the functions .env and Meilisearch
+```
+
+The integration tests create throwaway users through the local admin API, read keys from
+`supabase status` and `functions/.env`, and refuse to run against anything but `127.0.0.1`. They
+add and remove one synthetic document (`OL999999990W`) in `exlibris_books`.
+
+`supabase/` is a pnpm workspace package (`@exlibris/supabase`) only for these tests and for `tsc`;
+the functions themselves run on Deno. `types/deno.d.ts` declares the few Deno APIs used so `tsc`
+can check the entry points.
+
+## Environment variables
+
+Edge Functions (`supabase/functions/.env` locally, `supabase secrets set` on a hosted project):
+
+| Variable                  | Used by                    | Local value                           |
+| ------------------------- | -------------------------- | ------------------------------------- |
+| `MEILI_URL`               | isbn-lookup, sync-library  | `http://host.docker.internal:7711`    |
+| `MEILI_PUBLIC_URL`        | search-token (sent to app) | `http://localhost:7711`               |
+| `MEILI_BACKEND_KEY`       | isbn-lookup, sync-library  | printed by `pnpm ingest setup`        |
+| `MEILI_TENANT_PARENT_KEY` | search-token               | printed by `pnpm ingest setup`        |
+| `SYNC_LIBRARY_SECRET`     | sync-library               | `exlibris-local-dev-sync-secret`      |
+| `OPENLIBRARY_URL`         | isbn-lookup (optional)     | `https://openlibrary.org`             |
+| `GOOGLE_BOOKS_URL`        | isbn-lookup (optional)     | `https://www.googleapis.com/books/v1` |
+| `GOOGLE_BOOKS_API_KEY`    | isbn-lookup (optional)     | unset                                 |
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are injected by the runtime.
+The local Meilisearch keys are derived from the development master key of `docker-compose.yml`,
+so `.env.example` can hold them; on any other instance run `pnpm ingest setup` against it and use
+the values it prints. The master key is never used by the functions.
+
+Auth (shell environment of `supabase start`, or the dashboard on a hosted project):
+
+| Variable                              | Purpose                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| `SUPABASE_AUTH_EXTERNAL_APPLE_SECRET` | Apple OAuth secret, only for the web flow; the native flow works without it |
+
+The app (`apps/mobile/.env.local`, see its `.env.example`): `EXPO_PUBLIC_SUPABASE_URL`
+(`http://127.0.0.1:54321`) and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the publishable key of
+`supabase status`). It holds no
+Meilisearch key: it gets the Meilisearch URL and a tenant token from `search-token`.
+
+## Auth
+
+- **Email code.** `supabase.auth.signInWithOtp({ email })` (sign-up allowed), then
+  `supabase.auth.verifyOtp({ email, token, type: 'email' })` with the 6-digit code. The email
+  (`templates/otp.html`, French) carries only `{{ .Token }}`: no link, no deep link. Locally the
+  mail lands in Mailpit.
+- **Sign in with Apple** (native): `supabase.auth.signInWithIdToken({ provider: 'apple', token:
+identityToken, nonce })`. `client_id` in `config.jsonc` is the bundle id
+  `com.qdequele.exlibris`, the audience of the id token. On a hosted project, enable Apple in the
+  dashboard with the same client id (add the Services ID too if a web flow is added later, with
+  `SUPABASE_AUTH_EXTERNAL_APPLE_SECRET`). Apple sign-in cannot be tested on the local stack.
+- **First sign-in.** The `on_auth_user_created` trigger creates the profile (display name from
+  the metadata `display_name`, `full_name` or `name`, else the email's local part), a household
+  "Bibliothèque de <name>", the owner member and sets it as the active household. The app reads
+  everything with `rpc('get_my_context')`.
+
+## Library search and sync
+
+Copies, reads and reviews live in Postgres; `exlibris_library` in Meilisearch is a projection,
+one document per copy, built by `public.library_documents(copy_ids)`.
+
+1. Triggers on `copies`, `reads`, `reviews` and `household_members` add the affected copy ids to
+   `private.library_outbox`.
+2. A statement trigger posts once per transaction, through `pg_net` (after commit), to
+   `sync-library` with the URL and secret stored in Vault (`library_sync_url`,
+   `library_sync_secret`, created by `seed.sql` locally).
+3. `sync-library` claims a batch (`sync_library_claim`: a lease, serialised by an advisory lock,
+   so overlapping drains never take the same copy), rebuilds the documents from the current
+   state, upserts them, deletes the copies that no longer exist, waits for the Meilisearch tasks
+   and acknowledges (`sync_library_ack`). A failed batch is not acknowledged and is claimed again
+   when its lease expires. Rebuilding from the current state makes every drain idempotent.
+4. The app may call `sync-library` itself after a write: with its user token the function drains,
+   then waits until nothing is pending for the user's households (`wait`, default true, ~10 s
+   budget), so a search right after sees the write.
+
+Search: the app calls `search-token`, which returns a Meilisearch tenant token (HS256, signed
+with the tenant parent key, one hour) whose rules allow `exlibris_books` and `exlibris_library`
+restricted to `household_id IN [<the caller's households>]`. The households are read with the
+caller's JWT, never from the request.
+
+## Deploying later
+
+Nothing here has been deployed. On a hosted project:
+
+1. `supabase db push` (migrations), then create the Vault secrets that `seed.sql` creates locally,
+   with the hosted function URL:
+   `select vault.create_secret('https://<ref>.supabase.co/functions/v1/sync-library', 'library_sync_url');`
+   `select vault.create_secret('<random secret>', 'library_sync_secret');`
+2. `pnpm ingest:cloud setup` against the production Meilisearch, then
+   `supabase secrets set MEILI_URL=… MEILI_PUBLIC_URL=… MEILI_BACKEND_KEY=… MEILI_TENANT_PARENT_KEY=… SYNC_LIBRARY_SECRET=<same random secret>`.
+3. `supabase functions deploy search-token isbn-lookup sync-library` (each function has its own
+   `deno.json` import map pointing at `packages/shared`; `sync-library` has `verify_jwt = false`
+   in `config.jsonc`).
+4. Auth: enable the email provider with the 6-digit code template (`templates/otp.html`), and
+   Apple with client id `com.qdequele.exlibris`.

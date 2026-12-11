@@ -282,13 +282,18 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // The app signs in with a 6-digit code typed in the app (no deep link: Expo Go in
+      // development), so the sign-up and sign-in emails carry {{ .Token }}.
+      "template": {
+        "confirmation": {
+          "subject": "Votre code de connexion Ex-libris",
+          "content_path": "./supabase/templates/otp.html"
+        },
+        "magic_link": {
+          "subject": "Votre code de connexion Ex-libris",
+          "content_path": "./supabase/templates/otp.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
@@ -379,9 +384,11 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      // Sign in with Apple, native flow (signInWithIdToken): the id token's audience is the app's
+      // bundle id. The secret is only needed for the web OAuth flow; see supabase/README.md.
       "apple": {
-        "enabled": false,
-        "client_id": "",
+        "enabled": true,
+        "client_id": "com.qdequele.exlibris",
         // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
         "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
         // Overrides the default auth callback URL derived from auth.external_url.
@@ -446,6 +453,14 @@
       "authorization_url_path": "/oauth/consent",
       // Allow dynamic client registration
       "allow_dynamic_registration": false
+    }
+  },
+
+  // Edge Functions. search-token and isbn-lookup keep JWT verification at the gateway;
+  // sync-library is also called by the database trigger (x-sync-secret) and checks users itself.
+  "functions": {
+    "sync-library": {
+      "verify_jwt": false
     }
   },
 
