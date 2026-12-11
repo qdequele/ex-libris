@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { serveFunction } from '../../functions/_shared/http.ts';
 import { MeiliClient } from '../../functions/_shared/meili.ts';
 import { createIsbnLookupHandler } from '../../functions/isbn-lookup/handler.ts';
-import { lookupIsbn, type LookupDeps } from '../../functions/isbn-lookup/lookup.ts';
+import { LIMITS, lookupIsbn, type LookupDeps } from '../../functions/isbn-lookup/lookup.ts';
 import { jsonResponse, mockFetch, type Route } from './mock-fetch.ts';
 
 const fixture = (name: string): unknown =>
@@ -35,7 +35,10 @@ interface Scenario {
   openLibrary?: boolean;
   google?: boolean;
   /** Existing catalogue document returned by GET /documents/:id. */
-  existing?: BookDoc;
+  existing?: unknown;
+  /** Replace the Open Library edition and work fixtures. */
+  editionBody?: unknown;
+  workBody?: unknown;
 }
 
 function setup(scenario: Scenario) {
@@ -49,7 +52,7 @@ function setup(scenario: Scenario) {
     {
       url: /\/indexes\/exlibris_books\/documents\/OL\d+W$/,
       respond: () =>
-        scenario.existing
+        scenario.existing !== undefined
           ? jsonResponse(scenario.existing)
           : jsonResponse({ code: 'document_not_found' }, 404),
     },
@@ -67,14 +70,14 @@ function setup(scenario: Scenario) {
   if (scenario.edition) {
     routes.push({
       url: new RegExp(`^${OL}/isbn/${ISBN}\\.json$`),
-      respond: () => jsonResponse(fixture('ol-edition')),
+      respond: () => jsonResponse(scenario.editionBody ?? fixture('ol-edition')),
     });
   }
   if (scenario.openLibrary) {
     routes.push(
       {
         url: new RegExp(`^${OL}/works/OL1186549W\\.json$`),
-        respond: () => jsonResponse(fixture('ol-work')),
+        respond: () => jsonResponse(scenario.workBody ?? fixture('ol-work')),
       },
       {
         url: new RegExp(`^${OL}/authors/OL124171A\\.json$`),
@@ -159,6 +162,91 @@ describe('isbn-lookup', () => {
     expect(
       mock.calls.some((call) => call.method === 'POST' && call.url.includes('documents?')),
     ).toBe(false);
+  });
+
+  it('only indexes the requested ISBN, not the other ISBNs an edition lists', async () => {
+    const edition = fixture('ol-edition') as Record<string, unknown>;
+    const { deps, mock } = setup({
+      edition: true,
+      openLibrary: true,
+      editionBody: {
+        ...edition,
+        isbn_13: ['9782070360024', '9780306406157', '9781861972712'],
+        isbn_10: ['0306406152'],
+      },
+    });
+    await lookupIsbn(deps, ISBN);
+    const write = mock.calls.find(
+      (call) => call.method === 'POST' && call.url.includes('/documents?primaryKey=id'),
+    );
+    expect(write?.body).toEqual([expect.objectContaining({ isbns: [ISBN] })]);
+  });
+
+  it('appends only the requested ISBN to an existing work, never its other fields', async () => {
+    const edition = fixture('ol-edition') as Record<string, unknown>;
+    const existing = { ...indexedDoc, isbns: ['9780000000002'] };
+    const { deps, mock } = setup({
+      edition: true,
+      openLibrary: true,
+      existing,
+      editionBody: { ...edition, title: 'Vandalisé', isbn_13: [ISBN, '9780306406157'] },
+      workBody: { key: '/works/OL1186549W', title: 'Vandalisé', subjects: ['spam'] },
+    });
+    const result = await lookupIsbn(deps, ISBN);
+    expect(result.book?.title).toBe("L'Étranger");
+    const writes = mock.calls.filter((call) => call.method !== 'GET' && call.url.includes('?'));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.body).toEqual([{ id: 'OL1186549W', isbns: ['9780000000002', ISBN] }]);
+  });
+
+  it('leaves an existing catalogue document it cannot parse untouched', async () => {
+    const { deps, mock } = setup({
+      edition: true,
+      openLibrary: true,
+      existing: { id: 'OL1186549W', title: 42 },
+    });
+    const result = await lookupIsbn(deps, ISBN);
+    expect(result.source).toBe('openlibrary');
+    expect(mock.calls.some((call) => call.method !== 'GET' && call.url.includes('?'))).toBe(false);
+  });
+
+  it('caps oversized Open Library fields before writing to the catalogue', async () => {
+    const edition = fixture('ol-edition') as Record<string, unknown>;
+    const { deps, mock } = setup({
+      edition: true,
+      openLibrary: true,
+      editionBody: {
+        ...edition,
+        languages: [
+          ...Array.from({ length: 50 }, (_, i) => ({
+            key: `/languages/${String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26))}x`,
+          })),
+          { key: '/languages/<script>' },
+        ],
+      },
+      workBody: {
+        key: '/works/OL1186549W',
+        title: `  ${'T'.repeat(10_000)}  `,
+        subtitle: 'S'.repeat(10_000),
+        authors: [{ author: { key: '/authors/OL124171A' } }],
+        subjects: [...Array.from({ length: 500 }, (_, i) => `Sujet ${i}`), 'x'.repeat(10_000)],
+        covers: [-1, 1e300, 12345678],
+        first_publish_date: { year: 1942 },
+      },
+    });
+    const result = IsbnLookupResponseSchema.parse(await lookupIsbn(deps, ISBN));
+    const write = mock.calls.find(
+      (call) => call.method === 'POST' && call.url.includes('/documents?primaryKey=id'),
+    );
+    const [doc] = write?.body as BookDoc[];
+    expect(doc?.title).toHaveLength(LIMITS.title);
+    expect(doc?.subtitle).toHaveLength(LIMITS.subtitle);
+    expect(doc?.subjects).toHaveLength(LIMITS.subjects);
+    expect(doc?.languages).toHaveLength(LIMITS.languages);
+    expect(doc?.languages).not.toContain('<script>');
+    expect(doc?.cover_id).toBe(12345678);
+    expect(doc?.first_publish_year).toBe(1972);
+    expect(result.book?.title).toHaveLength(LIMITS.title);
   });
 
   it('falls back to Google Books metadata when Open Library has no edition', async () => {

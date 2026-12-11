@@ -35,8 +35,22 @@ export const DEFAULT_TIMEOUTS = {
 };
 
 const USER_AGENT = 'ExLibris/0.1 (book catalogue app)';
-const MAX_SUBJECTS = 30;
-const MAX_AUTHORS = 10;
+
+/**
+ * Open Library is publicly editable: what it returns enters the shared catalogue, so every value
+ * is bounded before it is written (and the whole document validated with BookDocSchema).
+ */
+export const LIMITS = {
+  title: 500,
+  subtitle: 500,
+  authors: 10,
+  authorName: 200,
+  languages: 10,
+  subjects: 30,
+  subject: 200,
+  /** ISBNs of one catalogue work: a lookup does not add more once a work holds this many. */
+  isbns: 1000,
+} as const;
 
 // ---------------------------------------------------------------------------------------------
 // Open Library and Google Books payloads (only the fields used)
@@ -105,19 +119,20 @@ async function getJson<T>(
   }
 }
 
-function lastPathSegment(key: string | undefined, pattern: RegExp): string | null {
-  const id = key?.split('/').pop();
+function lastPathSegment(key: unknown, pattern: RegExp): string | null {
+  const id = typeof key === 'string' && key.length <= 100 ? key.split('/').pop() : undefined;
   return id && pattern.test(id) ? id : null;
 }
 
-export function yearOf(date: string | undefined): number | null {
-  const match = date ? /\b(\d{4})\b/.exec(date) : null;
+export function yearOf(date: unknown): number | null {
+  const match = typeof date === 'string' ? /\b(\d{4})\b/.exec(date.slice(0, 100)) : null;
   return match ? Number(match[1]) : null;
 }
 
 function firstCover(...lists: (number[] | undefined)[]): number | null {
   for (const list of lists) {
-    const id = list?.find((value) => Number.isInteger(value) && value > 0);
+    if (!Array.isArray(list)) continue;
+    const id = list.find((value) => Number.isSafeInteger(value) && value > 0);
     if (id !== undefined) return id;
   }
   return null;
@@ -125,6 +140,25 @@ function firstCover(...lists: (number[] | undefined)[]): number | null {
 
 function unique(values: Iterable<string>): string[] {
   return [...new Set(values)];
+}
+
+/** Trimmed, at most `max` characters (code points), or null when empty. */
+export function clip(value: string | null | undefined, max: number): string | null {
+  const trimmed = (value ?? '').trim();
+  if (trimmed === '') return null;
+  const chars = [...trimmed];
+  return chars.length <= max ? trimmed : chars.slice(0, max).join('').trim();
+}
+
+/** Clipped, non-empty, distinct values, at most `maxItems`. */
+function clipList(values: Iterable<unknown>, maxItems: number, maxLength: number): string[] {
+  const out: string[] = [];
+  for (const value of values) {
+    if (out.length >= maxItems) break;
+    const clipped = typeof value === 'string' ? clip(value, maxLength) : null;
+    if (clipped !== null && !out.includes(clipped)) out.push(clipped);
+  }
+  return out;
 }
 
 export function metadataFromHit(hit: BookHit): BookMetadata {
@@ -141,37 +175,47 @@ export function toHit(doc: BookDoc): BookHit {
   return BookHitSchema.parse(doc);
 }
 
-/** Builds a catalogue document from an Open Library edition, its work and its authors. */
+/**
+ * Builds a catalogue document from an Open Library edition, its work and its authors. Only the
+ * requested ISBN is indexed: the other ISBNs an (editable) edition lists are not trusted to belong
+ * to this work. Strings and lists are bounded; null when the result is not a valid BookDoc.
+ */
 export function buildBookDoc(
   isbn: string,
   workId: string,
   edition: OlEdition,
   work: OlWork | null,
   authors: string[],
-): BookDoc {
-  const isbns = unique(
-    [isbn, ...(edition.isbn_13 ?? []), ...(edition.isbn_10 ?? [])]
-      .map((value) => normalizeIsbn(value))
-      .filter((value): value is string => value !== null),
-  );
-  return BookDocSchema.parse({
+): BookDoc | null {
+  const parsed = BookDocSchema.safeParse({
     id: workId,
-    title: (work?.title ?? edition.title ?? '').trim() || isbn,
-    subtitle: work?.subtitle ?? edition.subtitle ?? null,
-    authors,
+    title: clip(work?.title, LIMITS.title) ?? clip(edition.title, LIMITS.title) ?? isbn,
+    subtitle: clip(work?.subtitle, LIMITS.subtitle) ?? clip(edition.subtitle, LIMITS.subtitle),
+    authors: clipList(authors, LIMITS.authors, LIMITS.authorName),
     first_publish_year: yearOf(work?.first_publish_date) ?? yearOf(edition.publish_date),
-    languages: unique(
-      (edition.languages ?? [])
-        .map((language) => language.key?.split('/').pop())
-        .filter((code): code is string => !!code),
+    languages: clipList(
+      (Array.isArray(edition.languages) ? edition.languages : [])
+        .map((language) => language?.key?.split('/').pop())
+        .filter((code): code is string => !!code && /^[a-z]{2,8}$/.test(code)),
+      LIMITS.languages,
+      8,
     ),
-    isbns,
+    isbns: [isbn],
     // Unknown outside the dumps: the next full ingestion computes the real values.
     editions_count: 1,
     cover_id: firstCover(work?.covers, edition.covers),
-    subjects: (work?.subjects ?? []).slice(0, MAX_SUBJECTS),
+    subjects: clipList(
+      Array.isArray(work?.subjects) ? work.subjects : [],
+      LIMITS.subjects,
+      LIMITS.subject,
+    ),
     popularity: 0,
   });
+  if (!parsed.success) {
+    console.warn(`Open Library data for ${workId} does not make a valid catalogue document`);
+    return null;
+  }
+  return parsed.data;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -212,32 +256,41 @@ async function fetchAuthors(
   timeoutMs: number,
 ): Promise<string[]> {
   const names = await Promise.all(
-    keys.slice(0, MAX_AUTHORS).map(async (key) => {
+    keys.slice(0, LIMITS.authors).map(async (key) => {
       const author = await getJson<{ name?: string; personal_name?: string }>(
         deps,
         `${deps.openLibraryUrl}${key}.json`,
         timeoutMs,
         'Open Library author',
       );
-      return (author?.name ?? author?.personal_name ?? '').trim();
+      const name = author?.name ?? author?.personal_name;
+      return typeof name === 'string' ? (clip(name, LIMITS.authorName) ?? '') : '';
     }),
   );
   return unique(names.filter((name) => name !== ''));
 }
 
-/** Adds the work to the catalogue index, or adds the ISBNs to the existing document. */
-async function upsertWork(deps: LookupDeps, doc: BookDoc): Promise<BookDoc> {
+/**
+ * Adds the work to the catalogue index when it is not there. For a work already in the catalogue,
+ * only the requested ISBN is appended to its `isbns`: none of its other fields is ever replaced by
+ * external data. A document that does not parse is left untouched.
+ */
+async function upsertWork(deps: LookupDeps, doc: BookDoc, isbn: string): Promise<BookDoc> {
   const existing = await deps.meili.getDocument<unknown>(BOOKS_INDEX, doc.id);
-  const parsed = existing ? BookDocSchema.safeParse(existing) : null;
-  if (parsed?.success) {
-    const isbns = unique([...parsed.data.isbns, ...doc.isbns]);
-    if (isbns.length !== parsed.data.isbns.length) {
-      await deps.meili.updateDocuments(BOOKS_INDEX, [{ id: doc.id, isbns }]);
-    }
-    return { ...parsed.data, isbns };
+  if (existing === null) {
+    await deps.meili.addDocuments(BOOKS_INDEX, [BookDocSchema.parse(doc)]);
+    return doc;
   }
-  await deps.meili.addDocuments(BOOKS_INDEX, [doc]);
-  return doc;
+  const parsed = BookDocSchema.safeParse(existing);
+  if (!parsed.success) {
+    console.warn(`Catalogue document ${doc.id} does not match BookDocSchema: left untouched`);
+    return doc;
+  }
+  const current = parsed.data;
+  if (current.isbns.includes(isbn) || current.isbns.length >= LIMITS.isbns) return current;
+  const updated = BookDocSchema.parse({ ...current, isbns: [...current.isbns, isbn] });
+  await deps.meili.updateDocuments(BOOKS_INDEX, [{ id: updated.id, isbns: updated.isbns }]);
+  return updated;
 }
 
 async function fromOpenLibrary(
@@ -246,7 +299,10 @@ async function fromOpenLibrary(
   edition: OlEdition,
   timeoutMs: number,
 ): Promise<BookDoc | null> {
-  const workId = lastPathSegment(edition.works?.[0]?.key, /^OL\d+W$/);
+  const workId = lastPathSegment(
+    Array.isArray(edition.works) ? edition.works[0]?.key : undefined,
+    /^OL\d{1,12}W$/,
+  );
   if (!workId) return null;
   const work = await getJson<OlWork>(
     deps,
@@ -256,9 +312,11 @@ async function fromOpenLibrary(
   );
   const authorKeys = unique(
     [
-      ...(work?.authors ?? []).map((entry) => entry.author?.key),
-      ...(edition.authors ?? []).map((entry) => entry.key),
-    ].filter((key): key is string => !!key && /^\/authors\/OL\d+A$/.test(key)),
+      ...(Array.isArray(work?.authors) ? work.authors : []).map((entry) => entry?.author?.key),
+      ...(Array.isArray(edition.authors) ? edition.authors : []).map((entry) => entry?.key),
+    ].filter(
+      (key): key is string => typeof key === 'string' && /^\/authors\/OL\d{1,12}A$/.test(key),
+    ),
   );
   const authors = await fetchAuthors(deps, authorKeys, timeoutMs);
   return buildBookDoc(isbn, workId, edition, work, authors);
@@ -277,14 +335,21 @@ async function fromGoogleBooks(
     'Google Books',
   );
   const info = volumes?.items?.[0]?.volumeInfo;
-  const title = info?.title?.trim();
+  const title = typeof info?.title === 'string' ? clip(info.title, LIMITS.title) : null;
   if (!info || !title) return null;
   const thumbnail = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail ?? null;
   return {
     title,
-    subtitle: info.subtitle?.trim() || null,
-    authors: (info.authors ?? []).map((author) => author.trim()).filter(Boolean),
-    coverUrl: thumbnail ? thumbnail.replace(/^http:\/\//, 'https://') : null,
+    subtitle: typeof info.subtitle === 'string' ? clip(info.subtitle, LIMITS.subtitle) : null,
+    authors: clipList(
+      Array.isArray(info.authors) ? info.authors : [],
+      LIMITS.authors,
+      LIMITS.authorName,
+    ),
+    coverUrl:
+      typeof thumbnail === 'string' && thumbnail.length <= 2048
+        ? thumbnail.replace(/^http:\/\//, 'https://')
+        : null,
     publishedYear: yearOf(info.publishedDate),
   };
 }
@@ -320,7 +385,7 @@ export async function lookupIsbn(deps: LookupDeps, input: string): Promise<IsbnL
     if (doc) {
       let stored = doc;
       try {
-        stored = await upsertWork(deps, doc);
+        stored = await upsertWork(deps, doc, isbn);
       } catch (error) {
         // The answer is still useful without the index write; the next lookup retries it.
         console.error(
