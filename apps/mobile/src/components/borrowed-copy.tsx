@@ -1,18 +1,24 @@
+import type { ReadStatus } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { afterLoanWrite, useMyLoans } from '@/hooks/use-phase3';
+import { afterLoanWrite, useMemberReads, useMyLoans } from '@/hooks/use-phase3';
+import { setReadStatus } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
 import { allLoans, returnLoan } from '@/lib/loans';
 import { loanActions } from '@/lib/loan-state';
+import { queryClient, queryKeys } from '@/lib/query-client';
+import { applyReadStatus, localIsoDate, type ReadRow } from '@/lib/read-status';
+import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
 
 import { BookCover } from './book-cover';
 import { Button } from './button';
 import { loanStateLines, useRespondToLoan } from './copy-loan';
+import { ReadStatusPicker } from './read-status-picker';
 import { StateMessage } from './state-message';
 
 /** Who lent it, for the confirmation. */
@@ -20,7 +26,10 @@ function lenderOf(loan: { lender_name: string | null }): string {
   return loan.lender_name ?? strings.notifications.yourFriend;
 }
 
-/** A copy lent to me: what it is, who lent it, until when. Not editable: it is not mine. */
+/**
+ * A copy lent to me: what it is, who lent it, until when. Not editable, it is not mine, except
+ * the active profile's reading status: reads attach to the work, not to the copy.
+ */
 export function BorrowedCopy({ loanId }: { loanId: string }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -31,6 +40,27 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
     onSuccess: () => router.back(),
     onSettled: () => afterLoanWrite(),
     onError: (error) => Alert.alert(errorMessage(error)),
+  });
+
+  const { activeMember, me } = useHousehold();
+  const readsKey = queryKeys.memberReads(activeMember.id);
+  const reads = useMemberReads(activeMember.id);
+  const readMutation = useMutation({
+    mutationFn: ({ workKey, status }: { workKey: string; status: ReadStatus | null }) =>
+      setReadStatus(activeMember.id, workKey, status),
+    onMutate: async ({ workKey, status }) => {
+      await queryClient.cancelQueries({ queryKey: readsKey });
+      const previous = queryClient.getQueryData<ReadRow[]>(readsKey);
+      queryClient.setQueryData<ReadRow[]>(readsKey, (current) =>
+        applyReadStatus(current ?? [], activeMember.id, workKey, status, localIsoDate(new Date())),
+      );
+      return { previous };
+    },
+    onError: (error, _variables, context) => {
+      queryClient.setQueryData(readsKey, context?.previous);
+      Alert.alert(errorMessage(error));
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: readsKey }),
   });
 
   if (loans.isPending) return <StateMessage message={strings.common.loading} loading />;
@@ -47,6 +77,13 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
   const loan = allLoans(loans.data).find((item) => item.id === loanId);
   if (!loan) return <StateMessage message={strings.copy.notFound} />;
   const actions = loanActions(loan, 'borrower');
+  const workKey = loan.book.work_key;
+  const myRead = workKey
+    ? (reads.data?.find(
+        (read) => read.work_key === workKey && read.member_id === activeMember.id,
+      ) ?? null)
+    : null;
+  const activeName = activeMember.id === me.id ? strings.profiles.you : activeMember.display_name;
 
   return (
     <ScrollView
@@ -66,6 +103,18 @@ export function BorrowedCopy({ loanId }: { loanId: string }) {
           {loan.book.authors.length > 0 ? loan.book.authors.join(', ') : strings.book.unknownAuthor}
         </Text>
       </View>
+      {workKey && reads.isSuccess ? (
+        <View style={[styles.section, { borderTopColor: colors.rule }]}>
+          <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
+            {strings.copy.yourReading(activeName)}
+          </Text>
+          <ReadStatusPicker
+            status={myRead?.status ?? null}
+            finishedAt={myRead?.finished_at ?? null}
+            onChange={(status) => readMutation.mutate({ workKey, status })}
+          />
+        </View>
+      ) : null}
       <View style={[styles.section, { borderTopColor: colors.rule }]}>
         <Text style={[typography.kicker, { color: colors.wood }]} accessibilityRole="header">
           {strings.loan.section}

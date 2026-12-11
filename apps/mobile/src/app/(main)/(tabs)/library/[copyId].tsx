@@ -9,8 +9,8 @@ import { Avatar } from '@/components/avatar';
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { BorrowedCopy } from '@/components/borrowed-copy';
-import { Chip } from '@/components/chip';
 import { CopyLoanSection, ProvenanceTimeline } from '@/components/copy-loan';
+import { ReadStatusPicker } from '@/components/read-status-picker';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
@@ -28,8 +28,6 @@ import { applyReadStatus, localIsoDate, withReadStatus, type ReadRow } from '@/l
 import { useHousehold } from '@/providers/household';
 import { formatDate, strings } from '@/strings';
 import { hairline, radius, spacing, typography, useColors } from '@/theme';
-
-const READ_STATUSES: ReadStatus[] = ['to_read', 'reading', 'read'];
 
 /** "Fiche exemplaire": one physical copy, its location and the household's reading statuses. */
 export default function CopyRoute() {
@@ -180,35 +178,11 @@ function CopyScreen({ copyId }: { copyId: string }) {
       </View>
 
       <Section title={strings.copy.yourReading(activeName)}>
-        <View style={styles.statusRow}>
-          {READ_STATUSES.map((status) => (
-            <Chip
-              key={status}
-              label={strings.readStatus[status]}
-              selected={myRead?.status === status}
-              onPress={() =>
-                workKey &&
-                readMutation.mutate({
-                  workKey,
-                  status: myRead?.status === status ? null : status,
-                })
-              }
-            />
-          ))}
-        </View>
-        {myRead?.status === 'read' && myRead.finished_at ? (
-          <Text style={[typography.meta, { color: colors.inkMuted }]}>
-            {strings.readStatus.readOn(formatDate(myRead.finished_at))}
-          </Text>
-        ) : null}
-        {myRead ? (
-          <Button
-            label={strings.readStatus.clear}
-            variant="plain"
-            style={styles.leading}
-            onPress={() => workKey && readMutation.mutate({ workKey, status: null })}
-          />
-        ) : null}
+        <ReadStatusPicker
+          status={myRead?.status ?? null}
+          finishedAt={myRead?.finished_at ?? null}
+          onChange={(status) => workKey && readMutation.mutate({ workKey, status })}
+        />
       </Section>
 
       <Section title={strings.copy.householdReadings}>
@@ -408,15 +382,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingTop: spacing.lg,
     borderTopWidth: hairline,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  leading: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 0,
   },
   member: {
     flexDirection: 'row',

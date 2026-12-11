@@ -671,7 +671,8 @@ export const strings = {
     decline: 'Refuser',
     declineTitle: 'Refuser ?',
     someone: 'quelqu’un',
-    readOnly: 'Ce livre appartient à une autre bibliothèque : tu ne peux pas le modifier.',
+    readOnly:
+      'Ce livre appartient à une autre bibliothèque : tu peux noter ta lecture, pas le modifier.',
     shareAgain: 'Renvoyer le lien',
   },
   provenance: {

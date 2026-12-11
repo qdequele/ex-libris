@@ -6,6 +6,7 @@ import { fetchMyInvites } from '@/lib/invites';
 import { countCopiesByHousehold, fetchFriends, setActiveHousehold } from '@/lib/libraries';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
 import { allLoans, fetchMyLoans } from '@/lib/loans';
+import { fetchReads } from '@/lib/library';
 import { fetchNotifications } from '@/lib/notifications';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { resetSearchClient } from '@/lib/search';
@@ -45,6 +46,18 @@ export function useMyLoans() {
       query.state.data && allLoans(query.state.data).some((loan) => loan.status === 'pending')
         ? PENDING_LOAN_POLL_MS
         : false,
+  });
+}
+
+/**
+ * Every read of the profile. Reads attach to a work and a profile, so this is where the status of
+ * a book lent to me lives (the lender's index only carries their own library's reads).
+ */
+export function useMemberReads(memberId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.memberReads(memberId),
+    queryFn: ({ signal }) => fetchReads([memberId], undefined, signal),
+    enabled,
   });
 }
 
