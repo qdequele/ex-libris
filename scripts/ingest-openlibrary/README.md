@@ -6,7 +6,7 @@ Builds the world catalogue index `exlibris_books` from the [Open Library dumps](
 ```sh
 pnpm ingest download            # ~17.6 GB of .gz into data/openlibrary/
 pnpm ingest build               # DuckDB → data/build/books.parquet
-pnpm ingest setup               # index, settings, search-only key
+pnpm ingest setup               # indexes, settings, Edge Functions keys
 pnpm ingest push --limit 500000 # the 500k most-edited works
 pnpm ingest all                 # the four steps above
 pnpm ingest --help
@@ -21,7 +21,7 @@ and `MEILI_ADMIN_KEY` come from the root `.env`.
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `download [--date YYYY-MM-DD\|latest]`                           | Follows the redirect of `openlibrary.org/data/ol_dump_{authors,works,editions}_latest.txt.gz` to the dated file on archive.org and downloads it to `data/openlibrary/ol_dump_<kind>_<date>.txt.gz`.                                                                                                                                          | A file whose size equals the remote `Content-Length` is skipped; a shorter one is continued with an HTTP Range request (5 attempts). |
 | `build [--force] [--memory-limit 12GB] [--threads n]`            | Transforms the three dumps of the latest date present on disk (or `--date`) into `data/build/books.parquet`, ordered by `editions_count DESC, id`. Prints row counts, timings and final statistics.                                                                                                                                          | Per step, see below.                                                                                                                 |
-| `setup [--index exlibris_books]`                                 | Creates the index (primary key `id`) if missing, applies `BOOKS_SETTINGS` (only what differs), creates or reuses the app's search-only key, prints the URL and the key.                                                                                                                                                                      | Idempotent.                                                                                                                          |
+| `setup [--index exlibris_books]`                                 | Creates the catalogue index and `exlibris_library` (primary key `id`) if missing, applies `BOOKS_SETTINGS` and `LIBRARY_SETTINGS` (only what differs), creates or reuses the backend key and the tenant-token parent key, deletes the Phase 0 app search key, prints the URL and the key values.                                             | Idempotent.                                                                                                                          |
 | `push [--index exlibris_books] [--limit N] [--batch-size 10000]` | Streams the parquet file in order and adds the documents in batches (also cut at 30 MB). At most 3 batches are enqueued and unconfirmed at once; every task must end `succeeded`, otherwise the command stops with Meilisearch's error. The first batch is validated document by document against `BookDocSchema`, then one document in 500. | Checkpoint below.                                                                                                                    |
 | `all`                                                            | `download`, `build`, `setup`, `push` (all options apply).                                                                                                                                                                                                                                                                                    | Each part does.                                                                                                                      |
 
@@ -97,11 +97,18 @@ pnpm ingest:cloud setup
 pnpm ingest:cloud push --limit 500000
 ```
 
-`setup` needs the master key: it creates the app's search key. The checkpoint is keyed by URL, so
-pushes to different instances do not interfere. The search key has a fixed uid (`SEARCH_KEY` in
-`src/settings.ts`); its value is derived from that instance's master key, so `setup` prints the
-value to configure in the app for that instance. The instance is shared with other projects: the
-key only gives access to `exlibris_books`.
+`setup` needs the master key: it creates two keys with fixed uids (`MEILI_KEYS` in
+`packages/shared/src/meili.ts`), both limited to the `exlibris_*` indexes (the instance is shared
+with other projects):
+
+- `MEILI_BACKEND_KEY`: documents, indexes, settings and tasks; used by the Edge Functions instead
+  of the master key.
+- `MEILI_TENANT_PARENT_KEY`: search only; signs the tenant tokens of the `search-token` function.
+
+A key's value is derived from the instance's master key and its uid, so `setup` prints the values
+to set as Edge Functions secrets for that instance (see `supabase/README.md`). The app holds no
+key any more: the Phase 0 search key is deleted by `setup`. The checkpoint is keyed by URL, so
+pushes to different instances do not interfere.
 
 ## Tests
 

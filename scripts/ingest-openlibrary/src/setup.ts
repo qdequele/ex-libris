@@ -1,6 +1,12 @@
-import type { Key, Meilisearch } from 'meilisearch';
+import { LEGACY_APP_SEARCH_KEY_UID, LIBRARY_INDEX, MEILI_KEYS } from '@exlibris/shared';
+import type { Key, Meilisearch, Settings } from 'meilisearch';
 import { createClient, isNotFound, waitSucceeded, type MeiliConfig } from './meili.ts';
-import { BOOKS_SETTINGS, SEARCH_KEY, settingsDiff, withPopularityRule } from './settings.ts';
+import {
+  BOOKS_SETTINGS,
+  LIBRARY_SETTINGS_FOR_SETUP,
+  settingsDiff,
+  withPopularityRule,
+} from './settings.ts';
 
 async function ensureIndex(client: Meilisearch, uid: string): Promise<void> {
   try {
@@ -19,53 +25,96 @@ async function ensureIndex(client: Meilisearch, uid: string): Promise<void> {
   }
 }
 
-async function applySettings(client: Meilisearch, uid: string): Promise<void> {
+async function applySettings(
+  client: Meilisearch,
+  uid: string,
+  desiredFor: (current: Settings) => Settings,
+): Promise<void> {
   const index = client.index(uid);
   const current = await index.getSettings();
-  const desired = {
-    ...BOOKS_SETTINGS,
-    rankingRules: withPopularityRule(current.rankingRules ?? []),
-  };
+  const desired = desiredFor(current);
   const diff = settingsDiff(current, desired);
   const changed = Object.keys(diff);
   if (changed.length === 0) {
-    console.log(`• settings: up to date`);
+    console.log(`• settings of "${uid}": up to date`);
     return;
   }
-  console.log(`• settings: updating ${changed.join(', ')} (may re-index existing documents)…`);
+  console.log(
+    `• settings of "${uid}": updating ${changed.join(', ')} (may re-index existing documents)…`,
+  );
   const task = await index.updateSettings(diff);
   await waitSucceeded(client, task.taskUid, `Updating the settings of "${uid}"`);
-  console.log(`• settings: applied (ranking rules: ${desired.rankingRules.join(', ')})`);
+  console.log(`• settings of "${uid}": applied`);
 }
 
-async function ensureSearchKey(client: Meilisearch): Promise<Key> {
+type KeySpec = (typeof MEILI_KEYS)[keyof typeof MEILI_KEYS];
+
+/** Creates the key with its fixed uid, or checks the existing one (actions and indexes are immutable). */
+async function ensureKey(client: Meilisearch, spec: KeySpec): Promise<Key> {
   try {
-    const key = await client.getKey(SEARCH_KEY.uid);
+    const key = await client.getKey(spec.uid);
     const matches =
-      key.actions.join() === SEARCH_KEY.actions.join() &&
-      key.indexes.join() === SEARCH_KEY.indexes.join() &&
+      [...key.actions].sort().join() === [...spec.actions].sort().join() &&
+      [...key.indexes].sort().join() === [...spec.indexes].sort().join() &&
       key.expiresAt === null;
     console.log(
-      `• search key "${key.name}": exists${matches ? '' : ' (WARNING: actions/indexes/expiry differ from the expected ones)'}`,
+      `• key "${key.name}": exists${matches ? '' : ' (WARNING: actions/indexes/expiry differ from the expected ones; delete it and re-run setup)'}`,
     );
     return key;
   } catch (error) {
     if (!isNotFound(error)) throw error;
     const key = await client.createKey({
-      ...SEARCH_KEY,
-      actions: [...SEARCH_KEY.actions],
-      indexes: [...SEARCH_KEY.indexes],
+      uid: spec.uid,
+      name: spec.name,
+      description: spec.description,
+      actions: [...spec.actions],
+      indexes: [...spec.indexes],
+      expiresAt: null,
     });
-    console.log(`• search key "${key.name}": created`);
+    console.log(`• key "${key.name}": created`);
     return key;
   }
 }
 
-export async function setup(config: MeiliConfig, indexUid: string): Promise<void> {
+/** The Phase 0 static search key embedded in the app is replaced by tenant tokens. */
+async function deleteLegacySearchKey(client: Meilisearch): Promise<void> {
+  try {
+    await client.deleteKey(LEGACY_APP_SEARCH_KEY_UID);
+    console.log(
+      '• legacy app search key: deleted (the app now searches with tenant tokens from the search-token function)',
+    );
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+    console.log('• legacy app search key: absent');
+  }
+}
+
+/**
+ * Creates the catalogue index (`booksIndex`) and the library index with their settings, the
+ * backend key of the Edge Functions and the parent key of the tenant tokens. Prints the key
+ * values and where they go; never prints the master key.
+ */
+export async function setup(config: MeiliConfig, booksIndex: string): Promise<void> {
   const client = createClient(config);
-  await ensureIndex(client, indexUid);
-  await applySettings(client, indexUid);
-  const key = await ensureSearchKey(client);
+  await ensureIndex(client, booksIndex);
+  await applySettings(client, booksIndex, (current) => ({
+    ...BOOKS_SETTINGS,
+    rankingRules: withPopularityRule(current.rankingRules ?? []),
+  }));
+  await ensureIndex(client, LIBRARY_INDEX);
+  await applySettings(client, LIBRARY_INDEX, () => LIBRARY_SETTINGS_FOR_SETUP);
+
+  const backend = await ensureKey(client, MEILI_KEYS.backend);
+  const tenantParent = await ensureKey(client, MEILI_KEYS.tenantParent);
+  await deleteLegacySearchKey(client);
+
   console.log(`\nMeilisearch URL: ${config.url}`);
-  console.log(`Search key (${SEARCH_KEY.indexes.join(', ')}): ${key.key}`);
+  console.log(
+    'Edge Functions secrets (supabase/functions/.env locally, `supabase secrets set` remotely):',
+  );
+  console.log(`  MEILI_BACKEND_KEY=${backend.key}`);
+  console.log(`  MEILI_TENANT_PARENT_KEY=${tenantParent.key}`);
+  console.log(
+    'The app holds no Meilisearch key: it gets a tenant token from the search-token function.',
+  );
 }
