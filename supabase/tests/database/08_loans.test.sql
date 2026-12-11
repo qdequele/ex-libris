@@ -119,7 +119,7 @@ select is(
   'Fred', 'copy_borrowers gives the borrower of her copy');
 select public.create_household('Maison de campagne');
 select throws_ok(
-  format('update public.copies set household_id = (select id from public.households where name = ''Maison de campagne'') where id = %L', current_setting('test.x')),
+  format('select public.move_copy(%L, (select id from public.households where name = ''Maison de campagne''))', current_setting('test.x')),
   'PT409', 'copy_not_available', 'a lent copy does not change library');
 select throws_ok(format('select public.cancel_loan(%L)', current_setting('test.loan1')), 'PT409', 'invalid_loan_state', 'an active loan cannot be cancelled');
 

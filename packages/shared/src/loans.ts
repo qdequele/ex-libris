@@ -93,7 +93,14 @@ export const MyLoansSchema = z.object({
 });
 export type MyLoans = z.infer<typeof MyLoansSchema>;
 
-export const COPY_EVENT_TYPES = ['added', 'lent', 'returned', 'given', 'received'] as const;
+export const COPY_EVENT_TYPES = [
+  'added',
+  'lent',
+  'returned',
+  'given',
+  'received',
+  'moved',
+] as const;
 export const CopyEventTypeSchema = z.enum(COPY_EVENT_TYPES);
 export type CopyEventType = z.infer<typeof CopyEventTypeSchema>;
 
