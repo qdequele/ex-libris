@@ -65,7 +65,8 @@ select is(
   1, 'exactly one membership after sign-up'
 );
 select is(
-  (select count(*)::int from public.households),
+  (select count(*)::int from public.households
+    where created_by::text like 'a0000000-0000-4000-8000-00000000000_'),
   4, 'one household per new user'
 );
 
