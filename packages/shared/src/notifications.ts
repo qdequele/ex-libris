@@ -27,6 +27,12 @@ export const NOTIFICATION_TYPES = [
    * side alone for a loan to a name). Overdue: once, then weekly.
    */
   'return_reminder',
+  /** Someone asks to be my friend (`respond_to_friend_request`). */
+  'friend_request',
+  /** My friend request was accepted. */
+  'friend_accepted',
+  /** A friend asks to borrow a book of one of my libraries (every account member is told). */
+  'loan_requested',
 ] as const;
 export const NotificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof NotificationTypeSchema>;
@@ -82,6 +88,20 @@ export const NotificationPayloadSchemas = {
     borrower_name: z.string().nullable(),
     /** Set when the reminder goes to the lender side (overdue loans only). */
     to_lender: z.boolean(),
+  }),
+  friend_request: z.object({
+    from_user_id: z.guid(),
+    from_name: z.string().nullable(),
+  }),
+  friend_accepted: z.object({
+    by_user_id: z.guid(),
+    by_name: z.string().nullable(),
+  }),
+  loan_requested: z.object({
+    loan_id: z.guid(),
+    by_name: z.string().nullable(),
+    book_title: z.string().nullable(),
+    household_name: z.string().nullable(),
   }),
 } as const satisfies Record<NotificationType, z.ZodType>;
 
@@ -161,6 +181,21 @@ export function notificationText(
       return {
         title: 'Livre rendu',
         body: `${quote(payload.book_title)} est marqué comme rendu par ${who(payload.by_name, 'ton ami')}.`,
+      };
+    case 'friend_request':
+      return {
+        title: "Demande d'ami",
+        body: `${who(payload.from_name)} veut devenir ton ami.`,
+      };
+    case 'friend_accepted':
+      return {
+        title: 'Nouvel ami',
+        body: `${who(payload.by_name)} a accepté ta demande d'ami.`,
+      };
+    case 'loan_requested':
+      return {
+        title: "Demande d'emprunt",
+        body: `${who(payload.by_name)} aimerait t'emprunter ${quote(payload.book_title)}.`,
       };
     case 'return_reminder': {
       const book = quote(payload.book_title);

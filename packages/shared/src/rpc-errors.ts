@@ -26,12 +26,23 @@ export const RPC_ERROR_STATUS = {
   cannot_remove_self: 400,
   invalid_push_token: 400,
   invalid_platform: 400,
+  invalid_library_visibility: 400,
+  // Phase 4
+  invalid_query: 400,
+  invalid_visibility: 400,
+  invalid_work_key: 400,
+  invalid_rating: 400,
+  invalid_comment: 400,
+  empty_review: 400,
+  own_copy: 400,
   // 404
   household_not_found: 404,
   member_not_found: 404,
   invite_not_found: 404,
   loan_not_found: 404,
   copy_not_found: 404,
+  user_not_found: 404,
+  friend_request_not_found: 404,
   // 409
   owner_must_transfer: 409,
   copy_not_available: 409,

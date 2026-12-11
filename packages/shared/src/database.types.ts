@@ -294,6 +294,7 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: string | null;
+          friends_visibility: string;
           id: string;
           name: string;
         };
@@ -301,12 +302,14 @@ export type Database = {
         Insert: {
           created_at?: string;
           created_by?: string | null;
+          friends_visibility?: string;
           id?: string;
           name: string;
         };
         Update: {
           created_at?: string;
           created_by?: string | null;
+          friends_visibility?: string;
           id?: string;
           name?: string;
         };
@@ -520,6 +523,7 @@ export type Database = {
           active_household_id: string | null;
           avatar_url: string | null;
           created_at: string;
+          discoverable: boolean;
           display_name: string;
           id: string;
           library_visibility: string;
@@ -531,6 +535,7 @@ export type Database = {
           active_household_id?: string | null;
           avatar_url?: string | null;
           created_at?: string;
+          discoverable?: boolean;
           display_name: string;
           id: string;
           library_visibility?: string;
@@ -541,6 +546,7 @@ export type Database = {
           active_household_id?: string | null;
           avatar_url?: string | null;
           created_at?: string;
+          discoverable?: boolean;
           display_name?: string;
           id?: string;
           library_visibility?: string;
@@ -620,29 +626,38 @@ export type Database = {
       };
       reviews: {
         Row: {
+          authors_snapshot: string[];
           comment: string | null;
+          cover_url_snapshot: string | null;
           created_at: string;
           member_id: string;
           rating: number | null;
+          title_snapshot: string | null;
           updated_at: string;
           visibility: string;
           work_key: string;
         };
         ComputedFields: never;
         Insert: {
+          authors_snapshot?: string[];
           comment?: string | null;
+          cover_url_snapshot?: string | null;
           created_at?: string;
           member_id: string;
           rating?: number | null;
+          title_snapshot?: string | null;
           updated_at?: string;
           visibility?: string;
           work_key: string;
         };
         Update: {
+          authors_snapshot?: string[];
           comment?: string | null;
+          cover_url_snapshot?: string | null;
           created_at?: string;
           member_id?: string;
           rating?: number | null;
+          title_snapshot?: string | null;
           updated_at?: string;
           visibility?: string;
           work_key?: string;
@@ -1001,7 +1016,9 @@ export type Database = {
         };
       };
       borrowed_copy: { Args: { p_copy_id: string }; Returns: Json };
+      cancel_friend_request: { Args: { p_user_id: string }; Returns: boolean };
       cancel_loan: { Args: { p_loan_id: string }; Returns: Json };
+      cancel_loan_request: { Args: { p_loan_id: string }; Returns: Json };
       commit_scan_session: {
         Args: { p_decisions?: Json; p_location?: string; p_session_id: string };
         Returns: Json;
@@ -1023,6 +1040,7 @@ export type Database = {
         Returns: {
           created_at: string;
           created_by: string | null;
+          friends_visibility: string;
           id: string;
           name: string;
         };
@@ -1054,6 +1072,14 @@ export type Database = {
       };
       delete_household: { Args: { p_household_id: string }; Returns: Json };
       delete_managed_profile: { Args: { p_member_id: string }; Returns: undefined };
+      delete_review: { Args: { p_member_id: string; p_work_key: string }; Returns: boolean };
+      friend_libraries: { Args: { p_user_id: string }; Returns: Json };
+      friend_library_copies: {
+        Args: { p_household_id: string; p_limit?: number; p_offset?: number; p_query?: string };
+        Returns: Json;
+      };
+      friend_profile: { Args: { p_user_id: string }; Returns: Json };
+      friends_with_work: { Args: { p_work_key: string }; Returns: Json };
       get_my_context: { Args: Record<PropertyKey, never>; Returns: Json };
       leave_household: { Args: { p_household_id: string }; Returns: Json };
       lend_copy: {
@@ -1097,6 +1123,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      my_friend_requests: { Args: Record<PropertyKey, never>; Returns: Json };
       my_friends: { Args: Record<PropertyKey, never>; Returns: Json };
       my_household_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       my_invites: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -1145,8 +1172,23 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      request_loan: {
+        Args: {
+          p_copy_id?: string;
+          p_household_id?: string;
+          p_note?: string;
+          p_to_household_id?: string;
+          p_work_key?: string;
+        };
+        Returns: Json;
+      };
+      respond_to_friend_request: { Args: { p_accept: boolean; p_user_id: string }; Returns: Json };
       respond_to_loan: {
         Args: { p_accept: boolean; p_household_id?: string; p_loan_id: string };
+        Returns: Json;
+      };
+      respond_to_loan_request: {
+        Args: { p_accept: boolean; p_due_date?: string; p_loan_id: string };
         Returns: Json;
       };
       return_loan: { Args: { p_loan_id: string }; Returns: Json };
@@ -1163,12 +1205,15 @@ export type Database = {
         Args: { p_error: string; p_photo_id: string; p_run?: Json; p_run_id: string };
         Returns: Json;
       };
+      search_people: { Args: { p_query: string }; Returns: Json };
+      send_friend_request: { Args: { p_user_id: string }; Returns: Json };
       set_active_household: {
         Args: { p_household_id: string };
         Returns: {
           active_household_id: string | null;
           avatar_url: string | null;
           created_at: string;
+          discoverable: boolean;
           display_name: string;
           id: string;
           library_visibility: string;
@@ -1181,6 +1226,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_household_friends_visibility: {
+        Args: { p_household_id: string; p_visibility: string };
+        Returns: Json;
       };
       set_read_status: {
         Args: {
@@ -1230,6 +1279,7 @@ export type Database = {
       update_my_profile: {
         Args: {
           p_avatar_url?: string;
+          p_discoverable?: boolean;
           p_display_name?: string;
           p_library_visibility?: string;
           p_onboarded?: boolean;
@@ -1238,6 +1288,7 @@ export type Database = {
           active_household_id: string | null;
           avatar_url: string | null;
           created_at: string;
+          discoverable: boolean;
           display_name: string;
           id: string;
           library_visibility: string;
@@ -1251,6 +1302,20 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      upsert_review: {
+        Args: {
+          p_authors?: string[];
+          p_comment?: string;
+          p_cover_url?: string;
+          p_member_id: string;
+          p_private?: boolean;
+          p_rating?: number;
+          p_title?: string;
+          p_work_key: string;
+        };
+        Returns: Json;
+      };
+      work_reviews: { Args: { p_work_key: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

@@ -9,12 +9,17 @@ export const LoanTypeSchema = z.enum(LOAN_TYPES);
 export type LoanType = z.infer<typeof LoanTypeSchema>;
 
 /**
+ * - borrow request (Phase 4): `requested` (a friend asks the owning library, `request_loan`) →
+ *   `active` (a member of that library accepts, `respond_to_loan_request`) / `declined` /
+ *   `cancelled` (the borrower withdraws it, `cancel_loan_request`, or it is no longer visible:
+ *   unfriended, library made private). A request is the copy's open loan.
  * - loan: `pending` (offered to a friend or by invite) → `active` (accepted) → `returned`;
  *   `pending` → `declined` (recipient) or `cancelled` (lender).
  * - gift: `pending` → `completed` (accepted: the copy moved) / `declined` / `cancelled`.
  * - to a name (someone without the app): a loan starts `active`, a gift is `completed` at once.
  */
 export const LOAN_STATUSES = [
+  'requested',
   'pending',
   'active',
   'returned',
@@ -47,7 +52,10 @@ export const LoanSchema = z.object({
   from_household_id: z.guid(),
   /** The lender's library ("Bibliothèque de Quentin"). */
   from_household_name: z.string().nullable(),
-  /** Who lent it (the user who called `lend_copy`). */
+  /**
+   * Who lent it (the user who called `lend_copy`, or who accepted a borrow request; null while
+   * `requested`).
+   */
   lender_user_id: z.guid().nullable(),
   lender_name: z.string().nullable(),
   /** The recipient with the app (null for a name, or an invite not accepted yet). */
@@ -80,9 +88,10 @@ export type LendCopyResult = z.infer<typeof LendCopyResultSchema>;
 
 /**
  * `my_loans()`:
- * - `lent`: pending and active loans / gifts of the caller's libraries (newest first);
- * - `borrowed`: pending offers to the caller (to accept or decline) and active loans to the
- *   caller or to one of their libraries ("Prêtés par mes amis");
+ * - `lent`: requested, pending and active loans / gifts of the caller's libraries (newest
+ *   first; `requested`: a friend asks, answer with `respond_to_loan_request`);
+ * - `borrowed`: the caller's own requests, pending offers to the caller (to accept or decline)
+ *   and active loans to the caller or to one of their libraries ("Prêtés par mes amis");
  * - `history`: ended ones on either side (returned, completed, cancelled, declined), at most 100,
  *   most recently ended first.
  */

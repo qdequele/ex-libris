@@ -207,6 +207,52 @@ schemas of every result are in `packages/shared/src` (`invites.ts`, `loans.ts`,
   `exlibris_return_reminders` (08:00 UTC: due tomorrow to the borrower; overdue to the borrower
   and the lender side, once then weekly, by `last_reminder_on`).
 
+## Social (Phase 4)
+
+Migrations `20261211190000_phase4_friends.sql`, `…190100_phase4_visibility_reviews.sql` and
+`…190200_phase4_borrow_requests.sql`; their header comments list the RPCs and error codes. Zod
+schemas in `packages/shared/src/household.ts` (Phase 4 section), `loans.ts` (status
+`requested`), `notifications.ts` (`friend_request`, `friend_accepted`, `loan_requested`).
+
+- Friends by name: `search_people(p_query)` (2 to 50 characters, a word of the display name
+  starts with it, accents and case ignored, 20 at most; `user_id`, `display_name`, `avatar_url`,
+  `relation`). A person with `profiles.discoverable = false` (`update_my_profile(p_discoverable)`)
+  is found by their friends only. Requests: `send_friend_request`, `respond_to_friend_request`,
+  `cancel_friend_request`, `my_friend_requests`; a declined request cannot be resent for 30 days.
+  Throttles in `private.rate_events`: 60 searches per 10 minutes, 20 friend requests and 20
+  borrow requests per day (`too_many_attempts`, PT429). These RPCs write: call them with POST
+  (`read_only_transaction`, 405, on GET).
+- What friends see. A library (`households.friends_visibility`, owner only through
+  `set_household_friends_visibility`, default `friends`; libraries with a member whose
+  `library_visibility` was `private` were migrated to `private`) is visible to the friends of its
+  account members. A person's reads and reviews (`profiles.library_visibility`: `friends` /
+  `public` shared, `private` not) are visible to their friends; managed profiles' never.
+
+  | Friend can see                                                               | Friend never sees                                                            |
+  | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+  | Library name, copy counts (`friend_libraries`)                               | Location, provenance, loans, borrowers                                       |
+  | Per copy: title, authors, http cover URL, work key, `available` / `lent`     | Storage paths (custom covers, scans)                                         |
+  | The library's members who are their own friends                              | Other members' names, managed profiles                                       |
+  | Works read and non-private reviews of a friend who shares (`friend_profile`) | Reading statuses of a library, children's reads and reviews, private reviews |
+  | Their friends' reviews of a work (`work_reviews`)                            | `rating_avg` of another library                                              |
+
+  Friends' copies are searched in Postgres (`friend_library_copies`, `ilike` on title and
+  authors, paginated, 100 per page at most), not in Meilisearch: the tenant token still covers
+  the caller's libraries and their borrowed copies only. Enough for libraries of a few thousand
+  books; an index of friends' copies would be the next step.
+
+- Reviews: `upsert_review` (rating 1–5 and/or comment ≤ 2000 characters, `p_private`), with a
+  snapshot of the book (from a copy of the member's library, else the arguments);
+  `delete_review`; `work_reviews(p_work_key)` = my libraries' reviews + one per friend.
+- Borrowing from a friend: `friends_with_work(p_work_key)` lists the copies of the work in the
+  libraries I see as a friend's, with `availability`, `can_request` and my own open request;
+  `request_loan(p_copy_id | p_household_id + p_work_key, p_note?, p_to_household_id?)` creates a
+  loan `requested` (the copy's open loan), every account member of the owning library gets
+  `loan_requested`; one of them `respond_to_loan_request(p_loan_id, p_accept, p_due_date?)`
+  (accepted: `active`, they are the lender, the borrower gets `loan_accepted`; declined:
+  `loan_declined`); the borrower may `cancel_loan_request`. Unfriending or making the library
+  private cancels the requests no longer visible; active loans survive.
+
 ## Shelf scan and photo search
 
 Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; matching
