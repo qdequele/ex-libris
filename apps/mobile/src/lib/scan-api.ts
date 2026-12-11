@@ -1,5 +1,6 @@
 import {
   CommitScanSessionResultSchema,
+  FUNCTION_NAMES,
   PhotoSearchResponseSchema,
   SCANS_BUCKET,
   ScanItemSchema,
@@ -30,8 +31,6 @@ import { supabase } from './supabase';
  * tables' Phase 2 columns, so the queries go through an untyped view of the client.
  */
 const db = supabase as unknown as SupabaseClient<any, 'public', 'public'>;
-
-export const SCAN_FUNCTIONS = { scanShelf: 'scan-shelf', photoSearch: 'photo-search' } as const;
 
 /** Postgres unique violation: the row is already there (a retried insert). */
 const UNIQUE_VIOLATION = '23505';
@@ -179,7 +178,7 @@ export async function uploadScanFile(path: string, body: ArrayBuffer): Promise<v
 
 /** Starts (or retries, for a photo in error) the analysis of an uploaded photo. */
 export function startScanShelf(photoId: string): Promise<ScanShelfResponse> {
-  return invoke(SCAN_FUNCTIONS.scanShelf, { photoId }, ScanShelfResponseSchema);
+  return invoke(FUNCTION_NAMES.scanShelf, { photoId }, ScanShelfResponseSchema);
 }
 
 /** Signed URLs of private scan images, keyed by path (missing paths are left out). */
@@ -246,7 +245,7 @@ const PHOTO_SEARCH_TIMEOUT_MS = 45_000;
 
 export function searchByPhoto(path: string, signal?: AbortSignal): Promise<PhotoSearchResponse> {
   return invoke(
-    SCAN_FUNCTIONS.photoSearch,
+    FUNCTION_NAMES.photoSearch,
     { path },
     PhotoSearchResponseSchema,
     signal,

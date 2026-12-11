@@ -1,4 +1,4 @@
-import type { HouseholdMember, MyInvite } from '@exlibris/shared';
+import { rpcErrorMessage, type HouseholdMember, type MyInvite } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -85,7 +85,13 @@ export default function LibraryMembersScreen() {
       await afterLibrariesChanged();
       Alert.alert(strings.members.left(name));
     },
-    onError: (error) => Alert.alert(errorMessage(error)),
+    onError: (error) => {
+      // Someone else got an account here meanwhile: hand the library over first.
+      if (rpcErrorMessage(error) === 'owner_must_transfer') {
+        void refreshContext();
+        router.push('/transfer-ownership');
+      } else Alert.alert(errorMessage(error));
+    },
   });
 
   const destroy = useMutation({

@@ -25,6 +25,7 @@ import { errorMessage } from '@/lib/error-message';
 import { fetchLocations } from '@/lib/library';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { retryScanPhoto } from '@/lib/scan-actions';
+import { attachSpineCovers } from '@/lib/custom-covers';
 import { cancelScanSession, commitScanSession } from '@/lib/scan-api';
 import type { Size } from '@/lib/scan-crop';
 import { scanReviewStore } from '@/lib/scan-decisions-store';
@@ -108,12 +109,16 @@ export default function ScanReviewScreen() {
   );
 
   const commit = useMutation({
-    mutationFn: () =>
-      commitScanSession(
-        sessionId,
-        cleanLocation(location),
+    mutationFn: async () => {
+      // Books saved hors catalogue get their spine, cut from the shelf photo, as cover.
+      const decisions = await attachSpineCovers(
+        household.id,
         buildDecisionsPayload(items, review.decisions),
-      ),
+        items,
+        bundle?.photos ?? [],
+      );
+      return commitScanSession(sessionId, cleanLocation(location), decisions);
+    },
     onSuccess: (result) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       scanQueue.forgetSession(sessionId);
