@@ -74,7 +74,15 @@ export default function AcceptRequestSheet() {
               }}
             />
           ) : (
-            <Button label={strings.lend.dueSet} variant="plain" onPress={() => setPicking(true)} />
+            <Button
+              label={strings.lend.dueSet}
+              variant="plain"
+              onPress={() => {
+                // The inline calendar highlights tomorrow: make it the chosen date too.
+                setDue(tomorrow);
+                setPicking(true);
+              }}
+            />
           )}
         </View>
         {picking ? (

@@ -138,7 +138,11 @@ export default function LendSheet() {
               <Button
                 label={strings.lend.dueSet}
                 variant="plain"
-                onPress={() => setPicking(true)}
+                onPress={() => {
+                  // The inline calendar highlights tomorrow: make it the chosen date too.
+                  setDue(tomorrow);
+                  setPicking(true);
+                }}
               />
             )}
           </View>

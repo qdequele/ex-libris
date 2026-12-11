@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 
-import { errorMessage } from '@/lib/error-message';
+import { errorMessage, friendRequestErrorMessage } from '@/lib/error-message';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import {
   cancelFriendRequest,
@@ -122,7 +122,7 @@ export function useFriendAction() {
       }
     },
     onSettled: () => afterFriendsChanged(),
-    onError: (error) => Alert.alert(errorMessage(error)),
+    onError: (error) => Alert.alert(friendRequestErrorMessage(error)),
   });
 }
 

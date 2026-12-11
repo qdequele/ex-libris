@@ -316,8 +316,10 @@ export function loanRowLines(loan: Loan): { who: string; detail: string | null; 
       return { who, detail: strings.loans.status.cancelled, late: false };
     case 'declined':
       return { who, detail: strings.loans.status.declined, late: false };
+    case 'expired':
+      return { who, detail: strings.loans.status.expired, late: false };
     default:
-      // A status newer than the app (an expired request, for instance).
+      // A status newer than the app.
       return { who, detail: null, late: false };
   }
 }

@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useCanGoBack } from 'expo-router';
 
 import { strings } from '@/strings';
 
@@ -15,12 +15,13 @@ export function BackHeader({
   title?: string;
   fallback: '/library' | '/loans';
 }) {
+  const canGoBack = useCanGoBack();
   return (
     <Stack.Screen
       options={{
         headerShown: true,
         title,
-        headerLeft: router.canGoBack()
+        headerLeft: canGoBack
           ? undefined
           : () => (
               <IconButton

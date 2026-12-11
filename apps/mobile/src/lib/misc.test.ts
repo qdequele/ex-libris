@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { strings } from '../strings';
+
 import { bookFromLookup, decodeConfirmBook, encodeConfirmBook } from './add-params';
+import { errorMessage, friendRequestErrorMessage } from './error-message';
 import { appErrorKind, isAbortError } from './errors';
 import { copyRowToDoc } from './library-docs';
 import { needsOnboarding } from './onboarding';
@@ -120,5 +123,25 @@ describe('add-confirm params', () => {
         metadata: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe('error messages', () => {
+  const rpc = (message: string) => ({ message, code: 'PT429', status: 429 });
+
+  it('explains the borrow request cooldown', () => {
+    expect(errorMessage(rpc('request_cooldown'))).toBe(strings.errors.rpc.request_cooldown);
+  });
+
+  it('says kindly that a friend request is blocked for now', () => {
+    expect(friendRequestErrorMessage(rpc('too_many_attempts'))).toBe(strings.people.requestTooSoon);
+    expect(errorMessage(rpc('too_many_attempts'))).toBe(strings.errors.rpc.too_many_attempts);
+    expect(friendRequestErrorMessage(rpc('user_not_found'))).toBe(
+      strings.errors.rpc.user_not_found,
+    );
+  });
+
+  it('falls back on the error kind for unknown 429 messages', () => {
+    expect(errorMessage(rpc('some_new_limit'))).toBe(strings.errors.tooSoon);
   });
 });

@@ -24,3 +24,13 @@ export function errorMessage(error: unknown): string {
       return strings.errors.unknown;
   }
 }
+
+/**
+ * A friend request refused with `too_many_attempts`: the daily limit, or asking again too soon
+ * after a decline (30 days) or a withdrawal (24 hours). Said kindly, without the generic wording.
+ */
+export function friendRequestErrorMessage(error: unknown): string {
+  return rpcErrorMessage(error) === 'too_many_attempts'
+    ? strings.people.requestTooSoon
+    : errorMessage(error);
+}

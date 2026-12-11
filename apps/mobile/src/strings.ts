@@ -76,6 +76,8 @@ export const strings = {
       loan_not_found: 'Ce prêt n’existe plus.',
       member_not_found: 'Ce profil n’existe plus.',
       read_only_transaction: 'Une erreur inattendue est survenue.',
+      request_cooldown:
+        'Ta demande pour ce livre a été refusée il y a moins de 7 jours. Tu pourras la renouveler ensuite.',
     } as Record<string, string>,
   },
   boot: {
@@ -720,6 +722,7 @@ export const strings = {
       completed: (date: string) => `Donné le ${date}`,
       cancelled: 'Annulé',
       declined: 'Refusé',
+      expired: 'Demande restée sans réponse',
     },
     gift: 'Don',
     emptyLent: 'Tu n’as prêté aucun livre en ce moment.',
@@ -769,6 +772,8 @@ export const strings = {
     noResult: (query: string) => `Personne ne correspond à « ${query} ».`,
     noResultHint: 'Tu peux aussi lui envoyer un lien.',
     throttled: 'Beaucoup de recherches en peu de temps. Réessaie dans quelques minutes.',
+    requestTooSoon:
+      'Tu ne peux pas envoyer de demande à cette personne pour l’instant : une demande récente a été refusée ou retirée, ou tu en as déjà envoyé beaucoup aujourd’hui. Réessaie plus tard.',
     action: {
       add: 'Ajouter',
       cancel: 'Demande envoyée',
