@@ -11,9 +11,10 @@ import { listPhotos, splitOf } from './annotations.ts';
 import { DRAFT_MODEL, draftAnnotation } from './draft.ts';
 import { loadEnv } from './env.ts';
 import { WHOLE_PHOTO_MAX_SIDE } from './images.ts';
-import { evaluationReport, sweepReport } from './report.ts';
+import { evaluationReport, readOnlyLine, sweepReport } from './report.ts';
 import {
   createContext,
+  detectPhoto,
   preparePhoto,
   resolveModels,
   runVariant,
@@ -174,20 +175,44 @@ async function main() {
     return;
   }
 
-  const annotated = photos.flatMap((photo) =>
-    photo.annotation && (args.split === 'all' || splitOf(photo.name) === args.split)
-      ? [{ ...photo, annotation: photo.annotation }]
-      : [],
+  const inSplit = photos.filter(
+    (photo) => args.split === 'all' || splitOf(photo.name) === args.split,
   );
-  const unannotated = photos.filter((photo) => !photo.annotation).length;
+  const annotated = inSplit.flatMap((photo) =>
+    photo.annotation ? [{ ...photo, annotation: photo.annotation }] : [],
+  );
+  const unannotated = inSplit.filter((photo) => !photo.annotation);
+
+  // Photos without a corrected list are read and their answers saved, so that scoring them once
+  // the list exists costs nothing; they are not scored now.
+  if (args.cacheMode === 'save' && unannotated.length > 0) {
+    console.log(
+      `${unannotated.length} photo(s) without a corrected list (split ${args.split}): read and ` +
+        `saved, not scored\nvision: ${vision}\n`,
+    );
+    let failed = false;
+    for (const photo of unannotated) {
+      const run = await detectPhoto(context, photo);
+      failed ||= Boolean(run.error);
+      console.log(readOnlyLine(photo.name, run));
+    }
+    console.log(
+      '\nTo score them: correct <name>.draft.json against the photo, rename it <name>.json, then ' +
+        'run the same command with --from-vision instead of --save-vision (no call, no cost).\n',
+    );
+    if (failed) process.exitCode = 1;
+    if (annotated.length === 0) return;
+  }
   if (annotated.length === 0) {
     fail(
       `No annotated photo${args.split === 'all' ? '' : ` in the ${args.split} split`} in ${args.dir} ` +
-        '(<name>.jpg + <name>.json, see README.md; --draft-annotations writes drafts)',
+        '(<name>.jpg + <name>.json, see README.md; --draft-annotations writes drafts; ' +
+        '--save-vision reads and saves photos without one)',
     );
   }
   console.log(
-    `${annotated.length} photo(s) (split ${args.split}${unannotated ? `, ${unannotated} without annotation skipped` : ''}) ` +
+    `${annotated.length} photo(s) (split ${args.split}` +
+      `${unannotated.length && args.cacheMode !== 'save' ? `, ${unannotated.length} without annotation skipped` : ''}) ` +
       `from ${args.dir}\nvision: ${vision}\n` +
       `catalogue: ${context.catalogueLabel}\n`,
   );

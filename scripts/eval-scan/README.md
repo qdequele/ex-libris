@@ -66,11 +66,12 @@ The two combine. Without either option the prompt is the app's, unchanged.
 `--save-vision` writes each image's answer to `<dir>/.cache/vision/<model>/<prompt
 version>[/<variant>]/<photo>/<image>.json`, the variant being `whole`, `tiles+apple-ocr` or
 `whole+apple-ocr` for the options above (`--cache` to put them elsewhere); replay with the same
-options. `--from-vision` reads them back
-instead of calling the model. An answer is reused only for the same photo file and the same tile:
-a replaced photo, a new tiling or a new prompt version (`VISION_PROMPT_VERSION`) makes the replay
-fail rather than score stale answers. `--draft-annotations` always saves, so the drafting model is
-measured for free afterwards.
+options. `--from-vision` reads them back instead of calling the model. Photos without a corrected
+list are read too when answers are saved (`--save-vision`): the report lists what the model read and
+what it cost, and they are scored for free with `--from-vision` once their `<name>.json` exists. An
+answer is reused only for the same photo file and the same tile: a replaced photo, a new tiling or a
+new prompt version (`VISION_PROMPT_VERSION`) makes the replay fail rather than score stale answers.
+`--draft-annotations` always saves, so the drafting model is measured for free afterwards.
 
 ## Annotation format
 

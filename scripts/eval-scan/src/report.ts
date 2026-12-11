@@ -6,7 +6,7 @@ import {
   type PhotoMetrics,
   type Totals,
 } from './metrics.ts';
-import type { PreparedPhoto } from './run.ts';
+import type { PreparedPhoto, VisionRun } from './run.ts';
 import type { SweepResult } from './sweep.ts';
 
 const pct = (value: number) => `${(value * 100).toFixed(1)} %`;
@@ -111,4 +111,16 @@ export function sweepReport(result: SweepResult, photos: number): string[] {
     '(--split holdout --from-vision --thresholds <file>) before putting them in scan-matching.ts.',
   );
   return lines;
+}
+
+/** A photo read without a corrected list: what the model read and what it cost, not scored. */
+export function readOnlyLine(name: string, run: VisionRun): string {
+  if (run.error) return `${name}: ERROR ${run.error}`;
+  const unreadable = run.detections.filter((book) => !book.title).length;
+  return (
+    `${name}: ${run.detections.length} book(s) read, ${unreadable} unreadable | ` +
+    `${run.tiles} image(s), ${run.visionCalls} calls, ` +
+    (run.ocrLines ? `${run.ocrLines} Apple Vision lines, ` : '') +
+    `${run.inputTokens}+${run.outputTokens} tokens, ${seconds(run.wallMs)}`
+  );
 }

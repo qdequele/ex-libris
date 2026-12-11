@@ -42,6 +42,13 @@ export interface OpenAiCompatibleOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/**
+ * A whole shelf photo lists every book in one answer (60 books and more, ~90 tokens each): the
+ * tile limit would cut it short, and the call takes longer.
+ */
+export const WHOLE_PHOTO_MAX_OUTPUT_TOKENS = 16384;
+export const WHOLE_PHOTO_TIMEOUT_MS = 180_000;
+
 export const DEFAULT_VISION_MODEL = 'anthropic/claude-sonnet-5-5';
 export const DEFAULT_VISION_FALLBACK_MODEL = 'openai/gpt-5.5';
 export const DEFAULT_VISION_BASE_URL = 'https://ai-gateway.meilisearch.com/v1';
@@ -173,7 +180,10 @@ export class OpenAiCompatibleVision implements VisionProvider {
     model: string,
     image: VisionImageInput,
   ): Promise<{ output: VisionOutput; callUsage: VisionUsage }> {
-    const { baseUrl, apiKey, timeoutMs, maxOutputTokens, detail } = this.#options;
+    const { baseUrl, apiKey, maxOutputTokens, detail } = this.#options;
+    const timeoutMs = image.wholePhoto
+      ? Math.max(this.#options.timeoutMs, WHOLE_PHOTO_TIMEOUT_MS)
+      : this.#options.timeoutMs;
     let response: Response;
     try {
       response = await this.#options.fetch(`${baseUrl}/chat/completions`, {
@@ -181,7 +191,9 @@ export class OpenAiCompatibleVision implements VisionProvider {
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model,
-          max_completion_tokens: maxOutputTokens,
+          max_completion_tokens: image.wholePhoto
+            ? Math.max(maxOutputTokens, WHOLE_PHOTO_MAX_OUTPUT_TOKENS)
+            : maxOutputTokens,
           messages: [
             { role: 'system', content: VISION_SYSTEM_PROMPT },
             {
