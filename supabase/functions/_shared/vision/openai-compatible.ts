@@ -187,7 +187,13 @@ export class OpenAiCompatibleVision implements VisionProvider {
             {
               role: 'user',
               content: [
-                { type: 'text', text: visionUserPrompt(image.kind) },
+                {
+                  type: 'text',
+                  text: visionUserPrompt(image.kind, {
+                    wholePhoto: image.wholePhoto,
+                    ocr: image.ocr,
+                  }),
+                },
                 {
                   type: 'image_url',
                   image_url: {

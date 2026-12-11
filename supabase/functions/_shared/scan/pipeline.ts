@@ -30,6 +30,10 @@ export interface PipelineImage {
   mimeType: 'image/jpeg' | 'image/png';
   tile: TileRect | null;
   label: string;
+  /** A whole shelf photo rather than a tile (see `VisionImageInput.wholePhoto`). */
+  wholePhoto?: boolean;
+  /** OCR lines of this image, given to the model as a hint. */
+  ocr?: VisionImageInput['ocr'];
 }
 
 export interface VisionStats {
@@ -137,6 +141,8 @@ export async function detectBooks(
         kind,
         label: image.label,
         tile: image.tile,
+        ...(image.wholePhoto ? { wholePhoto: true } : {}),
+        ...(image.ocr?.length ? { ocr: image.ocr } : {}),
       });
       record(result);
       stats.model = result.model;

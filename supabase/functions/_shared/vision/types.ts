@@ -10,6 +10,17 @@ export interface VisionImageInput {
   label?: string;
   /** For the fixture provider: the rect of this image in the full photo (null: whole photo). */
   tile?: { x: number; y: number; width: number; height: number } | null;
+  /** The image is a whole shelf photo, not a tile of one (changes the prompt's wording). */
+  wholePhoto?: boolean;
+  /** Text an OCR engine read on this image, given to the model as a hint. */
+  ocr?: readonly OcrLine[] | null;
+}
+
+/** A line of text read by an OCR engine: box [x, y, width, height] in fractions, origin top left. */
+export interface OcrLine {
+  text: string;
+  confidence: number;
+  box: [number, number, number, number];
 }
 
 export interface VisionUsage {

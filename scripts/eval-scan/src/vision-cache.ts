@@ -10,7 +10,8 @@ import type {
 
 /**
  * Saved model answers, so that tuning the matching never pays for the same vision call twice.
- * One file per image: `<dir>/<model>/<prompt version>/<photo>/<tile label>.json`. An answer is
+ * One file per image: `<dir>/<model>/<prompt version>[/<variant>]/<photo>/<tile label>.json`, the
+ * variant naming a way of asking other than tiles alone (`whole`, `tiles+apple-ocr`…). An answer is
  * reused only for the same photo file (its SHA-256) and the same tile: replacing a photo or
  * changing the tiling makes the replay fail instead of scoring stale answers.
  */
@@ -20,6 +21,8 @@ export interface VisionCacheKey {
   model: string;
   photo: string;
   photoSha256: string;
+  /** How the photo was sent (see `runVariant`); `tiles` or absent: the app's tiles, no hint. */
+  variant?: string;
 }
 
 interface CacheEntry {
@@ -36,7 +39,15 @@ export function modelSlug(model: string): string {
 }
 
 export function cachePath(key: VisionCacheKey, label: string): string {
-  return join(key.dir, modelSlug(key.model), VISION_PROMPT_VERSION, key.photo, `${label}.json`);
+  const variant = key.variant && key.variant !== 'tiles' ? [key.variant] : [];
+  return join(
+    key.dir,
+    modelSlug(key.model),
+    VISION_PROMPT_VERSION,
+    ...variant,
+    key.photo,
+    `${label}.json`,
+  );
 }
 
 export async function fileSha256(path: string): Promise<string> {
@@ -95,7 +106,8 @@ export class ReplayVision implements VisionProvider {
     } catch {
       throw new Error(
         `no saved answer for ${this.key.photo} ${label} with ${this.key.model} ` +
-          `(prompt ${VISION_PROMPT_VERSION}): run once with --save-vision`,
+          `(prompt ${VISION_PROMPT_VERSION}${this.key.variant ? `, ${this.key.variant}` : ''}): ` +
+          'run once with --save-vision and the same options',
       );
     }
     if (entry.photoSha256 !== this.key.photoSha256) {

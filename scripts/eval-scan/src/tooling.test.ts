@@ -5,11 +5,13 @@ import { DEFAULT_MATCH_THRESHOLDS, type CatalogueHit, type DetectedBook } from '
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FixtureVision } from '../../../supabase/functions/_shared/vision/fixture.ts';
 import type { VisionImageInput } from '../../../supabase/functions/_shared/vision/types.ts';
+import { ocrSection, visionUserPrompt } from '../../../supabase/functions/_shared/vision/prompt.ts';
 import { listPhotos, splitOf } from './annotations.ts';
+import { ocrForTile } from './apple-ocr.ts';
 import { catalogueConfig, loadEnv, parseEnvFile, visionApiKey } from './env.ts';
-import { resolveModels, scorePrepared, type PreparedPhoto } from './run.ts';
+import { resolveModels, runVariant, scorePrepared, type PreparedPhoto } from './run.ts';
 import { AMBIGUOUS_GRID, MATCHED_GRID, combinations, parseThresholds, sweep } from './sweep.ts';
-import { RecordingVision, ReplayVision } from './vision-cache.ts';
+import { RecordingVision, ReplayVision, cachePath } from './vision-cache.ts';
 
 const envOf =
   (values: Record<string, string>) =>
@@ -151,6 +153,7 @@ function prepared(
     detections: read.map((item) => item.book),
     hits: read.map((item) => item.hits),
     tiles: 1,
+    ocrLines: 0,
     model: 'm',
     fallbackUsed: false,
     visionCalls: 1,
@@ -215,5 +218,52 @@ describe('listPhotos', () => {
     } finally {
       await rm(dir, { recursive: true });
     }
+  });
+});
+
+describe('whole photo and Apple Vision text', () => {
+  const line = (text: string, box: [number, number, number, number]) => ({
+    text,
+    confidence: 1,
+    box,
+  });
+
+  it('keeps the tile prompt unchanged by default, so saved answers stay valid', () => {
+    const prompt = visionUserPrompt('shelf');
+    expect(prompt).toContain('a tile cut from a larger photo');
+    expect(prompt).not.toContain('OCR');
+    expect(visionUserPrompt('shelf', { ocr: [] })).toBe(prompt);
+  });
+
+  it('words the prompt for a whole photo and appends the text lines', () => {
+    const lines = [line('ONE PIECE', [0.1, 0.2, 0.05, 0.3])];
+    const prompt = visionUserPrompt('shelf', { wholePhoto: true, ocr: lines });
+    expect(prompt).toContain('The image is a whole photo of a bookshelf.');
+    expect(prompt).not.toContain('a tile cut');
+    expect(prompt.endsWith(ocrSection(lines))).toBe(true);
+    expect(prompt).toContain('{"text":"ONE PIECE","box":[0.1,0.2,0.05,0.3]}');
+  });
+
+  it('gives each tile the lines centred in it, in its own fractions', () => {
+    const lines = [
+      line('left', [0.1, 0.1, 0.2, 0.2]),
+      line('across the edge', [0.4, 0.1, 0.2, 0.1]),
+      line('right', [0.7, 0.6, 0.2, 0.2]),
+    ];
+    const tile = { x: 0, y: 0, width: 0.55, height: 0.5 };
+    expect(ocrForTile(lines, tile)).toEqual([
+      line('left', [0.182, 0.2, 0.364, 0.4]),
+      line('across the edge', [0.727, 0.2, 0.273, 0.2]),
+    ]);
+    expect(ocrForTile(lines, null)).toEqual(lines);
+  });
+
+  it('saves the answers of each way of asking apart, the default where it was', () => {
+    const key = { dir: '/c', model: 'a/b', photo: 'IMG_1', photoSha256: 'x' };
+    expect(cachePath(key, 'tile-0')).toBe(cachePath({ ...key, variant: 'tiles' }, 'tile-0'));
+    expect(
+      cachePath({ ...key, variant: runVariant({ layout: 'whole', ocr: 'apple' }) }, 'whole'),
+    ).toContain('whole+apple-ocr');
+    expect(runVariant({ layout: 'tiles', ocr: 'none' })).toBe('tiles');
   });
 });

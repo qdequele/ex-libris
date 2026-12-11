@@ -19,6 +19,7 @@ export function photoLine(photo: PreparedPhoto, m: PhotoMetrics): string[] {
       `matched ${m.matchedCorrect}/${m.matched} right, ambiguous ${m.ambiguous} ` +
       `(${m.ambiguousWithRight} with the right book), not found ${m.notFound}, unreadable ${m.unreadable}` +
       ` | ${photo.tiles} image(s), ${photo.visionCalls} calls, ` +
+      (photo.ocrLines ? `${photo.ocrLines} Apple Vision lines, ` : '') +
       `${photo.inputTokens}+${photo.outputTokens} tokens` +
       (photo.fallbackUsed ? ', fallback used' : ''),
   ];

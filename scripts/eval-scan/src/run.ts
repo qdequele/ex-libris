@@ -22,7 +22,8 @@ import {
 import type { VisionProvider } from '../../../supabase/functions/_shared/vision/types.ts';
 import { splitOf, type AnnotatedBook, type ShelfPhoto, type Split } from './annotations.ts';
 import { catalogueConfig, visionApiKey, type Env } from './env.ts';
-import { photoImages } from './images.ts';
+import { appleOcr, ocrForTile } from './apple-ocr.ts';
+import { photoImages, wholePhotoImage } from './images.ts';
 import { isSameBook, scorePhoto, type PhotoMetrics, type PredictedBook } from './metrics.ts';
 import { RecordingVision, ReplayVision, fileSha256 } from './vision-cache.ts';
 
@@ -36,6 +37,17 @@ export interface RunOptions {
   fallbackModel: string | null;
   cacheDir: string;
   cacheMode: CacheMode;
+  /** `tiles`: cut as the app does; `whole`: the whole photo, reduced, in one call. */
+  layout: 'tiles' | 'whole';
+  /** `apple`: Apple Vision's text given to the model with each image (macOS). */
+  ocr: 'none' | 'apple';
+  /** Where Apple Vision's text and its compiled tool are kept. */
+  ocrCacheDir: string;
+}
+
+/** How the photo is sent, as named in the cache and the report: `tiles`, `whole+apple-ocr`… */
+export function runVariant(options: Pick<RunOptions, 'layout' | 'ocr'>): string {
+  return `${options.layout}${options.ocr === 'apple' ? '+apple-ocr' : ''}`;
 }
 
 export interface RunContext {
@@ -99,7 +111,13 @@ export function createContext(env: Env, options: RunOptions): RunContext {
 
 /** The vision provider for one photo: live, live and saved, or replayed. */
 export function visionFor(context: RunContext, photo: string, photoSha256: string): VisionProvider {
-  const key = { dir: context.options.cacheDir, model: context.options.model, photo, photoSha256 };
+  const key = {
+    dir: context.options.cacheDir,
+    model: context.options.model,
+    photo,
+    photoSha256,
+    variant: runVariant(context.options),
+  };
   if (context.options.cacheMode === 'replay') return new ReplayVision(key);
   const live = context.vision;
   if (!live) throw new Error('No vision provider');
@@ -108,6 +126,8 @@ export function visionFor(context: RunContext, photo: string, photoSha256: strin
 
 export interface VisionRun {
   tiles: number;
+  /** Lines of text Apple Vision read on the photo (0 without `--apple-ocr`). */
+  ocrLines: number;
   model: string | null;
   fallbackUsed: boolean;
   visionCalls: number;
@@ -124,11 +144,21 @@ export interface VisionRun {
 /** Tiling, vision on each tile and merge: the books read on a photo. */
 export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promise<VisionRun> {
   const started = Date.now();
-  const [{ images }, sha] = await Promise.all([
-    photoImages(photo.imagePath),
+  const { options } = context;
+  const [images, sha] = await Promise.all([
+    options.layout === 'whole'
+      ? wholePhotoImage(photo.imagePath).then((image) => [image])
+      : photoImages(photo.imagePath).then((cut) => cut.images),
     fileSha256(photo.imagePath),
   ]);
+  let ocrLines = 0;
   try {
+    // Replayed answers need no text: the prompt is not sent again.
+    if (options.ocr === 'apple' && options.cacheMode !== 'replay') {
+      const lines = await appleOcr(photo.imagePath, photo.name, sha, options.ocrCacheDir);
+      ocrLines = lines.length;
+      for (const image of images) image.ocr = ocrForTile(lines, image.tile);
+    }
     const { detections, stats } = await detectBooks(
       visionFor(context, photo.name, sha),
       images,
@@ -136,6 +166,7 @@ export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promi
     );
     return {
       tiles: images.length,
+      ocrLines,
       model: stats.model,
       fallbackUsed: stats.fallbackUsed,
       visionCalls: stats.visionCalls,
@@ -154,6 +185,7 @@ export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promi
     ).stats;
     return {
       tiles: images.length,
+      ocrLines,
       model: null,
       fallbackUsed: false,
       visionCalls: stats?.visionCalls ?? 0,

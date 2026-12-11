@@ -65,6 +65,11 @@ annotations, brouillons et réponses gardées), le dépôt étant public.
 8. **Le tiers mis de côté** : `--split train|holdout`, fixé par le nom de chaque photo (une photo
    ne change jamais de groupe quand on en ajoute).
 
+Ajouté le 2026-12-12 : `--whole-photo` (la photo entière réduite à 1568 px, en un appel) et
+`--apple-ocr` (le texte lu par la reconnaissance d'Apple, avec sa position, ajouté au prompt ; sur
+le Mac, outil Swift compilé à la première utilisation). Les deux se combinent, et les réponses de
+chaque façon de demander sont gardées à part.
+
 Vérifié : tests sur les réponses simulées, parcours complet sur une photo de synthèse (sauvegarde,
 relecture, réglage, brouillon) et un vrai appel à `anthropic/claude-haiku-5-5` via le Gateway,
 rapproché sur Cinemax.
@@ -132,6 +137,8 @@ rapproché sur Cinemax.
    - `anthropic/claude-haiku-5-5` et `google/gemini-3.8-flash` (moins chers, plus rapides) ;
    - `anthropic/claude-opus-5-5` (le plafond de qualité, pour savoir ce qu'on laisse).
      Pour chacun : rappel et précision avec les seuils actuels, jetons, coût et temps par photo.
+   - Pour les meilleurs : en tuiles, photo entière (`--whole-photo`), et chacune avec le texte
+     d'Apple (`--apple-ocr`).
 3. **Réglage des seuils** sur les réponses gardées des deux ou trois meilleurs modèles.
 4. **Vérification** sur le tiers mis de côté, une seule fois, avec le modèle et les seuils retenus.
    Si les cibles ne tiennent pas, on regarde les erreurs avant de toucher à quoi que ce soit

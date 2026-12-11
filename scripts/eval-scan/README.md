@@ -23,6 +23,10 @@ pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --from-vision \
 pnpm eval:scan --split holdout --model anthropic/claude-sonnet-5-5 --save-vision \
   --thresholds thresholds.json
 
+# Other ways of asking: the whole photo in one call, Apple Vision's text given to the model
+pnpm eval:scan --split train --model anthropic/claude-haiku-5-5 --save-vision --whole-photo
+pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --save-vision --whole-photo --apple-ocr
+
 # Dry run without a key (canned answers)
 pnpm eval:scan --provider fixture
 ```
@@ -43,10 +47,26 @@ file also holds the ingestion's admin key, never used here), then `supabase/func
   models) unless `--fallback` names one. `VISION_PROVIDER=fixture` in `supabase/functions/.env` is
   ignored: pass `--provider fixture`.
 
+## Ways of asking
+
+By default each photo is cut into tiles as the app does (12 calls for a 24 MP iPhone photo).
+
+- `--whole-photo` sends the whole photo instead, upright and reduced to 1568 px on its longest
+  side, in one call, with a prompt that says so.
+- `--apple-ocr` runs Apple's on-device text recognition (the Vision framework iOS uses, in
+  `ocr/apple-ocr.swift`) on the photo and appends the lines it read, with their positions, to the
+  prompt of each image (with tiles, each tile gets the lines centred in it). macOS only: the tool
+  is compiled once with `xcrun swiftc` into `<dir>/.cache/ocr/bin`, and its lines are kept per
+  photo in `<dir>/.cache/ocr/apple`.
+
+The two combine. Without either option the prompt is the app's, unchanged.
+
 ## Saved answers
 
-`--save-vision` writes each tile's answer to `<dir>/.cache/vision/<model>/<prompt
-version>/<photo>/<tile>.json` (`--cache` to put them elsewhere); `--from-vision` reads them back
+`--save-vision` writes each image's answer to `<dir>/.cache/vision/<model>/<prompt
+version>[/<variant>]/<photo>/<image>.json`, the variant being `whole`, `tiles+apple-ocr` or
+`whole+apple-ocr` for the options above (`--cache` to put them elsewhere); replay with the same
+options. `--from-vision` reads them back
 instead of calling the model. An answer is reused only for the same photo file and the same tile:
 a replaced photo, a new tiling or a new prompt version (`VISION_PROMPT_VERSION`) makes the replay
 fail rather than score stale answers. `--draft-annotations` always saves, so the drafting model is

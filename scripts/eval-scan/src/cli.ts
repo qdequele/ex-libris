@@ -10,11 +10,13 @@ import { parseArgs } from 'node:util';
 import { listPhotos, splitOf } from './annotations.ts';
 import { DRAFT_MODEL, draftAnnotation } from './draft.ts';
 import { loadEnv } from './env.ts';
+import { WHOLE_PHOTO_MAX_SIDE } from './images.ts';
 import { evaluationReport, sweepReport } from './report.ts';
 import {
   createContext,
   preparePhoto,
   resolveModels,
+  runVariant,
   scorePrepared,
   type CacheMode,
   type PreparedPhoto,
@@ -34,6 +36,10 @@ Vision
   --save-vision           save every model answer (in <dir>/.cache/vision, or --cache)
   --from-vision           replay the saved answers: no key, no call, no cost
   --cache <dir>           where answers are saved
+  --whole-photo           send the whole photo, reduced to ${WHOLE_PHOTO_MAX_SIDE} px, in one call
+                          instead of the app's tiles
+  --apple-ocr             give the model the text Apple Vision reads on the photo (macOS; the
+                          text is kept in <dir>/.cache/ocr)
 
 Photos
   --split train|holdout|all   tuning photos, held-out photos (a third, by name), or all (default)
@@ -66,6 +72,8 @@ function parse(argv: string[]) {
       'save-vision': { type: 'boolean', default: false },
       'from-vision': { type: 'boolean', default: false },
       cache: { type: 'string' },
+      'whole-photo': { type: 'boolean', default: false },
+      'apple-ocr': { type: 'boolean', default: false },
       split: { type: 'string', default: 'all' },
       thresholds: { type: 'string' },
       sweep: { type: 'boolean', default: false },
@@ -106,6 +114,9 @@ function parse(argv: string[]) {
     fallback: values.fallback,
     cacheDir: at(values.cache) ?? join(dir, '.cache', 'vision'),
     cacheMode,
+    layout: values['whole-photo'] ? ('whole' as const) : ('tiles' as const),
+    ocr: values['apple-ocr'] ? ('apple' as const) : ('none' as const),
+    ocrCacheDir: join(dir, '.cache', 'ocr'),
     split: values.split as 'train' | 'holdout' | 'all',
     thresholdsPath: at(values.thresholds),
     sweep: values.sweep,
@@ -130,10 +141,14 @@ async function main() {
     fallbackModel: models.fallbackModel,
     cacheDir: args.cacheDir,
     cacheMode: args.cacheMode,
+    layout: args.layout,
+    ocr: args.ocr,
+    ocrCacheDir: args.ocrCacheDir,
   });
   const photos = await listPhotos(args.dir);
   const vision =
     `${models.model}${models.fallbackModel ? ` (fallback ${models.fallbackModel})` : ''}, ` +
+    `${runVariant(args)}, ` +
     { off: 'live', save: 'live, answers saved', replay: 'saved answers replayed' }[args.cacheMode];
 
   if (args.draft) {
@@ -204,6 +219,7 @@ async function main() {
         JSON.stringify(
           {
             model: models,
+            variant: runVariant(args),
             split: args.split,
             defaults: result.defaults,
             best: result.best,
@@ -229,6 +245,7 @@ async function main() {
         JSON.stringify(
           {
             model: models,
+            variant: runVariant(args),
             split: args.split,
             thresholds,
             total,
@@ -236,6 +253,7 @@ async function main() {
               name: photo.name,
               split: photo.split,
               tiles: photo.tiles,
+              ocrLines: photo.ocrLines,
               model: photo.model,
               fallbackUsed: photo.fallbackUsed,
               visionCalls: photo.visionCalls,
