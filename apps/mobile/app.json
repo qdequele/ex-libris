@@ -11,7 +11,10 @@
     "ios": {
       "bundleIdentifier": "com.qdequele.exlibris",
       "supportsTablet": false,
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.qdequele.exlibris",
