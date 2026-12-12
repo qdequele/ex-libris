@@ -3,6 +3,7 @@ import { parseCliArgs } from './args.ts';
 import { shouldRunStep, stepSignature } from './build.ts';
 import { checkpointKey, pushRange } from './checkpoint.ts';
 import { pickDumpDate } from './paths.ts';
+import { UNKNOWN_PUBLISHER_PATTERN } from './sql.ts';
 import {
   BOOKS_SETTINGS,
   LIBRARY_SETTINGS_FOR_SETUP,
@@ -254,5 +255,26 @@ describe('index settings', () => {
     };
     expect(settingsDiff(applied, LIBRARY_SETTINGS_FOR_SETUP)).toEqual({});
     expect(LIBRARY_SETTINGS_FOR_SETUP.filterableAttributes).toContain('household_id');
+  });
+});
+
+describe('cover publishers', () => {
+  it('never treats print-on-demand or placeholder publishers as known', () => {
+    const unknown = new RegExp(UNKNOWN_PUBLISHER_PATTERN);
+    for (const name of [
+      'independently published',
+      'createspace independent publishing platform',
+      '[publisher not identified]',
+      's.n',
+      '[s.n.]',
+      'hachette livre bnf',
+      'bod',
+      'kessinger publishing',
+      'fb editions',
+      'a.n.r.t, université de lille iii',
+    ])
+      expect(name).toMatch(unknown);
+    for (const name of ['gallimard', 'folio', 'le livre de poche', 'penguin books', 'bodley head'])
+      expect(name).not.toMatch(unknown);
   });
 });

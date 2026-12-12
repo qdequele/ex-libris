@@ -224,11 +224,12 @@ décisions prises en route et les points à trancher.
   le 2026-12-11 : on garde le plan d'origine.
 - **Couverture (révisé le 2026-12-12, à la demande de l'utilisateur)** : la première couverture de
   l'œuvre est souvent la plus ancienne (la toile de 1949 pour _1984_). Le catalogue prend
-  maintenant celle de l'édition la plus récente qui en a une, éditions françaises d'abord
-  (`PREFERRED_COVER_LANGUAGE`), puis celle de l'œuvre. Le titre reste celui de l'œuvre. Limite
-  connue : pour une œuvre du domaine public, la plus récente est parfois une réédition à compte
-  d'auteur (« 1984 (Illustré et annoté) »). Les exemplaires déjà ajoutés gardent leur
-  `cover_url_snapshot`.
+  maintenant celle d'une édition récente, dans cet ordre : éditions françaises
+  (`PREFERRED_COVER_LANGUAGE`), éditeur connu, année la plus récente ; à défaut, celle de l'œuvre.
+  Un éditeur est connu à partir de 500 éditions dans le dump, sauf les réimpressions à la demande,
+  l'autoédition et les « s.n. » (`UNKNOWN_PUBLISHER_PATTERN`) : sans ce filtre, _1984_ prenait une
+  réédition « Illustré et annoté » de 2018 ; avec, le Folio de 1993. Le titre reste celui de
+  l'œuvre. Les exemplaires déjà ajoutés gardent leur `cover_url_snapshot`.
 
 ## Direction artistique « Bouquin » (choisie le 2026-12-11)
 

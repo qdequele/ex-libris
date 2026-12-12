@@ -12,6 +12,64 @@ export const MAX_ISBNS_PER_WORK = 3000;
  */
 export const PREFERRED_COVER_LANGUAGE = 'fre';
 
+/** A publisher is "known" from this many editions in the dump (Gallimard, Folio, Penguin…). */
+export const KNOWN_PUBLISHER_MIN_EDITIONS = 500;
+
+/**
+ * Publishers never treated as known, though frequent: print-on-demand reprints, self-publishing
+ * platforms and placeholders. Their covers are often generic or poor scans. Matched against the
+ * lowercased publisher name.
+ */
+export const UNKNOWN_PUBLISHER_PATTERN = [
+  'independently published',
+  'createspace',
+  'lulu',
+  'books on demand',
+  '^bod\\b',
+  'kessinger',
+  'forgotten books',
+  'nabu',
+  'bibliolife',
+  'wentworth',
+  'hansebooks',
+  'legare street',
+  'creative media',
+  'alpha editions',
+  'outlook verlag',
+  'fb&c',
+  'gale',
+  'read books',
+  'pinnacle',
+  'sagwan',
+  'andesite',
+  'palala',
+  'franklin classics',
+  'not identified',
+  'unknown',
+  '^s\\.? ?n\\.?$',
+  '^\\[s\\.? ?n',
+  'hachette livre bnf',
+  'hachette bnf',
+  'generic',
+  "scholar's choice",
+  'trieste',
+  'ulan press',
+  'leopold classic',
+  'literary licensing',
+  'blurb',
+  'smashwords',
+  'edilivre',
+  'publibook',
+  'amazon',
+  'kindle',
+  'chapitre\\.com',
+  'thebookedition',
+  'librinova',
+  'fb editions',
+  'adamant media',
+  'a\\.n\\.r\\.t',
+].join('|');
+
 /** Some records are several MB long (huge tables of contents); the default limit is 2 MB. */
 export const MAX_LINE_SIZE = 64 * 1024 * 1024;
 /** DuckDB defaults the read buffer to 16 × max_line_size (1 GB here); 2 × is enough. */
@@ -163,7 +221,8 @@ SELECT
     json_extract_string(json, '$.languages[*].key'), lambda l: regexp_extract(l, '^/languages/(.+)$', 1)
   )), lambda l: l <> '') AS languages,
   ol_year(json_extract_string(json, '$.publish_date'), ol_max_year()) AS publish_year,
-  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id
+  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id,
+  nullif(regexp_replace(lower(trim(json_extract_string(json, '$.publishers[0]'))), '[[:punct:][:space:]]+$', ''), '') AS publisher
 FROM ${dumpReader(files.editions, 'rejects_editions')}
 WHERE type = '/type/edition' AND json_valid(json)`,
       countSql: 'SELECT count(*) FROM editions',
@@ -187,11 +246,19 @@ language_counts AS (
   FROM (SELECT work_id, unnest(languages) AS language FROM attached) GROUP BY work_id, language),
 language_lists AS (
   SELECT work_id, list(language ORDER BY n DESC, language) AS languages FROM language_counts GROUP BY work_id),
+publisher_counts AS (
+  SELECT publisher, count(*) AS n FROM attached WHERE publisher IS NOT NULL GROUP BY publisher),
+known_publishers AS (
+  SELECT publisher FROM publisher_counts
+  WHERE n >= ${KNOWN_PUBLISHER_MIN_EDITIONS} AND NOT regexp_matches(publisher, ${sqlString(UNKNOWN_PUBLISHER_PATTERN)})),
 covers AS (
   SELECT work_id, first(cover_id ORDER BY
-    list_contains(languages, '${PREFERRED_COVER_LANGUAGE}') DESC, publish_year DESC NULLS LAST, cover_id DESC
+    list_contains(languages, '${PREFERRED_COVER_LANGUAGE}') DESC,
+    known_publishers.publisher IS NOT NULL DESC,
+    publish_year DESC NULLS LAST, cover_id DESC
   ) AS cover_id
-  FROM attached WHERE cover_id IS NOT NULL GROUP BY work_id)
+  FROM attached LEFT JOIN known_publishers USING (publisher)
+  WHERE cover_id IS NOT NULL GROUP BY work_id)
 SELECT
   work_id, editions_count, publish_year,
   coalesce(isbn_lists.isbns[1:${MAX_ISBNS_PER_WORK}], []) AS isbns,
