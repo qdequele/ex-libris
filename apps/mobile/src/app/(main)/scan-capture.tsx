@@ -38,6 +38,25 @@ import { recognizeText, type TextRecognition } from '../../../modules/text-recog
 
 const THUMB = 64;
 
+/** Asks whether to keep picked photos whose titles are hard to read. Resolves true to keep. */
+function askKeepPicked(photos: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      strings.capture.pickedHardTitle,
+      strings.capture.pickedHardBody(photos),
+      [
+        { text: strings.capture.keep, style: 'cancel', onPress: () => resolve(true) },
+        {
+          text: strings.capture.pickedDrop(photos),
+          style: 'destructive',
+          onPress: () => resolve(false),
+        },
+      ],
+      { cancelable: false },
+    );
+  });
+}
+
 /** Asks whether to keep a photo whose titles are hard to read. Resolves true to keep it. */
 function askKeep(verdict: 'too_small' | 'no_text'): Promise<boolean> {
   return new Promise((resolve) => {
@@ -134,7 +153,21 @@ export default function ScanCaptureScreen() {
   async function pick() {
     try {
       const uris = await pickPhotos(true);
-      for (const uri of uris) await addPhoto(uri);
+      // Same check as after a shot, asked once for all the hard-to-read photos.
+      setChecking(uris.length > 0);
+      const read = await Promise.all(
+        uris.map(async (uri) => ({ uri, recognition: await recognizeText(uri) })),
+      ).finally(() => setChecking(false));
+      const hard = read.filter(
+        ({ recognition }) =>
+          recognition !== null &&
+          assessLegibility(recognition.lines, recognition.width, recognition.height).verdict !==
+            'ok',
+      );
+      const keepHard = hard.length === 0 || (await askKeepPicked(hard.length));
+      for (const photo of read) {
+        if (keepHard || !hard.includes(photo)) await addPhoto(photo.uri, photo.recognition);
+      }
     } catch (cause) {
       console.warn('Could not pick photos', cause);
       setError(strings.capture.pickError);

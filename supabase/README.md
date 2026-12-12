@@ -299,8 +299,9 @@ header comments list the RPCs and error codes. Zod schemas in `packages/shared/s
 
 ## Shelf scan and photo search
 
-Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; matching
-thresholds in `scan-matching.ts`; schema and RPCs in `migrations/20261211160000_phase2_scan.sql`.
+Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; text read on the
+phone in `scan-ocr.ts`; matching thresholds in `scan-matching.ts`; schema and RPCs in
+`migrations/20261211160000_phase2_scan.sql` (`ocr_lines`: `20261212090000_scan_ocr_lines.sql`).
 
 ### A scan session, step by step
 
@@ -310,6 +311,12 @@ thresholds in `scan-matching.ts`; schema and RPCs in `migrations/20261211160000_
    `scan_photos { id, session_id, width: grid.width, height: grid.height, tiles: grid.tiles.map(t => t.rect) }`
    (`tiles: []` when the grid has none). The database sets `storage_path` to
    `{household_id}/{session_id}/{photo_id}.jpg` and the status to `uploaded`.
+   On iOS the app first reads the photo with Apple's text recognition
+   (`apps/mobile/modules/text-recognition`) and stores the lines in `ocr_lines`
+   (`OcrLinesSchema` in `packages/shared/src/scan-ocr.ts`, at most 400). When the titles are big
+   enough (`assessLegibility`), it sends the photo whole: `tiles: []`, one vision call on the full
+   photo with the lines in the prompt. Otherwise it tiles as above, and each tile gets the lines
+   that fall in it. `ocr_lines` null (Expo Go, Android, older app): tiles, no lines.
 3. **Upload** to the private bucket `scans`: the full photo (≤ 2400 px long side) at
    `storage_path`, and tile `i` (cut from the original scaled by `grid.scale`, ≤ 1568 px) at
    `{household_id}/{session_id}/{photo_id}/tile-{i}.jpg` (`scanPhotoPath`, `scanTilePath`).

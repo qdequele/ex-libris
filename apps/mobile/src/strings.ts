@@ -349,6 +349,10 @@ export const strings = {
       'Je ne lis aucun titre sur cette photo. Rapproche-toi, vérifie la netteté ou ajoute de la lumière.',
     retake: 'Reprendre la photo',
     keep: 'Garder quand même',
+    pickedHardTitle: 'Titres difficiles à lire',
+    pickedHardBody: (photos: number) =>
+      `Je lis mal les titres sur ${count(photos, 'photo', 'photos')}. Garde-${photos <= 1 ? 'la' : 'les'} quand même, ou retire-${photos <= 1 ? 'la' : 'les'} et reprends-${photos <= 1 ? 'la' : 'les'} de plus près.`,
+    pickedDrop: (photos: number) => (photos <= 1 ? 'La retirer' : 'Les retirer'),
     shoot: 'Prendre la photo',
     pick: 'Photothèque',
     pickLabel: 'Choisir dans la photothèque',

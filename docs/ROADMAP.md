@@ -244,9 +244,15 @@ décisions prises en route et les points à trancher.
   gratuite, instantanée, hors ligne, et la photo ne quitte pas le téléphone. Un modèle de vision
   (AI Gateway) sert de secours pour ce qu'elle ne lit pas : numéros de tome stylisés, logos, dos
   illisibles. Essai et chiffres dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md).
-- À construire : un module natif (donc une build de développement, plus Expo Go), le regroupement
-  des lignes lues par dos, la règle qui décide quand appeler le modèle, et la mesure de l'ensemble
-  avec `pnpm eval:scan` sur les photos annotées.
+- Fait le 2026-12-12 : module natif (`apps/mobile/modules/text-recognition`, build de
+  développement, plus Expo Go). Quand les titres sont assez gros, la photo part entière avec le
+  texte lu, en un seul appel au modèle (Sonnet) ; sinon en tuiles comme avant. Conseil de prise de
+  vue sur l'écran de capture, et après chaque photo (ou import), « rapproche-toi » si les titres
+  sont trop petits ou illisibles, avant tout envoi. Colonne `scan_photos.ocr_lines`.
+- Reste : déployer (migration et fonction `scan-shelf` sur le projet distant, clé du Gateway),
+  TestFlight pour l'iPhone, la mesure avec `pnpm eval:scan --whole-photo --apple-ocr` sur les
+  photos annotées, puis se passer du modèle quand le texte d'Apple suffit (regroupement des lignes
+  par dos).
 
 ## Questions ouvertes
 
