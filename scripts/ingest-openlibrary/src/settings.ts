@@ -25,9 +25,17 @@ export const LIBRARY_SETTINGS_FOR_SETUP = {
   },
 } satisfies Settings;
 
-/** The index's current ranking rules (its defaults on a new index) with popularity last. */
+/**
+ * The index's current ranking rules (its defaults on a new index) with popularity right after
+ * `typo` (or `words`, or first). Placed last, it came after `proximity` and `attributeRank`: with
+ * the French works loaded, « 1984 orwell » ranked a one-edition study titled "1984 de George
+ * Orwell" above the novel and its 728 editions.
+ */
 export function withPopularityRule(current: readonly string[]): string[] {
-  return [...current.filter((rule) => !rule.startsWith('popularity:')), POPULARITY_RULE];
+  const rules = current.filter((rule) => !rule.startsWith('popularity:'));
+  const anchor = rules.includes('typo') ? 'typo' : rules.includes('words') ? 'words' : null;
+  const at = anchor ? rules.indexOf(anchor) + 1 : 0;
+  return [...rules.slice(0, at), POPULARITY_RULE, ...rules.slice(at)];
 }
 
 function sameList(a: readonly unknown[], b: readonly unknown[], ordered: boolean): boolean {

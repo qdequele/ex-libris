@@ -183,15 +183,17 @@ describe('index settings', () => {
     'exactness',
   ];
 
-  it('appends popularity to the instance rules, idempotently', () => {
+  it('puts popularity right after typo, idempotently', () => {
     const once = withPopularityRule(defaults);
-    expect(once).toEqual([...defaults, POPULARITY_RULE]);
+    expect(once).toEqual(['words', 'typo', POPULARITY_RULE, ...defaults.slice(2)]);
     expect(withPopularityRule(once)).toEqual(once);
+    expect(withPopularityRule([...defaults, POPULARITY_RULE])).toEqual(once);
     expect(withPopularityRule(['words', 'popularity:asc', 'exactness'])).toEqual([
       'words',
-      'exactness',
       POPULARITY_RULE,
+      'exactness',
     ]);
+    expect(withPopularityRule(['exactness'])).toEqual([POPULARITY_RULE, 'exactness']);
   });
 
   it('only sends the settings that differ', () => {

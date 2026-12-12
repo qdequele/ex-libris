@@ -51,6 +51,10 @@ décisions prises en route et les points à trancher.
   qui ont une édition française (`pnpm ingest push --language fre`). Avant cet ajout, seules
   111 000 œuvres françaises environ étaient en ligne, d'où beaucoup de livres français non
   reconnus au scan. Les 42 millions ne tiennent pas sur l'instance (disque de 32 Go, 20 Go occupés).
+- Classement (2026-12-12) : `popularity:desc` passe juste après `typo`. En dernière position, une
+  étude en une édition intitulée « 1984 de George Orwell » passait devant le roman (728 éditions)
+  pour « 1984 orwell ». Limite restante : une traduction n'est trouvée que par le titre de l'œuvre,
+  souvent dans la langue d'origine (« le hobbit », « harry potter école des sorciers »).
 
 ## Décisions prises en Phase 1
 
