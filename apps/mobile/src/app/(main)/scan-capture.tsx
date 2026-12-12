@@ -203,11 +203,11 @@ export default function ScanCaptureScreen() {
         {!permission ? (
           <ActivityIndicator color="#fff" />
         ) : !granted ? (
-          <View style={[styles.permission, { backgroundColor: colors.paperRaised }]}>
-            <Text style={[typography.title, { color: colors.ink }]}>
+          <View style={[styles.permission, { backgroundColor: colors.surface }]}>
+            <Text style={[typography.title, { color: colors.text }]}>
               {strings.capture.permissionTitle}
             </Text>
-            <Text style={[typography.body, { color: colors.inkMuted }]}>
+            <Text style={[typography.body, { color: colors.textMuted }]}>
               {permission.canAskAgain
                 ? strings.capture.permissionBody
                 : strings.capture.permissionDenied}

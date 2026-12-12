@@ -6,11 +6,15 @@ import { takePendingScanStart } from '@/lib/onboarding';
 import { pendingInvite } from '@/lib/pending-invite';
 import { scanQueue } from '@/lib/scan-queue';
 import { activeHouseholdOf, HouseholdProvider } from '@/providers/household';
-import { useColors } from '@/theme';
+import { radius, typography, useColors } from '@/theme';
+
+// Without it the first route in alphabetical order (accept-request) would open first.
+export const unstable_settings = { anchor: 'library' };
 
 /**
- * Signed-in and onboarded: the tabs, plus the sheets opened from several tabs. The household
- * provider gives every screen below a non-null household and active profile.
+ * Signed-in and onboarded: one stack, no tab bar. The library is the home screen; Ajouter opens
+ * as a modal from its top bar, Profil (the settings, Mes prêts, Amis) is pushed from the avatar.
+ * The household provider gives every screen below a non-null household and active profile.
  */
 export default function MainLayout() {
   const colors = useColors();
@@ -42,24 +46,29 @@ export default function MainLayout() {
     presentation: 'formSheet',
     sheetAllowedDetents: 'fitToContents',
     sheetGrabberVisible: true,
-    sheetCornerRadius: 20,
-    contentStyle: { backgroundColor: colors.paperRaised },
+    sheetCornerRadius: radius.lg,
+    contentStyle: { backgroundColor: colors.surface },
   } as const;
 
   const pushed = {
     headerShown: true,
-    headerStyle: { backgroundColor: colors.paper },
-    headerTintColor: colors.wood,
+    headerStyle: { backgroundColor: colors.bg },
+    headerTintColor: colors.accent,
+    headerTitleStyle: { fontFamily: typography.title.fontFamily, color: colors.text },
     headerShadowVisible: false,
     headerBackButtonDisplayMode: 'minimal',
   } as const;
 
   return (
     <HouseholdProvider profile={context.profile} household={household}>
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}
-      >
-        <Stack.Screen name="(tabs)" />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Screen name="library" />
+        <Stack.Screen name="add" options={{ presentation: 'modal' }} />
+        {/* Profil and Mes prêts are plain screens of this stack, so they get the back button. */}
+        <Stack.Screen name="settings/index" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="settings/library" options={pushed} />
+        <Stack.Screen name="loans/index" options={{ ...pushed, title: '' }} />
+        <Stack.Screen name="loans/[copyId]" options={pushed} />
         <Stack.Screen name="profiles" options={sheet} />
         <Stack.Screen name="add-confirm" options={sheet} />
         <Stack.Screen name="edit-name" options={sheet} />
@@ -78,15 +87,14 @@ export default function MainLayout() {
         <Stack.Screen name="friend/[userId]" options={pushed} />
         <Stack.Screen name="friend-library/[householdId]" options={pushed} />
         <Stack.Screen name="readings" options={pushed} />
-        <Stack.Screen name="notifications" options={pushed} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen
           name="scan-review"
           options={{
             headerShown: true,
             title: '',
-            headerStyle: { backgroundColor: colors.paper },
-            headerTintColor: colors.wood,
+            headerStyle: { backgroundColor: colors.bg },
+            headerTintColor: colors.accent,
             headerShadowVisible: false,
             headerBackButtonDisplayMode: 'minimal',
           }}

@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { strings } from '@/strings';
 import { spacing, typography, useColors } from '@/theme';
 
+import { Bouquin } from './bouquin';
 import { Button } from './button';
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   action?: { label: string; onPress: () => void };
   /** A second, quieter action under the first one. */
   secondaryAction?: { label: string; onPress: () => void };
+  /** Shows Bouquin above the message: for empty screens worth a smile, not errors. */
+  mascot?: boolean;
 };
 
 /** Centered message for the empty, loading, no-result and error states. */
@@ -25,23 +28,25 @@ export function StateMessage({
   onRetry,
   action,
   secondaryAction,
+  mascot = false,
 }: Props) {
   const colors = useColors();
 
   return (
     <View style={styles.container} accessibilityLiveRegion="polite">
-      {loading ? <ActivityIndicator color={colors.inkFaint} /> : null}
+      {loading ? <ActivityIndicator color={colors.textFaint} /> : null}
+      {mascot && !loading && tone !== 'error' ? <Bouquin size={150} /> : null}
       <Text
         style={[
           typography.message,
           styles.centered,
-          { color: tone === 'error' ? colors.danger : colors.inkMuted },
+          { color: tone === 'error' ? colors.danger : colors.textMuted },
         ]}
       >
         {message}
       </Text>
       {hint ? (
-        <Text style={[typography.body, styles.centered, { color: colors.inkFaint }]}>{hint}</Text>
+        <Text style={[typography.body, styles.centered, { color: colors.textFaint }]}>{hint}</Text>
       ) : null}
       {onRetry ? (
         <Button label={strings.common.retry} variant="secondary" onPress={onRetry} />

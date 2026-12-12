@@ -31,11 +31,15 @@ export default function ProfilesSheet() {
               accessibilityLabel={active ? `${name}, ${strings.profiles.current}` : name}
               style={({ pressed }) => [styles.profile, { opacity: pressed ? 0.7 : 1 }]}
             >
-              <View style={[styles.ring, { borderColor: active ? colors.wood : 'transparent' }]}>
+              <View style={[styles.ring, { borderColor: active ? colors.accent : 'transparent' }]}>
                 <Avatar name={member.display_name} size={76} />
               </View>
               <Text
-                style={[typography.body, styles.name, { color: active ? colors.wood : colors.ink }]}
+                style={[
+                  typography.body,
+                  styles.name,
+                  { color: active ? colors.accent : colors.text },
+                ]}
                 numberOfLines={2}
               >
                 {name}
@@ -49,7 +53,7 @@ export default function ProfilesSheet() {
         variant="plain"
         onPress={() => {
           router.back();
-          router.navigate('/settings');
+          router.push('/settings/library');
         }}
       />
     </Sheet>

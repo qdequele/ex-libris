@@ -69,7 +69,7 @@ export default function FriendLibraryScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper }]}>
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <Stack.Screen options={{ title: libraryName }} />
       <FlatList
         data={items}
@@ -92,7 +92,7 @@ export default function FriendLibraryScreen() {
               clearButtonMode="while-editing"
             />
             {total !== null ? (
-              <Text style={[typography.meta, { color: colors.inkFaint }]}>
+              <Text style={[typography.meta, { color: colors.textFaint }]}>
                 {strings.friendLibrary.total(total)}
               </Text>
             ) : null}
@@ -102,7 +102,7 @@ export default function FriendLibraryScreen() {
         ListFooterComponent={
           copies.isFetchingNextPage ? (
             <ActivityIndicator
-              color={colors.inkFaint}
+              color={colors.textFaint}
               style={styles.more}
               accessibilityLabel={strings.friendLibrary.loadingMore}
             />
@@ -144,7 +144,7 @@ const Cell = memo(function Cell({
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
       <BookCover uri={copy.cover_url} title={copy.title} width={width} />
-      <Text style={[typography.label, { color: colors.ink }]} numberOfLines={2}>
+      <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>
         {copy.title}
       </Text>
       <AvailabilityBadge available={available} />

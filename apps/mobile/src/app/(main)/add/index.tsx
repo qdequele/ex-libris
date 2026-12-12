@@ -17,6 +17,7 @@ import { BookRow } from '@/components/book-row';
 import { COVER_WIDTH } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
 import { StateMessage } from '@/components/state-message';
 import { useBookSearch } from '@/hooks/use-book-search';
 import { useOpenScanSessions } from '@/hooks/use-scan';
@@ -95,22 +96,32 @@ export default function AddScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.paper, paddingTop: insets.top }]}>
-      <View style={[styles.header, { borderBottomColor: colors.rule }]}>
-        <Text style={[typography.kicker, { color: colors.wood }]}>{strings.add.kicker}</Text>
-        <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+    // A modal sheet: it starts below the status bar, so no top inset.
+    <View style={[styles.screen, { backgroundColor: colors.bg }]}>
+      <View style={[styles.header, { borderBottomColor: colors.line }]}>
+        <View style={styles.topRow}>
+          <Text style={[typography.kicker, styles.kicker, { color: colors.textMuted }]}>
+            {strings.add.kicker}
+          </Text>
+          <IconButton
+            icon="xmark"
+            accessibilityLabel={strings.common.close}
+            onPress={() => router.back()}
+          />
+        </View>
+        <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {strings.add.title}
         </Text>
-        <View style={[styles.field, { backgroundColor: colors.paperDeep }]}>
-          <Icon name="magnifyingglass" size={16} color={colors.inkFaint} />
+        <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+          <Icon name="magnifyingglass" size={16} color={colors.textFaint} />
           <TextInput
             value={input}
             onChangeText={setInput}
             placeholder={strings.add.searchPlaceholder}
-            placeholderTextColor={colors.inkFaint}
-            selectionColor={colors.wood}
+            placeholderTextColor={colors.textFaint}
+            selectionColor={colors.accent}
             accessibilityLabel={strings.add.searchLabel}
-            style={[typography.body, styles.input, { color: colors.ink }]}
+            style={[typography.body, styles.input, { color: colors.text }]}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
@@ -119,7 +130,7 @@ export default function AddScreen() {
             enablesReturnKeyAutomatically
           />
           {hasInput && isFetching ? (
-            <ActivityIndicator size="small" color={colors.inkFaint} />
+            <ActivityIndicator size="small" color={colors.textFaint} />
           ) : null}
         </View>
         <View style={styles.actions}>
@@ -145,22 +156,22 @@ export default function AddScreen() {
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.resume,
-              { backgroundColor: colors.woodWash, opacity: pressed ? 0.7 : 1 },
+              { backgroundColor: colors.accentWash, opacity: pressed ? 0.7 : 1 },
             ]}
           >
-            <Icon name="arrow.uturn.forward" size={16} color={colors.wood} />
+            <Icon name="arrow.uturn.forward" size={16} color={colors.accent} />
             <View style={styles.resumeText}>
-              <Text style={[typography.label, { color: colors.ink }]}>
+              <Text style={[typography.label, { color: colors.text }]}>
                 {strings.scanEntry.resume}
               </Text>
-              <Text style={[typography.meta, { color: colors.inkMuted }]}>
+              <Text style={[typography.meta, { color: colors.textMuted }]}>
                 {strings.scanEntry.resumeDetail(
                   resumable.photoCount,
                   formatDate(resumable.created_at),
                 )}
               </Text>
             </View>
-            <Icon name="chevron.right" size={14} color={colors.inkFaint} />
+            <Icon name="chevron.right" size={14} color={colors.textFaint} />
           </Pressable>
         ) : null}
         <View style={styles.actions}>
@@ -188,7 +199,7 @@ export default function AddScreen() {
           <BookRow book={item} owned={owned.data?.has(item.id) ?? false} onPress={openBook} />
         )}
         ItemSeparatorComponent={() => (
-          <View style={[styles.separator, { backgroundColor: colors.rule }]} />
+          <View style={[styles.separator, { backgroundColor: colors.line }]} />
         )}
         ListEmptyComponent={emptyState}
         keyboardDismissMode="on-drag"
@@ -217,6 +228,14 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: -spacing.sm,
+  },
+  kicker: {
+    flex: 1,
+  },
   header: {
     gap: spacing.xs,
     paddingHorizontal: spacing.xl,
@@ -231,6 +250,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
+    borderWidth: 1,
   },
   input: {
     flex: 1,

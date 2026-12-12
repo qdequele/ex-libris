@@ -19,10 +19,10 @@ export function Sheet({ title, hint, children, scroll = false }: Props) {
   const body = (
     <>
       <View style={styles.head}>
-        <Text style={[typography.heading, { color: colors.ink }]} accessibilityRole="header">
+        <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {title}
         </Text>
-        {hint ? <Text style={[typography.body, { color: colors.inkMuted }]}>{hint}</Text> : null}
+        {hint ? <Text style={[typography.body, { color: colors.textMuted }]}>{hint}</Text> : null}
       </View>
       {children}
     </>

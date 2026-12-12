@@ -18,15 +18,15 @@ export function ScreenTitle({ kicker, title, intro, accessory }: Props) {
       <View style={styles.row}>
         <View style={styles.text}>
           {kicker ? (
-            <Text style={[typography.kicker, { color: colors.wood }]}>{kicker}</Text>
+            <Text style={[typography.kicker, { color: colors.textMuted }]}>{kicker}</Text>
           ) : null}
-          <Text style={[typography.display, { color: colors.ink }]} accessibilityRole="header">
+          <Text style={[typography.display, { color: colors.text }]} accessibilityRole="header">
             {title}
           </Text>
         </View>
         {accessory}
       </View>
-      {intro ? <Text style={[typography.body, { color: colors.inkMuted }]}>{intro}</Text> : null}
+      {intro ? <Text style={[typography.body, { color: colors.textMuted }]}>{intro}</Text> : null}
     </View>
   );
 }

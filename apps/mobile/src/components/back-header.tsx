@@ -6,7 +6,7 @@ import { IconButton } from './icon-button';
 
 /**
  * A shown header with a back button that is always there: when the screen was opened with nothing
- * below it (a notification, a deep link), it goes back to the tab's root instead.
+ * below it (a notification, a deep link), it goes back to the library or Mes prêts instead.
  */
 export function BackHeader({
   title = '',

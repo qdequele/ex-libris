@@ -25,34 +25,31 @@ export const BookRow = memo(function BookRow({ book, owned = false, onPress }: P
       onPress={onPress ? () => onPress(book) : undefined}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: pressed ? colors.paperDeep : undefined },
-      ]}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
       <BookCover coverId={book.cover_id} title={book.title} />
       <View style={styles.text}>
-        <Text style={[typography.title, { color: colors.ink }]} numberOfLines={2}>
+        <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {book.title}
         </Text>
         {book.subtitle ? (
-          <Text style={[typography.subtitle, { color: colors.inkMuted }]} numberOfLines={1}>
+          <Text style={[typography.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
             {book.subtitle}
           </Text>
         ) : null}
         <Text
-          style={[typography.body, styles.authors, { color: colors.inkMuted }]}
+          style={[typography.body, styles.authors, { color: colors.textMuted }]}
           numberOfLines={1}
         >
           {authors}
         </Text>
-        <Text style={[typography.meta, { color: colors.inkFaint }]}>
+        <Text style={[typography.meta, { color: colors.textFaint }]}>
           {year} · {strings.book.editions(book.editions_count)}
         </Text>
         {owned ? (
           <View style={styles.owned}>
-            <Icon name="checkmark.seal" size={14} color={colors.wood} />
-            <Text style={[typography.label, { color: colors.wood }]}>
+            <Icon name="checkmark.seal" size={14} color={colors.accent} />
+            <Text style={[typography.label, { color: colors.accent }]}>
               {strings.add.alreadyOwned}
             </Text>
           </View>

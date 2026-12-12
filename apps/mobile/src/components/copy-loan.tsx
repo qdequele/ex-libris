@@ -84,7 +84,9 @@ export function CopyLoanSection({
   if (loans.isPending) return null;
   if (loans.isError) {
     return (
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>{errorMessage(loans.error)}</Text>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>
+        {errorMessage(loans.error)}
+      </Text>
     );
   }
 
@@ -92,7 +94,7 @@ export function CopyLoanSection({
     // A copy marked lent out by hand (Phase 1) has no loan record: nothing to offer here.
     if (!canLendCopy({ status: copyStatus }, [])) {
       return (
-        <Text style={[typography.body, { color: colors.inkMuted }]}>
+        <Text style={[typography.body, { color: colors.textMuted }]}>
           {strings.copyStatus[copyStatus as 'home' | 'lent_out' | 'given_away'] ?? copyStatus}
         </Text>
       );
@@ -127,7 +129,7 @@ export function CopyLoanSection({
           key={line}
           style={[
             index === 0 ? typography.body : typography.meta,
-            { color: index === 0 ? colors.ink : colors.inkMuted },
+            { color: index === 0 ? colors.text : colors.textMuted },
           ]}
         >
           {line}
@@ -201,11 +203,11 @@ export function CopyRequests({ copyId }: { copyId: string }) {
     <View style={styles.state}>
       {requests.map((loan) => (
         <View key={loan.id} style={styles.state}>
-          <Text style={[typography.body, { color: colors.ink }]}>
+          <Text style={[typography.body, { color: colors.text }]}>
             {strings.loans.requestFrom(loan.borrower_name ?? strings.loan.someone)}
           </Text>
           {loan.note ? (
-            <Text style={[typography.meta, { color: colors.inkMuted }]}>
+            <Text style={[typography.meta, { color: colors.textMuted }]}>
               {strings.join.note(loan.note)}
             </Text>
           ) : null}
@@ -237,7 +239,7 @@ export function CopyRequests({ copyId }: { copyId: string }) {
   );
 }
 
-/** Accept / decline a proposal sent to me (Prêts tab and the borrowed copy sheet). */
+/** Accept / decline a proposal sent to me (Mes prêts and the borrowed copy sheet). */
 export function useRespondToLoan() {
   return useMutation({
     mutationFn: ({ loanId, accept }: { loanId: string; accept: boolean }) =>
@@ -258,7 +260,7 @@ export function ProvenanceTimeline({ copyId }: { copyId: string }) {
   if (events.isPending) return null;
   if (events.isError) {
     return (
-      <Text style={[typography.meta, { color: colors.inkFaint }]}>
+      <Text style={[typography.meta, { color: colors.textFaint }]}>
         {errorMessage(events.error)}
       </Text>
     );
@@ -266,7 +268,7 @@ export function ProvenanceTimeline({ copyId }: { copyId: string }) {
   const lines = provenanceLines(events.data, strings.provenance, formatDate);
   if (lines.length === 0) {
     return (
-      <Text style={[typography.body, { color: colors.inkFaint }]}>{strings.provenance.empty}</Text>
+      <Text style={[typography.body, { color: colors.textFaint }]}>{strings.provenance.empty}</Text>
     );
   }
   return (
@@ -274,12 +276,14 @@ export function ProvenanceTimeline({ copyId }: { copyId: string }) {
       {lines.map((line, index) => (
         <View key={line.id} style={styles.step} accessibilityRole="text">
           <View style={styles.rail}>
-            <View style={[styles.dot, { backgroundColor: colors.wood }]} />
+            <View style={[styles.dot, { backgroundColor: colors.accent }]} />
             {index < lines.length - 1 ? (
-              <View style={[styles.line, { backgroundColor: colors.rule }]} />
+              <View style={[styles.line, { backgroundColor: colors.line }]} />
             ) : null}
           </View>
-          <Text style={[typography.body, styles.stepText, { color: colors.ink }]}>{line.text}</Text>
+          <Text style={[typography.body, styles.stepText, { color: colors.text }]}>
+            {line.text}
+          </Text>
         </View>
       ))}
     </View>
