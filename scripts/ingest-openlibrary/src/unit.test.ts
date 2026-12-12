@@ -219,10 +219,12 @@ describe('index settings', () => {
       filterableAttributes: [],
       sortableAttributes: [],
       rankingRules: defaults,
-      typoTolerance: { enabled: true, disableOnAttributes: [] },
+      typoTolerance: { enabled: true, disableOnAttributes: ['isbns'] },
       proximityPrecision: 'byWord' as const,
+      facetSearch: true,
     };
     expect(Object.keys(settingsDiff(fresh, desired)).sort()).toEqual([
+      'facetSearch',
       'filterableAttributes',
       'proximityPrecision',
       'rankingRules',
@@ -233,20 +235,17 @@ describe('index settings', () => {
     // Meilisearch returns filterable and sortable attributes sorted.
     const applied = {
       ...desired,
-      filterableAttributes: ['first_publish_year', 'id', 'isbns', 'languages'],
-      sortableAttributes: ['first_publish_year', 'popularity'],
+      filterableAttributes: ['id', 'isbns'],
+      sortableAttributes: ['popularity'],
       typoTolerance: {
         enabled: true,
         minWordSizeForTypos: { oneTypo: 5 },
-        disableOnAttributes: ['isbns'],
+        disableOnAttributes: [],
       },
     };
     expect(settingsDiff(applied, desired)).toEqual({});
     expect(
-      settingsDiff(
-        { ...applied, searchableAttributes: ['authors', 'title', 'subtitle', 'isbns'] },
-        desired,
-      ),
+      settingsDiff({ ...applied, searchableAttributes: ['authors', 'title', 'subtitle'] }, desired),
     ).toEqual({
       searchableAttributes: BOOKS_SETTINGS.searchableAttributes,
     });

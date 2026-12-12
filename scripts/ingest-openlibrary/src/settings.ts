@@ -12,14 +12,20 @@ export const EDITION_SCORE_RULE = 'edition_score:desc';
 
 /** Settings of the catalogue index (`BOOKS_INDEX`). `rankingRules` is derived from the instance's defaults. */
 export const BOOKS_SETTINGS = {
-  searchableAttributes: ['title', 'subtitle', 'authors', 'isbns'],
-  // `id` (the work) for the search-time `distinct` that keeps one edition per work.
-  filterableAttributes: ['id', 'isbns', 'languages', 'first_publish_year'],
-  sortableAttributes: ['first_publish_year', 'popularity'],
-  // Typos stay on for titles read by a vision model; an ISBN must match exactly.
-  typoTolerance: { enabled: true, disableOnAttributes: ['isbns'] },
+  // ISBNs are found with a filter, not by the text search: 35 million unique numbers would
+  // weigh on the word index for a lookup that is always exact (the app filters an ISBN query).
+  searchableAttributes: ['title', 'subtitle', 'authors'],
+  // `id` (the work) for the search-time `distinct` that keeps one edition per work; `isbns`
+  // for barcode and typed-ISBN lookups. Nothing else filters: every filterable field costs disk.
+  filterableAttributes: ['id', 'isbns'],
+  // The app's typed search sorts by popularity.
+  sortableAttributes: ['popularity'],
+  // Typos stay on for titles read by a vision model.
+  typoTolerance: { enabled: true, disableOnAttributes: [] },
   // Word-level proximity is the slowest part of indexing tens of millions of documents.
   proximityPrecision: 'byAttribute',
+  // Nothing searches facet values; the structure would cover every ISBN.
+  facetSearch: false,
 } as const satisfies Settings;
 
 /** Settings of the library index (`LIBRARY_INDEX`), defined with its documents in packages/shared. */
@@ -78,6 +84,9 @@ export function settingsDiff(current: Settings, desired: Settings): Settings {
   }
   if (desired.proximityPrecision && current.proximityPrecision !== desired.proximityPrecision) {
     diff.proximityPrecision = desired.proximityPrecision;
+  }
+  if (desired.facetSearch !== undefined && current.facetSearch !== desired.facetSearch) {
+    diff.facetSearch = desired.facetSearch;
   }
   return diff;
 }
