@@ -183,7 +183,12 @@ export default function ScanCaptureScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: '#000', paddingTop: insets.top }]}>
       <View style={styles.top}>
-        <IconButton icon="xmark" accessibilityLabel={strings.capture.close} onPress={router.back} />
+        <IconButton
+          icon="xmark"
+          variant="overlay"
+          accessibilityLabel={strings.capture.close}
+          onPress={() => router.back()}
+        />
         <Text style={[typography.label, styles.counter]} accessibilityLiveRegion="polite">
           {strings.capture.photoCount(photos.length)}
         </Text>
