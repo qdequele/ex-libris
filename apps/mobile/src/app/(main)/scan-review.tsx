@@ -12,7 +12,7 @@ import { PhotoStateChip } from '@/components/photo-state-chip';
 import { ScanItemRow } from '@/components/scan-item-row';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
-import { afterLibraryWrite } from '@/hooks/use-library-writes';
+import { useCommitScan } from '@/hooks/use-commit-scan';
 import {
   mergeSessionPhotos,
   useScanReview,
@@ -23,21 +23,13 @@ import {
 } from '@/hooks/use-scan';
 import { errorMessage } from '@/lib/error-message';
 import { fetchLocations } from '@/lib/library';
+import { cancelScanSession } from '@/lib/scan-api';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { retryScanPhoto } from '@/lib/scan-actions';
-import { attachSpineCovers } from '@/lib/custom-covers';
-import { cancelScanSession, commitScanSession } from '@/lib/scan-api';
 import type { Size } from '@/lib/scan-crop';
 import { scanReviewStore } from '@/lib/scan-decisions-store';
 import { scanQueue } from '@/lib/scan-queue';
-import {
-  addsCopy,
-  buildDecisionsPayload,
-  cleanLocation,
-  groupReviewItems,
-  reviewCounts,
-  type ReviewEntry,
-} from '@/lib/scan-review';
+import { addsCopy, groupReviewItems, reviewCounts, type ReviewEntry } from '@/lib/scan-review';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { hairline, radius, spacing, typography, useColors } from '@/theme';
@@ -108,31 +100,18 @@ export default function ScanReviewScreen() {
     [sessionId],
   );
 
-  const commit = useMutation({
-    mutationFn: async () => {
-      // Books saved hors catalogue get their spine, cut from the shelf photo, as cover.
-      const decisions = await attachSpineCovers(
-        household.id,
-        buildDecisionsPayload(items, review.decisions),
-        items,
-        bundle?.photos ?? [],
-      );
-      return commitScanSession(sessionId, cleanLocation(location), decisions);
-    },
-    onSuccess: (result) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      scanQueue.forgetSession(sessionId);
-      scanReviewStore.forget(sessionId);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library(household.id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.openScans(household.id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.locations(household.id) });
-      void afterLibraryWrite(household.id);
-      router.replace({
-        pathname: '/scan-summary',
-        params: { result: JSON.stringify(result), location: cleanLocation(location) ?? '' },
-      });
-    },
-  });
+  const commit = useCommitScan(sessionId, (result, committed) =>
+    router.replace({
+      pathname: '/scan-summary',
+      params: { result: JSON.stringify(result), location: committed ?? '' },
+    }),
+  );
+  const commitInput = {
+    items,
+    decisions: review.decisions,
+    photos: bundle?.photos ?? [],
+    location,
+  };
 
   const cancel = useMutation({
     mutationFn: () => cancelScanSession(sessionId),
@@ -381,7 +360,7 @@ export default function ScanReviewScreen() {
             }
             loading={commit.isPending}
             disabled={!canCommit}
-            onPress={() => commit.mutate()}
+            onPress={() => commit.mutate(commitInput)}
           />
           <Button
             label={strings.review.cancel}

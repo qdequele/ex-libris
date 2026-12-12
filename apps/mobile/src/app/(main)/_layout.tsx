@@ -102,6 +102,7 @@ export default function MainLayout() {
         <Stack.Screen name="scan-item" options={{ ...sheet, sheetAllowedDetents: [0.6, 1] }} />
         <Stack.Screen name="scan-add" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
         <Stack.Screen name="scan-photo" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="scan-result" options={{ gestureEnabled: false }} />
         <Stack.Screen name="scan-summary" options={{ gestureEnabled: false }} />
         <Stack.Screen name="photo-search" options={{ presentation: 'fullScreenModal' }} />
       </Stack>

@@ -175,7 +175,7 @@ export default function ScanCaptureScreen() {
   }
 
   function openReview() {
-    router.replace({ pathname: '/scan-review', params: { sessionId } });
+    router.replace({ pathname: '/scan-result', params: { sessionId } });
   }
 
   const granted = permission?.granted ?? false;

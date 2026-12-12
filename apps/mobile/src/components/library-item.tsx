@@ -17,7 +17,7 @@ type Props = {
   loanLine?: string | null;
 };
 
-function accessibilitySummary(
+export function accessibilitySummary(
   doc: LibraryItem,
   readStatus: ReadStatus | null,
   loanLine: string | null | undefined,

@@ -116,7 +116,8 @@ export type ReviewSections = {
   duplicateCount: number;
 };
 
-function byPosition(a: ScanItem, b: ScanItem): number {
+/** Left to right on a photo, photos in their order, manual items last. */
+export function byPosition(a: ScanItem, b: ScanItem): number {
   // Left to right on a photo, photos in their order, manual items last.
   if (a.photo_id !== b.photo_id) return a.created_at.localeCompare(b.created_at);
   const ax = a.bbox?.[0] ?? Number.POSITIVE_INFINITY;

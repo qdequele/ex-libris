@@ -231,6 +231,17 @@ décisions prises en route et les points à trancher.
   bibliothèque vide, fin d'un scan, icône et écran de lancement. Les étiquettes « autocollants »
   inclinées restent rares (catalogue ou fiche perso d'un livre).
 - Pas encore de thème sombre : l'app reste claire.
+- Maquettes E reprises le 2026-12-12 :
+  - **Accueil de la bibliothèque** : « Salut … » et le nom de la bibliothèque (qui ouvre le
+    changement de bibliothèque), « N livres à la maison », pastilles (chez des amis, qui
+    t'attendent, à rendre) qui ouvrent la liste filtrée, puis « Ta pile à lire » (en cours puis à
+    lire), « Rangés récemment » et toute la bibliothèque. Les compteurs et les étagères
+    disparaissent pendant une recherche ou avec un filtre.
+  - **Résultat du scan** (nouvel écran `scan-result`, entre la capture et la revue) : attend la fin
+    de l'analyse, puis « N livres trouvés », les tranches dessinées (un « ? » sur les douteuses) et
+    trois compteurs. « Ranger les N livres » valide le scan tout de suite (les livres à vérifier ne
+    sont pas ajoutés) et revient à la bibliothèque ; « D'abord vérifier » ouvre la revue, qui
+    garde son écran de fin.
 
 ## Navigation sans barre d'onglets (décidée le 2026-12-11)
 
