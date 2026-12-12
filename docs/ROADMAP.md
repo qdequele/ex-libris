@@ -47,6 +47,10 @@ décisions prises en route et les points à trancher.
   650 documents par seconde, pendant qu'un autre index de l'instance s'indexait).
 - « petit prince » renvoie _Le petit prince_ (700 éditions) en premier ; « les miserable hugo »
   renvoie _Les Misérables_.
+- Index en ligne au 2026-12-12 : les 2 381 182 œuvres les plus éditées, plus les 2 291 971 œuvres
+  qui ont une édition française (`pnpm ingest push --language fre`). Avant cet ajout, seules
+  111 000 œuvres françaises environ étaient en ligne, d'où beaucoup de livres français non
+  reconnus au scan. Les 42 millions ne tiennent pas sur l'instance (disque de 32 Go, 20 Go occupés).
 
 ## Décisions prises en Phase 1
 
@@ -218,6 +222,13 @@ décisions prises en route et les points à trancher.
   l'œuvre dans Open Library, souvent en anglais (« The Hobbit », « Swann's Way », couverture
   allemande pour Bel-Ami). Afficher l'édition française quand elle existe a été proposé et écarté
   le 2026-12-11 : on garde le plan d'origine.
+- **Couverture (révisé le 2026-12-12, à la demande de l'utilisateur)** : la première couverture de
+  l'œuvre est souvent la plus ancienne (la toile de 1949 pour _1984_). Le catalogue prend
+  maintenant celle de l'édition la plus récente qui en a une, éditions françaises d'abord
+  (`PREFERRED_COVER_LANGUAGE`), puis celle de l'œuvre. Le titre reste celui de l'œuvre. Limite
+  connue : pour une œuvre du domaine public, la plus récente est parfois une réédition à compte
+  d'auteur (« 1984 (Illustré et annoté) »). Les exemplaires déjà ajoutés gardent leur
+  `cover_url_snapshot`.
 
 ## Direction artistique « Bouquin » (choisie le 2026-12-11)
 
