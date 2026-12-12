@@ -45,6 +45,7 @@ async function main(argv: readonly string[]): Promise<void> {
       limit: options.limit,
       language: options.language,
       batchSize: options.batchSize,
+      maxPending: options.maxPending,
     });
   }
 }

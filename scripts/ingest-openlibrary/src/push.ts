@@ -2,11 +2,18 @@ import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { BOOKS_PRIMARY_KEY, BookDocSchema, type BookDoc } from '@exlibris/shared';
-import { MeilisearchApiError, type Meilisearch } from 'meilisearch';
+import type { Meilisearch } from 'meilisearch';
 import { fileIdentity } from './build.ts';
 import { checkpointKey, pushRange, readPushState, writePushState } from './checkpoint.ts';
 import { formatCount, formatDuration } from './format.ts';
-import { createClient, isNotFound, waitSucceeded, type MeiliConfig } from './meili.ts';
+import {
+  createClient,
+  isNotFound,
+  isPayloadTooLarge,
+  isTransient,
+  waitSucceeded,
+  type MeiliConfig,
+} from './meili.ts';
 import type { Paths } from './paths.ts';
 import { sqlString } from './sql.ts';
 
@@ -16,22 +23,17 @@ export interface PushOptions {
   /** Only the works with an edition in this language; `--limit` then counts those works. */
   language: string | null;
   batchSize: number;
+  /** Batches kept waiting in Meilisearch's queue while it indexes. */
+  maxPending: number;
 }
 
-/**
- * Enqueued batches not yet confirmed. Meilisearch accepts documents while it indexes and merges
- * consecutive additions into one indexing batch, so a wide window indexes faster than waiting
- * for each task. It is still bounded: every enqueued payload sits on the instance's disk until
- * it is processed (at most this many batches of `MAX_BATCH_BYTES`).
- */
-const MAX_PENDING_TASKS = 16;
 /** After the first batch, one document in this many is validated against `BookDocSchema`. */
 const VALIDATION_SAMPLE_EVERY = 500;
 /**
- * A batch is also cut at this many bytes: the most-edited works come first and carry up
- * to 3000 ISBNs each, which would exceed Meilisearch's 100 MB payload limit at 10k documents.
+ * A batch is also cut at this many bytes: Meilisearch Cloud answers 413 to larger requests
+ * (seen with 50k documents rich in non-Latin titles).
  */
-const MAX_BATCH_BYTES = 30 * 1024 * 1024;
+const MAX_BATCH_BYTES = 20 * 1024 * 1024;
 
 export function validateDocument(row: unknown): BookDoc {
   const result = BookDocSchema.safeParse(row);
@@ -44,25 +46,68 @@ export function validateDocument(row: unknown): BookDoc {
   return result.data;
 }
 
-async function enqueue(client: Meilisearch, index: string, ndjson: string): Promise<number> {
+/**
+ * Enqueues documents (NDJSON lines) and returns the tasks created, in order. Meilisearch Cloud
+ * sometimes answers 413 even below its size limit: the batch is then split in two halves.
+ */
+async function enqueue(
+  client: Meilisearch,
+  index: string,
+  lines: string[],
+): Promise<{ taskUid: number; count: number }[]> {
   for (let attempt = 1; ; attempt++) {
     try {
       const task = await client
         .index(index)
-        .addDocumentsFromString(ndjson, 'application/x-ndjson', { primaryKey: BOOKS_PRIMARY_KEY });
-      return task.taskUid;
+        .addDocumentsFromString(lines.join('\n'), 'application/x-ndjson', {
+          primaryKey: BOOKS_PRIMARY_KEY,
+        });
+      return [{ taskUid: task.taskUid, count: lines.length }];
     } catch (error) {
-      const clientError = error instanceof MeilisearchApiError && error.response.status < 500;
-      if (clientError || attempt >= 5) throw error;
-      console.warn(`  enqueue failed (${(error as Error).message}), retrying in ${attempt * 5}s`);
-      await sleep(attempt * 5000);
+      if (isPayloadTooLarge(error) && lines.length > 1) {
+        console.warn(`  enqueue refused (413) for ${lines.length} documents, splitting the batch`);
+        await sleep(10_000);
+        const half = Math.ceil(lines.length / 2);
+        return [
+          ...(await enqueue(client, index, lines.slice(0, half))),
+          ...(await enqueue(client, index, lines.slice(half))),
+        ];
+      }
+      if (!isTransient(error) || attempt >= 10) throw error;
+      const wait = Math.min(attempt * 10, 60);
+      console.warn(`  enqueue failed (${(error as Error).message}), retrying in ${wait}s`);
+      await sleep(wait * 1000);
     }
   }
 }
 
+/** Interval between two checks of the waiting queue while it is full. */
+const QUEUE_POLL_MS = 2000;
+
+/** Additions waiting for an indexing batch on this index, or null on a transient error. */
+async function countWaiting(client: Meilisearch, index: string): Promise<number | null> {
+  try {
+    const { total } = await client.tasks.getTasks({
+      statuses: ['enqueued'],
+      indexUids: [index],
+      limit: 1,
+    });
+    return total;
+  } catch (error) {
+    if (isTransient(error)) return null;
+    throw error;
+  }
+}
+
+/** Whether a task is done; a transient error (rate limit, 5xx) counts as not yet. */
 async function isFinished(client: Meilisearch, taskUid: number): Promise<boolean> {
-  const { status } = await client.tasks.getTask(taskUid);
-  return status !== 'enqueued' && status !== 'processing';
+  try {
+    const { status } = await client.tasks.getTask(taskUid);
+    return status !== 'enqueued' && status !== 'processing';
+  } catch (error) {
+    if (isTransient(error)) return false;
+    throw error;
+  }
 }
 
 export async function push(config: MeiliConfig, paths: Paths, options: PushOptions): Promise<void> {
@@ -137,16 +182,28 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
 
     const send = async () => {
       if (batch.length === 0) return;
-      const taskUid = await enqueue(client, options.index, batch.join('\n'));
-      offset += batch.length;
-      pending.push({ taskUid, end: offset });
+      for (const task of await enqueue(client, options.index, batch)) {
+        offset += task.count;
+        pending.push({ taskUid: task.taskUid, end: offset });
+      }
       batch = [];
       batchBytes = 0;
       firstBatch = false;
-      while (pending.length >= MAX_PENDING_TASKS) await confirmOldest();
-      // Without blocking: record the batches Meilisearch has already finished, so the
-      // checkpoint and the progress line follow the indexing instead of the window.
-      while (pending[0] && (await isFinished(client, pending[0].taskUid))) await confirmOldest();
+      // Meilisearch merges every waiting addition into its next indexing batch. Capping the
+      // batches still waiting (not the unconfirmed ones) keeps a full queue ready when a batch
+      // ends; capping the unconfirmed ones would leave the queue empty and the next batch tiny.
+      for (;;) {
+        // Record the batches Meilisearch has already finished, so the checkpoint and the
+        // progress line follow the indexing.
+        while (pending[0] && (await isFinished(client, pending[0].taskUid))) await confirmOldest();
+        if (pending.length >= 4 * options.maxPending) {
+          await confirmOldest();
+          continue;
+        }
+        const waiting = await countWaiting(client, options.index);
+        if (waiting !== null && waiting < options.maxPending) break;
+        await sleep(QUEUE_POLL_MS);
+      }
     };
 
     // The parquet file is sorted by editions_count DESC, id: OFFSET/LIMIT select the same
@@ -161,7 +218,8 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
         seen++;
         const json = JSON.stringify(row);
         batch.push(json);
-        batchBytes += json.length + 1;
+        // Bytes, not UTF-16 units: titles in Cyrillic or CJK take 2 to 3 bytes per character.
+        batchBytes += Buffer.byteLength(json) + 1;
         if (batch.length >= options.batchSize || batchBytes >= MAX_BATCH_BYTES) await send();
       }
     }
