@@ -283,7 +283,6 @@ export const strings = {
       [toAnswer > 0 ? `${toAnswer} à accepter` : null, current > 0 ? `${current} en cours` : null]
         .filter(Boolean)
         .join(' · ') || 'Aucun prêt en cours',
-    household: 'Bibliothèque',
     householdName: 'Nom de la bibliothèque',
     rename: 'Renommer',
     members: 'Profils',
@@ -299,7 +298,6 @@ export const strings = {
     friendRequests: (n: number) => count(n, 'demande reçue', 'demandes reçues'),
     sharingHint: 'Inviter quelqu’un, membres, profils sans compte',
     readingsHint: 'Qui a lu quoi, en pourcentage',
-    librariesCount: (n: number) => (n <= 1 ? 'Changer, créer ou rejoindre' : `${n} bibliothèques`),
     account: 'Compte',
     displayName: 'Ton prénom',
     email: 'Adresse e-mail',
@@ -579,6 +577,8 @@ export const strings = {
     active: 'Bibliothèque active',
     create: 'Créer une bibliothèque',
     join: 'Rejoindre avec un code',
+    createShort: 'Créer',
+    joinShort: 'Rejoindre',
     createTitle: 'Nouvelle bibliothèque',
     createHint: 'Par exemple celle de la maison de famille. Tu pourras y inviter tes proches.',
     switchError: 'Impossible de changer de bibliothèque.',

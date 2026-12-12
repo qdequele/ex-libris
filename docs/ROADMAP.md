@@ -249,8 +249,13 @@ décisions prises en route et les points à trancher.
   tomate et l'avatar.
 - Plus de cloche ni de liste de notifications dans l'app : les notifications push restent, et
   l'avatar porte une pastille tomate quand un prêt ou une demande d'ami attend une réponse.
-- Les filtres de la bibliothèque sont repliés derrière un bouton à côté du compteur ; ils
-  s'ouvrent d'eux-mêmes si un filtre est actif, et le bouton affiche le nombre de filtres actifs.
+- Les filtres de la bibliothèque sont repliés derrière un bouton à côté du compteur, toujours
+  par défaut (même si un filtre est actif, décidé le 2026-12-12) ; le bouton affiche le nombre de
+  filtres actifs.
+- L'avatar est à côté du **+** (2026-12-12) et ouvre le Profil, qui commence par « Mes
+  bibliothèques » : on y change de bibliothèque sur place, on en crée une ou on en rejoint une ;
+  suivent les prêts, les réglages de la bibliothèque active, les amis, la confidentialité et le
+  compte. Le nom de la bibliothèque sous « Salut … » ouvre toujours le sélecteur rapide.
 - **+** ouvre Ajouter dans une feuille modale (recherche, scan d'étagère, photo, code-barres, saisie
   manuelle). « Voir la fiche » ferme la feuille et ouvre le livre sur la bibliothèque.
 - **Prêter et donner se font depuis la fiche d'un livre** : la section Prêt est remontée juste sous

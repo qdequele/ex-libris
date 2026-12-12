@@ -72,13 +72,13 @@ export default function LibraryScreen() {
   const { data, error, isError, isFetching, isPending, query, filters, refetch } =
     useLibrarySearch(input);
 
-  // Filters stay folded away until asked for; a count on the button says some are on.
+  // Filters stay folded away until asked for, even when one is on: a count on the button says so.
   const activeFilterCount =
     (filters.scope === 'borrowed' ? 1 : 0) +
     (filters.read !== 'all' ? 1 : 0) +
     (filters.location !== null ? 1 : 0) +
     (filters.status !== null ? 1 : 0);
-  const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const docs = data?.items ?? NO_DOCS;
   const borrowedScope = filters.scope === 'borrowed';
@@ -89,10 +89,8 @@ export default function LibraryScreen() {
   // The home (counts and shelves) shows on the whole library only, not on a search.
   const showHome = !filtered && !borrowedScope && home.total > 0;
   const firstName = activeMember.display_name.trim().split(/\s+/)[0] ?? '';
-  const openFiltered = (update: Parameters<typeof libraryFiltersStore.update>[0]) => {
+  const openFiltered = (update: Parameters<typeof libraryFiltersStore.update>[0]) =>
     libraryFiltersStore.update(update);
-    setFiltersOpen(true);
-  };
 
   async function refresh() {
     setRefreshing(true);
@@ -164,25 +162,6 @@ export default function LibraryScreen() {
     <View style={styles.header}>
       <View style={styles.topRow}>
         <Pressable
-          onPress={() => router.push('/settings')}
-          hitSlop={hitSlop}
-          accessibilityRole="button"
-          accessibilityLabel={strings.library.profileButton(
-            activeMember.id === me.id ? strings.profiles.you : activeMember.display_name,
-            toAnswer,
-          )}
-          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-        >
-          <Avatar name={activeMember.display_name} size={40} />
-          {toAnswer > 0 ? (
-            <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
-              <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
-                {toAnswer > 9 ? '9+' : toAnswer}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
-        <Pressable
           style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.6 : 1 }]}
           onPress={openSwitcher}
           accessibilityRole="button"
@@ -209,6 +188,25 @@ export default function LibraryScreen() {
           accessibilityLabel={strings.library.addButton}
           onPress={() => router.push('/add')}
         />
+        <Pressable
+          onPress={() => router.push('/settings')}
+          hitSlop={hitSlop}
+          accessibilityRole="button"
+          accessibilityLabel={strings.library.profileButton(
+            activeMember.id === me.id ? strings.profiles.you : activeMember.display_name,
+            toAnswer,
+          )}
+          style={({ pressed }) => [styles.profile, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Avatar name={activeMember.display_name} size={40} />
+          {toAnswer > 0 ? (
+            <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
+              <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
+                {toAnswer > 9 ? '9+' : toAnswer}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       {showHome ? (
@@ -475,7 +473,9 @@ const styles = StyleSheet.create({
   },
   identity: {
     flex: 1,
-    marginLeft: spacing.md,
+  },
+  profile: {
+    marginLeft: spacing.sm,
   },
   greeting: {
     fontFamily: fonts.bodyBold,
