@@ -60,9 +60,22 @@ décisions prises en route et les points à trancher.
   l'école des sorciers », « le maître et marguerite », « millénium… »). 877 000 titres pour les
   4,56 millions d'œuvres en ligne ; la base passe de 22,7 à 22,8 Go. Le titre affiché reste
   celui de l'œuvre, parfois dans la langue d'origine (« Мастер и Маргарита »).
-- ISBN : l'index en contient 9,5 millions sur 35,3 millions. Un code-barres absent passe par
-  Open Library puis Google Books (`isbn-lookup`), qui ajoute l'œuvre au catalogue. Un index séparé
-  de tous les ISBN a été évoqué le 2026-12-12 (5 à 8 Go de plus) : pas fait pour l'instant.
+- ISBN : l'index par œuvre en contient 9,5 millions sur 35,3 millions. Un code-barres absent
+  passe par Open Library puis Google Books (`isbn-lookup`).
+- **Catalogue par édition** (décidé par l'utilisateur le 2026-12-12) : un titre cherchable ne
+  suffit pas, il faut afficher le titre de l'édition (en français pour un livre français). Nouvel
+  index `exlibris_editions`, clé `key` : une fiche par édition avec un ISBN (35,6 M), une par
+  œuvre sans ISBN (sa meilleure édition, 15,9 M), une par œuvre sans édition ; 51,6 M fiches.
+  Chaque fiche porte l'œuvre (`id`), ses auteurs et sa popularité. La recherche garde une fiche
+  par œuvre (`distinct: id`) ; `edition_score` (français, couverture, éditeur connu, année) vient
+  juste après la popularité, sinon « 1984 orwell » montrait une auto-édition intitulée
+  « 1984 - George Orwell ». L'ajout enregistre l'édition, son ISBN, son titre et sa couverture.
+  `exlibris_books` reste pour les builds de l'app d'avant (le jeton autorise les deux index et
+  garde `indexes.books = exlibris_books`). Mesuré en local sur 2 M fiches : 1,4 Go utilisés et
+  2,1 Go de base par million, soit environ 75 Go utilisés et 110 Go de base pour tout le
+  catalogue : il faut une instance plus grosse que l'actuelle (32 Go de disque). Reste à faire :
+  agrandir l'instance (l'utilisateur), envoyer le catalogue, redéployer les fonctions, publier
+  un build de l'app, puis supprimer `exlibris_books`. Le scan n'enregistre pas encore l'édition.
 
 ## Décisions prises en Phase 1
 

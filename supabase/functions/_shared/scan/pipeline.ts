@@ -1,4 +1,5 @@
 import {
+  BOOKS_DISTINCT,
   BOOKS_INDEX,
   MATCH_SEARCH_LIMIT,
   buildMatchQueries,
@@ -185,6 +186,8 @@ export function meiliCatalogue(meili: MeiliClient): CatalogueSearch {
           batch.map((q) => ({
             indexUid: BOOKS_INDEX,
             q,
+            // One edition per work: the best-matching title, French editions first.
+            distinct: BOOKS_DISTINCT,
             limit: MATCH_SEARCH_LIMIT,
             showRankingScore: true,
             attributesToRetrieve: HIT_FIELDS,

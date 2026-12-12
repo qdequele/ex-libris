@@ -7,6 +7,7 @@ import { UNKNOWN_PUBLISHER_PATTERN } from './sql.ts';
 import {
   BOOKS_SETTINGS,
   LIBRARY_SETTINGS_FOR_SETUP,
+  EDITION_SCORE_RULE,
   POPULARITY_RULE,
   settingsDiff,
   withPopularityRule,
@@ -24,7 +25,7 @@ describe('parseCliArgs', () => {
       command: 'push',
       options: {
         date: 'latest',
-        index: 'exlibris_books',
+        index: 'exlibris_editions',
         limit: null,
         language: null,
         batchSize: 10_000,
@@ -183,17 +184,28 @@ describe('index settings', () => {
     'exactness',
   ];
 
-  it('puts popularity right after typo, idempotently', () => {
+  it('puts popularity then the edition score right after typo, idempotently', () => {
     const once = withPopularityRule(defaults);
-    expect(once).toEqual(['words', 'typo', POPULARITY_RULE, ...defaults.slice(2)]);
+    expect(once).toEqual([
+      'words',
+      'typo',
+      POPULARITY_RULE,
+      EDITION_SCORE_RULE,
+      ...defaults.slice(2),
+    ]);
     expect(withPopularityRule(once)).toEqual(once);
     expect(withPopularityRule([...defaults, POPULARITY_RULE])).toEqual(once);
     expect(withPopularityRule(['words', 'popularity:asc', 'exactness'])).toEqual([
       'words',
       POPULARITY_RULE,
+      EDITION_SCORE_RULE,
       'exactness',
     ]);
-    expect(withPopularityRule(['exactness'])).toEqual([POPULARITY_RULE, 'exactness']);
+    expect(withPopularityRule(['exactness'])).toEqual([
+      POPULARITY_RULE,
+      EDITION_SCORE_RULE,
+      'exactness',
+    ]);
   });
 
   it('only sends the settings that differ', () => {
@@ -217,7 +229,7 @@ describe('index settings', () => {
     // Meilisearch returns filterable and sortable attributes sorted.
     const applied = {
       ...desired,
-      filterableAttributes: ['first_publish_year', 'isbns', 'languages'],
+      filterableAttributes: ['first_publish_year', 'id', 'isbns', 'languages'],
       sortableAttributes: ['first_publish_year', 'popularity'],
       typoTolerance: {
         enabled: true,

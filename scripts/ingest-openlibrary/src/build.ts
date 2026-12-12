@@ -214,8 +214,8 @@ export async function build(paths: Paths, options: BuildOptions): Promise<BuildR
     console.log(`\nBuild finished in ${formatDuration((Date.now() - buildStarted) / 1000)}`);
     const lines: [string, number][] = [
       ['works in dump', stats.work_rows],
-      ['documents (works with a title)', stats.documents],
-      ['documents with ≥ 1 edition', stats.documents_with_editions],
+      ['documents (editions and works)', stats.documents],
+      ['documents of works with editions', stats.documents_with_editions],
       ['works skipped, no title', stats.works_skipped_without_title],
       ['works skipped, invalid id', stats.works_skipped_invalid_id],
       ['editions in dump', stats.edition_rows],

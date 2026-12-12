@@ -1,4 +1,10 @@
-import { BOOK_HIT_ATTRIBUTES, BOOKS_INDEX, BookHitSchema, type BookHit } from '@exlibris/shared';
+import {
+  BOOK_HIT_ATTRIBUTES,
+  BOOKS_DISTINCT,
+  BOOKS_INDEX,
+  BookHitSchema,
+  type BookHit,
+} from '@exlibris/shared';
 import { MeilisearchApiError, MeilisearchRequestError } from 'meilisearch';
 import { z } from 'zod';
 
@@ -17,7 +23,7 @@ export const SEARCH_PAGE_SIZE = 20;
  */
 export const CATALOGUE_SEARCH_SORT = ['popularity:desc'];
 
-/** Search the world catalogue. `signal` cancels the HTTP request when the query changes. */
+/** Search the world catalogue, one edition per work. `signal` cancels the request when the query changes. */
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookHit[]> {
   return withSearchClient(async (client) => {
     const response = await client.index(BOOKS_INDEX).search(
@@ -26,6 +32,9 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
         attributesToRetrieve: [...BOOK_HIT_ATTRIBUTES],
         limit: SEARCH_PAGE_SIZE,
         sort: CATALOGUE_SEARCH_SORT,
+        // One hit per work: the edition that matches best (« Harry Potter à l'école des
+        // sorciers » for a French query), French editions first when they tie.
+        distinct: BOOKS_DISTINCT,
       },
       { signal },
     );

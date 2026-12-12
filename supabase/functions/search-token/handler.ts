@@ -1,5 +1,6 @@
 import {
   BOOKS_INDEX,
+  LEGACY_BOOKS_INDEX,
   LIBRARY_INDEX,
   libraryFilter,
   MEILI_KEYS,
@@ -27,7 +28,8 @@ export interface SearchTokenDeps {
 const HouseholdIdsSchema = z.array(z.uuid());
 
 /**
- * Issues a tenant token searching `exlibris_books` freely and `exlibris_library` restricted to
+ * Issues a tenant token searching the catalogue (`exlibris_editions`, and `exlibris_books` for
+ * older app builds) freely and `exlibris_library` restricted to
  * the copies of the caller's households and the copies lent to them (`borrower_household_id`,
  * set while a loan is active). The households come from Postgres with the caller's JWT (RLS), never
  * from the request.
@@ -49,6 +51,8 @@ export function createSearchTokenHandler(deps: SearchTokenDeps): Handler {
       apiKeyUid: MEILI_KEYS.tenantParent.uid,
       searchRules: {
         [BOOKS_INDEX]: {},
+        // App builds released before the edition catalogue search the previous index.
+        [LEGACY_BOOKS_INDEX]: {},
         [LIBRARY_INDEX]: { filter: libraryFilter(householdIds) },
       },
       expiresAt,
@@ -58,7 +62,7 @@ export function createSearchTokenHandler(deps: SearchTokenDeps): Handler {
       token,
       url: deps.meiliPublicUrl,
       expiresAt: expiresAt.toISOString(),
-      indexes: { books: BOOKS_INDEX, library: LIBRARY_INDEX },
+      indexes: { books: LEGACY_BOOKS_INDEX, library: LIBRARY_INDEX, editions: BOOKS_INDEX },
       householdIds,
     };
     return json(body);

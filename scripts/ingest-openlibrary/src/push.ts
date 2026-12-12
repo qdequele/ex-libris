@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { BookDocSchema, type BookDoc } from '@exlibris/shared';
+import { BOOKS_PRIMARY_KEY, BookDocSchema, type BookDoc } from '@exlibris/shared';
 import { MeilisearchApiError, type Meilisearch } from 'meilisearch';
 import { fileIdentity } from './build.ts';
 import { checkpointKey, pushRange, readPushState, writePushState } from './checkpoint.ts';
@@ -36,7 +36,7 @@ const MAX_BATCH_BYTES = 30 * 1024 * 1024;
 export function validateDocument(row: unknown): BookDoc {
   const result = BookDocSchema.safeParse(row);
   if (!result.success) {
-    const id = (row as { id?: unknown }).id;
+    const id = (row as { key?: unknown }).key;
     throw new Error(
       `Document ${String(id)} does not match BookDocSchema:\n${JSON.stringify(result.error.issues, null, 2)}`,
     );
@@ -49,7 +49,7 @@ async function enqueue(client: Meilisearch, index: string, ndjson: string): Prom
     try {
       const task = await client
         .index(index)
-        .addDocumentsFromString(ndjson, 'application/x-ndjson', { primaryKey: 'id' });
+        .addDocumentsFromString(ndjson, 'application/x-ndjson', { primaryKey: BOOKS_PRIMARY_KEY });
       return task.taskUid;
     } catch (error) {
       const clientError = error instanceof MeilisearchApiError && error.response.status < 500;

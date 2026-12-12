@@ -24,7 +24,7 @@ export const USAGE = `Usage: pnpm ingest <command> [options]
 
 Commands:
   download   Download (or resume) the Open Library authors, works and editions dumps
-  build      Transform the dumps into data/build/books.parquet (DuckDB, resumable)
+  build      Transform the dumps into data/build/editions.parquet (DuckDB, resumable)
   setup      Create the catalogue and library indexes, their settings and the Edge Functions keys
   push       Send the parquet documents to Meilisearch (resumable)
   all        download, build, setup, then push

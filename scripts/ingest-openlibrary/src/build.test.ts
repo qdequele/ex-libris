@@ -7,7 +7,7 @@ import { BookDocSchema, normalizeIsbn } from '@exlibris/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { build, type BuildResult } from './build.ts';
 import { resolvePaths, type Paths } from './paths.ts';
-import { MAX_ISBNS_PER_WORK, sqlString } from './sql.ts';
+import { MAX_ISBNS_PER_EDITION, MAX_ISBNS_PER_WORK, sqlString } from './sql.ts';
 
 const DATE = '2026-11-30';
 
@@ -62,6 +62,7 @@ const works = [
     authors: [{ author: '/authors/OL1A' }],
     description: { type: '/type/text', value: hugeText },
   }),
+  line('/type/work', '/works/OL7W', { title: 'No ISBN', authors: [{ author: '/authors/OL1A' }] }),
   line('/type/redirect', '/works/OL5W', { location: '/works/OL1W' }),
   line('/type/delete', '/works/OL6W', {}),
 ];
@@ -75,7 +76,7 @@ const editions = [
     languages: [lang('eng')],
     publish_date: '1998',
     covers: [111],
-    title: 'The book', // the work's own title: not repeated
+    title: 'The book',
   }),
   line('/type/edition', '/books/OL2M', {
     works: [{ key: '/works/OL1W' }],
@@ -97,7 +98,7 @@ const editions = [
     languages: [lang('fre')],
     publish_date: '1975-1980',
     covers: [222],
-    title: 'le livre !', // the same title once case and punctuation are ignored
+    title: 'le livre !',
   }),
   // OL4W has no cover of its own and no dated edition: the highest cover id wins.
   line('/type/edition', '/books/OL5M', {
@@ -111,6 +112,22 @@ const editions = [
     works: [{ key: '/works/OL4W' }],
     covers: [-1, 7],
     isbn_13: manyIsbns,
+  }),
+  // OL7W has no edition with an ISBN: its best one stands for it, French before a cover.
+  line('/type/edition', '/books/OL11M', {
+    works: [{ key: '/works/OL7W' }],
+    languages: [lang('eng')],
+    covers: [31],
+    publish_date: '2001',
+    title: 'No ISBN',
+  }),
+  line('/type/edition', '/books/OL12M', {
+    works: [{ key: '/works/OL7W' }],
+    languages: [lang('fre')],
+    publish_date: '1960',
+    title: 'Sans ISBN',
+    subtitle: 'Roman',
+    publishers: [' Gallimard '],
   }),
   line('/type/edition', '/books/OL8M', { title: 'No work' }),
   line('/type/edition', '/books/OL9M', { works: [{ key: '/works/OL999W' }] }),
@@ -154,54 +171,106 @@ afterAll(() => {
 });
 
 describe('build', () => {
-  it('writes one document per titled work, most-edited first', () => {
+  it('writes one document per edition with an ISBN, one per work without, most-edited first', () => {
     const isbnBook = '9780306406157';
     const oxford = normalizeIsbn('0-19-852663-6');
     expect(oxford).toBe('9780198526636');
+    const work1 = {
+      id: 'OL1W',
+      subtitle: null,
+      authors: ['Bob Writer', 'Ada Author'],
+      first_publish_year: 1975,
+      publisher: null,
+      editions_count: 4,
+      popularity: 1,
+    };
+    const work4 = {
+      id: 'OL4W',
+      title: 'Long', // the editions have no title of their own
+      subtitle: null,
+      authors: ['Ada Author'],
+      first_publish_year: null,
+      publish_year: null,
+      languages: [],
+      publisher: null,
+      editions_count: 3,
+      popularity: Math.round((Math.log(4) / Math.log(5)) * 1e4) / 1e4,
+    };
 
     expect(rows).toEqual([
+      // OL1W: its two editions with an ISBN (OL3M and OL4M have none), the French one first.
       {
-        id: 'OL1W',
-        title: 'The Book',
-        subtitle: 'A Novel',
-        authors: ['Bob Writer', 'Ada Author'],
-        first_publish_year: 1975,
-        languages: ['fre', 'eng'],
-        isbns: [oxford, isbnBook], // sorted
-        editions_count: 4,
-        // The most recent French edition's cover (OL4M, 1975, tie with OL2M broken by id),
-        // not the work's own 555 nor the newer English 111.
-        cover_id: 222,
-        subjects: ['Fiction', 'History'],
-        edition_titles: ['Le Livre'],
-        popularity: 1,
+        ...work1,
+        key: 'OL2M',
+        edition_id: 'OL2M',
+        title: 'Le Livre',
+        publish_year: 1975,
+        languages: ['fre'],
+        isbns: [oxford], // '123' and the bad check digit dropped
+        cover_id: 111,
+        edition_score: 1_101_975,
       },
       {
-        id: 'OL4W',
-        title: 'Long',
-        subtitle: null,
-        authors: ['Ada Author'],
-        first_publish_year: null,
-        languages: [],
-        isbns: [isbnBook, ...manyIsbns].sort().slice(0, MAX_ISBNS_PER_WORK),
-        editions_count: 3,
+        ...work1,
+        key: 'OL1M',
+        edition_id: 'OL1M',
+        title: 'The book',
+        publish_year: 1998,
+        languages: ['eng'],
+        isbns: [isbnBook], // the ISBN-10 is the same book
+        cover_id: 111,
+        edition_score: 101_998,
+      },
+      {
+        ...work4,
+        key: 'OL5M',
+        edition_id: 'OL5M',
+        isbns: [isbnBook],
         cover_id: 8,
-        subjects: [],
-        edition_titles: [],
-        popularity: Math.round((Math.log(4) / Math.log(5)) * 1e4) / 1e4,
+        edition_score: 100_000,
       },
       {
+        ...work4,
+        key: 'OL7M',
+        edition_id: 'OL7M',
+        isbns: [...manyIsbns].sort().slice(0, MAX_ISBNS_PER_EDITION),
+        cover_id: 7,
+        edition_score: 100_000,
+      },
+      {
+        key: 'OL12M',
+        id: 'OL7W',
+        edition_id: 'OL12M',
+        title: 'Sans ISBN',
+        subtitle: 'Roman',
+        authors: ['Ada Author'],
+        first_publish_year: 1960,
+        publish_year: 1960,
+        languages: ['fre'],
+        isbns: [],
+        publisher: 'Gallimard',
+        editions_count: 2,
+        // No cover of its own: the work's best cover (here the English edition's).
+        cover_id: 31,
+        edition_score: 1_001_960,
+        popularity: Math.round((Math.log(3) / Math.log(5)) * 1e4) / 1e4,
+      },
+      // A work without editions stands for itself.
+      {
+        key: 'OL2W',
         id: 'OL2W',
+        edition_id: null,
         title: 'Lonely Work',
         subtitle: null,
         authors: [],
         first_publish_year: 1901,
+        publish_year: null,
         languages: [],
         isbns: [],
+        publisher: null,
         editions_count: 0,
         cover_id: null,
-        subjects: Array.from({ length: 20 }, (_, i) => `Subject ${i}`),
-        edition_titles: [],
+        edition_score: 0,
         popularity: 0,
       },
     ]);
@@ -213,18 +282,20 @@ describe('build', () => {
       'authors',
       'works',
       'editions',
+      'known_publishers',
       'work_editions',
       'author_names',
       'documents',
+      'edition_documents',
       'export',
     ]);
     expect(first.stats).toEqual({
-      work_rows: 4,
-      documents: 3,
-      documents_with_editions: 2,
+      work_rows: 5,
+      documents: 6,
+      documents_with_editions: 5,
       works_skipped_without_title: 1,
       works_skipped_invalid_id: 0,
-      edition_rows: 9,
+      edition_rows: 11,
       editions_without_work: 2,
       works_isbns_truncated: 1,
     });
@@ -246,8 +317,15 @@ describe('build', () => {
       memoryLimit: '1GB',
       threads: 2,
     });
-    expect(partial.ran).toEqual(['works', 'author_names', 'documents', 'export']);
-    expect(partial.stats.documents).toBe(2);
+    expect(partial.ran).toEqual([
+      'works',
+      'author_names',
+      'documents',
+      'edition_documents',
+      'export',
+    ]);
+    // OL1W's two editions and OL2W.
+    expect(partial.stats.documents).toBe(3);
 
     const forced = await build(paths, {
       date: 'latest',
@@ -255,6 +333,6 @@ describe('build', () => {
       memoryLimit: '1GB',
       threads: 2,
     });
-    expect(forced.ran).toHaveLength(7);
+    expect(forced.ran).toHaveLength(9);
   }, 60_000);
 });

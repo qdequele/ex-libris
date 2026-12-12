@@ -2,39 +2,56 @@ import { describe, expect, it } from 'vitest';
 import { BookDocSchema, BookHitSchema, coverUrl } from './book.ts';
 
 const doc = {
+  key: 'OL24382006M',
   id: 'OL45883W',
+  edition_id: 'OL24382006M',
   title: 'Le Petit Prince',
   subtitle: null,
   authors: ['Antoine de Saint-Exupéry'],
   first_publish_year: 1943,
-  languages: ['fre', 'eng'],
+  publish_year: 1999,
+  languages: ['fre'],
   isbns: ['9782070612758'],
+  publisher: 'Gallimard',
   editions_count: 412,
   cover_id: 10708272,
-  subjects: ['Fairy tales'],
-  edition_titles: ['The Little Prince', 'Der kleine Prinz'],
+  edition_score: 1_101_999,
   popularity: 0.93,
 };
 
 describe('BookDocSchema', () => {
-  it('accepts a catalogue document', () => {
+  it('accepts an edition document', () => {
     expect(BookDocSchema.parse(doc)).toEqual(doc);
   });
 
-  it('defaults the edition titles to none (documents written before the field)', () => {
-    const { edition_titles: _omitted, ...older } = doc;
-    expect(BookDocSchema.parse(older).edition_titles).toEqual([]);
+  it('accepts the document of a work without editions, keyed by the work', () => {
+    const work = { ...doc, key: 'OL45883W', edition_id: null, isbns: [], publisher: null };
+    expect(BookDocSchema.safeParse(work).success).toBe(true);
   });
 
   it('rejects ids that are not Open Library work ids', () => {
     expect(BookDocSchema.safeParse({ ...doc, id: 'OL45883M' }).success).toBe(false);
     expect(BookDocSchema.safeParse({ ...doc, id: '/works/OL45883W' }).success).toBe(false);
+    expect(BookDocSchema.safeParse({ ...doc, edition_id: 'OL45883W' }).success).toBe(false);
   });
 
-  it('parses a search hit that only carries the displayed attributes', () => {
+  it('parses a search hit with the edition to add', () => {
     const hit = BookHitSchema.parse(doc);
-    expect(hit).not.toHaveProperty('isbns');
-    expect(hit.title).toBe('Le Petit Prince');
+    expect(hit).not.toHaveProperty('edition_score');
+    expect(hit).toMatchObject({
+      id: 'OL45883W',
+      edition_id: 'OL24382006M',
+      isbns: ['9782070612758'],
+    });
+  });
+
+  it('parses a hit of the previous work index, without edition', () => {
+    const { key: _k, edition_id: _e, publish_year: _y, publisher: _p, isbns: _i, ...work } = doc;
+    expect(BookHitSchema.parse(work)).toMatchObject({
+      edition_id: null,
+      isbns: [],
+      publisher: null,
+    });
   });
 });
 
