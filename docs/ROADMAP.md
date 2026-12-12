@@ -53,8 +53,16 @@ décisions prises en route et les points à trancher.
   reconnus au scan. Les 42 millions ne tiennent pas sur l'instance (disque de 32 Go, 20 Go occupés).
 - Classement (2026-12-12) : `popularity:desc` passe juste après `typo`. En dernière position, une
   étude en une édition intitulée « 1984 de George Orwell » passait devant le roman (728 éditions)
-  pour « 1984 orwell ». Limite restante : une traduction n'est trouvée que par le titre de l'œuvre,
-  souvent dans la langue d'origine (« le hobbit », « harry potter école des sorciers »).
+  pour « 1984 orwell ».
+- Titres des éditions (2026-12-12, à la demande de l'utilisateur) : chaque œuvre porte
+  `edition_titles`, jusqu'à 20 titres distincts de ses éditions, toutes langues, cherchables après
+  les auteurs et jamais affichés. Une traduction est trouvée par son titre (« harry potter à
+  l'école des sorciers », « le maître et marguerite », « millénium… »). 877 000 titres pour les
+  4,56 millions d'œuvres en ligne ; la base passe de 22,7 à 22,8 Go. Le titre affiché reste
+  celui de l'œuvre, parfois dans la langue d'origine (« Мастер и Маргарита »).
+- ISBN : l'index en contient 9,5 millions sur 35,3 millions. Un code-barres absent passe par
+  Open Library puis Google Books (`isbn-lookup`), qui ajoute l'œuvre au catalogue. Un index séparé
+  de tous les ISBN a été évoqué le 2026-12-12 (5 à 8 Go de plus) : pas fait pour l'instant.
 
 ## Décisions prises en Phase 1
 
