@@ -25,7 +25,13 @@ export const BookDocSchema = z.object({
   editions_count: z.number().int().nonnegative(),
   cover_id: z.number().int().positive().nullable(),
   subjects: z.array(z.string()),
-  /** 0..1, derived from `editions_count`. Used as the last ranking rule. */
+  /**
+   * Other titles of the work's editions, every language (« Harry Potter à l'école des sorciers »
+   * for "Harry Potter and the Philosopher's Stone"). Searchable, never displayed. Empty when
+   * unknown (documents added by isbn-lookup before this field).
+   */
+  edition_titles: z.array(z.string()).default([]),
+  /** 0..1, derived from `editions_count`. Ranked right after typos. */
   popularity: z.number().min(0).max(1),
 });
 

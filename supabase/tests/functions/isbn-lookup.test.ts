@@ -26,6 +26,7 @@ const indexedDoc: BookDoc = {
   editions_count: 412,
   cover_id: 12345678,
   subjects: ['Fiction'],
+  edition_titles: [],
   popularity: 0.98,
 };
 
@@ -147,6 +148,8 @@ describe('isbn-lookup', () => {
         isbns: [ISBN],
         popularity: 0,
         editions_count: 1,
+        // The edition's « L'étranger » is the work's title once case is ignored: not repeated.
+        edition_titles: [],
       }),
     ]);
   });

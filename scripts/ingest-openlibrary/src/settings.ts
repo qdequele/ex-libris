@@ -5,7 +5,7 @@ export const POPULARITY_RULE = 'popularity:desc';
 
 /** Settings of the catalogue index (`BOOKS_INDEX`). `rankingRules` is derived from the instance's defaults. */
 export const BOOKS_SETTINGS = {
-  searchableAttributes: ['title', 'subtitle', 'authors', 'isbns'],
+  searchableAttributes: ['title', 'subtitle', 'authors', 'edition_titles', 'isbns'],
   filterableAttributes: ['isbns', 'languages', 'first_publish_year'],
   sortableAttributes: ['first_publish_year', 'popularity'],
   // Typos stay on for titles read by a vision model; an ISBN must match exactly.

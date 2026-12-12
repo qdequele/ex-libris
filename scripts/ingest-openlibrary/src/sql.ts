@@ -12,6 +12,18 @@ export const MAX_ISBNS_PER_WORK = 3000;
  */
 export const PREFERRED_COVER_LANGUAGE = 'fre';
 
+/**
+ * Distinct titles of a work's editions kept as a searchable field, most frequent first: a
+ * translation is found by its own title (« Harry Potter à l'école des sorciers ») while the
+ * work keeps the title Open Library gives it, often in the original language.
+ */
+export const MAX_EDITION_TITLES = 20;
+export const MAX_EDITION_TITLE_LENGTH = 300;
+
+/** Case, spaces and punctuation do not make two titles different. */
+const titleKey = (expr: string) =>
+  `regexp_replace(lower(${expr}), '[[:space:][:punct:]’‘«»“”–—]+', '', 'g')`;
+
 /** A publisher is "known" from this many editions in the dump (Gallimard, Folio, Penguin…). */
 export const KNOWN_PUBLISHER_MIN_EDITIONS = 500;
 
@@ -149,7 +161,8 @@ SELECT
   coalesce(e.isbns, []) AS isbns,
   coalesce(e.editions_count, 0) AS editions_count,
   coalesce(e.cover_id, w.cover_id) AS cover_id,
-  coalesce(w.subjects, []) AS subjects
+  coalesce(w.subjects, []) AS subjects,
+  coalesce(list_filter(e.edition_titles, lambda t: ${titleKey('t')} <> ${titleKey('w.title')}), []) AS edition_titles
 FROM (SELECT * FROM works WHERE ${inSlice('id')}) w
 LEFT JOIN (SELECT * FROM work_editions WHERE ${inSlice('work_id')}) e ON e.work_id = w.id
 LEFT JOIN (SELECT * FROM author_names WHERE ${inSlice('id')}) n ON n.id = w.id
@@ -222,7 +235,8 @@ SELECT
   )), lambda l: l <> '') AS languages,
   ol_year(json_extract_string(json, '$.publish_date'), ol_max_year()) AS publish_year,
   TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id,
-  nullif(regexp_replace(lower(trim(json_extract_string(json, '$.publishers[0]'))), '[[:punct:][:space:]]+$', ''), '') AS publisher
+  nullif(regexp_replace(lower(trim(json_extract_string(json, '$.publishers[0]'))), '[[:punct:][:space:]]+$', ''), '') AS publisher,
+  nullif(trim(json_extract_string(json, '$.title')), '') AS title
 FROM ${dumpReader(files.editions, 'rejects_editions')}
 WHERE type = '/type/edition' AND json_valid(json)`,
       countSql: 'SELECT count(*) FROM editions',
@@ -246,6 +260,16 @@ language_counts AS (
   FROM (SELECT work_id, unnest(languages) AS language FROM attached) GROUP BY work_id, language),
 language_lists AS (
   SELECT work_id, list(language ORDER BY n DESC, language) AS languages FROM language_counts GROUP BY work_id),
+title_counts AS (
+  SELECT work_id, title, ${titleKey('title')} AS title_key, count(*) AS n
+  FROM (SELECT work_id, title[1:${MAX_EDITION_TITLE_LENGTH}] AS title FROM attached WHERE title IS NOT NULL)
+  GROUP BY work_id, title),
+title_variants AS (
+  SELECT work_id, first(title ORDER BY n DESC, title) AS title, sum(n) AS n
+  FROM title_counts WHERE title_key <> '' GROUP BY work_id, title_key),
+title_lists AS (
+  SELECT work_id, list(title ORDER BY n DESC, title)[1:${MAX_EDITION_TITLES}] AS edition_titles
+  FROM title_variants GROUP BY work_id),
 publisher_counts AS (
   SELECT publisher, count(*) AS n FROM attached WHERE publisher IS NOT NULL GROUP BY publisher),
 known_publishers AS (
@@ -264,11 +288,13 @@ SELECT
   coalesce(isbn_lists.isbns[1:${MAX_ISBNS_PER_WORK}], []) AS isbns,
   coalesce(len(isbn_lists.isbns), 0) AS isbn_total,
   coalesce(language_lists.languages, []) AS languages,
-  covers.cover_id
+  covers.cover_id,
+  coalesce(title_lists.edition_titles, []) AS edition_titles
 FROM counts
 LEFT JOIN isbn_lists USING (work_id)
 LEFT JOIN language_lists USING (work_id)
-LEFT JOIN covers USING (work_id)`,
+LEFT JOIN covers USING (work_id)
+LEFT JOIN title_lists USING (work_id)`,
       countSql: 'SELECT count(*) FROM work_editions',
     },
     {

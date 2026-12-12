@@ -180,6 +180,13 @@ export function toHit(doc: BookDoc): BookHit {
  * requested ISBN is indexed: the other ISBNs an (editable) edition lists are not trusted to belong
  * to this work. Strings and lists are bounded; null when the result is not a valid BookDoc.
  */
+function editionTitles(workTitle?: string, editionTitle?: string): string[] {
+  const edition = clip(editionTitle, LIMITS.title);
+  const work = clip(workTitle, LIMITS.title);
+  const key = (title: string) => title.toLowerCase().replace(/[\s\p{P}]+/gu, '');
+  return edition && work && key(edition) !== key(work) ? [edition] : [];
+}
+
 export function buildBookDoc(
   isbn: string,
   workId: string,
@@ -209,6 +216,8 @@ export function buildBookDoc(
       LIMITS.subjects,
       LIMITS.subject,
     ),
+    // The scanned edition's own title, when it differs (a translation): searchable, not shown.
+    edition_titles: editionTitles(work?.title, edition.title),
     popularity: 0,
   });
   if (!parsed.success) {

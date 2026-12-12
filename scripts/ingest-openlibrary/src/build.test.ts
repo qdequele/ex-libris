@@ -75,6 +75,7 @@ const editions = [
     languages: [lang('eng')],
     publish_date: '1998',
     covers: [111],
+    title: 'The book', // the work's own title: not repeated
   }),
   line('/type/edition', '/books/OL2M', {
     works: [{ key: '/works/OL1W' }],
@@ -83,17 +84,20 @@ const editions = [
     languages: [lang('fre')],
     publish_date: 'c1975',
     covers: [111],
+    title: 'Le Livre',
   }),
   line('/type/edition', '/books/OL3M', {
     works: [{ key: '/works/OL1W' }],
     languages: [lang('fre'), lang('fre')],
     publish_date: '0999 or 3000',
+    title: 'Le Livre',
   }),
   line('/type/edition', '/books/OL4M', {
     works: [{ key: '/works/OL1W' }],
     languages: [lang('fre')],
     publish_date: '1975-1980',
     covers: [222],
+    title: 'le livre !', // the same title once case and punctuation are ignored
   }),
   // OL4W has no cover of its own and no dated edition: the highest cover id wins.
   line('/type/edition', '/books/OL5M', {
@@ -169,6 +173,7 @@ describe('build', () => {
         // not the work's own 555 nor the newer English 111.
         cover_id: 222,
         subjects: ['Fiction', 'History'],
+        edition_titles: ['Le Livre'],
         popularity: 1,
       },
       {
@@ -182,6 +187,7 @@ describe('build', () => {
         editions_count: 3,
         cover_id: 8,
         subjects: [],
+        edition_titles: [],
         popularity: Math.round((Math.log(4) / Math.log(5)) * 1e4) / 1e4,
       },
       {
@@ -195,6 +201,7 @@ describe('build', () => {
         editions_count: 0,
         cover_id: null,
         subjects: Array.from({ length: 20 }, (_, i) => `Subject ${i}`),
+        edition_titles: [],
         popularity: 0,
       },
     ]);

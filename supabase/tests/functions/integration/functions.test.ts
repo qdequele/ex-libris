@@ -227,6 +227,7 @@ describe('isbn-lookup', () => {
     editions_count: 1,
     cover_id: null,
     subjects: [],
+    edition_titles: [],
     popularity: 0,
   };
 

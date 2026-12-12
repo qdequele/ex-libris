@@ -12,12 +12,18 @@ const doc = {
   editions_count: 412,
   cover_id: 10708272,
   subjects: ['Fairy tales'],
+  edition_titles: ['The Little Prince', 'Der kleine Prinz'],
   popularity: 0.93,
 };
 
 describe('BookDocSchema', () => {
   it('accepts a catalogue document', () => {
     expect(BookDocSchema.parse(doc)).toEqual(doc);
+  });
+
+  it('defaults the edition titles to none (documents written before the field)', () => {
+    const { edition_titles: _omitted, ...older } = doc;
+    expect(BookDocSchema.parse(older).edition_titles).toEqual([]);
   });
 
   it('rejects ids that are not Open Library work ids', () => {
