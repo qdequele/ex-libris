@@ -386,8 +386,8 @@ Vault secrets (`library_sync_url`, `library_sync_secret`, `notify_url`), functio
 at Cinemax, the six functions. Auth (step 4) was pushed the same day with `supabase config push` from a config that declares
 only those Auth settings, so the local-only values of `config.jsonc` (site URL, pool sizes, e-mail
 interval) stay off production. Apple accepts `com.qdequele.exlibris` and, for testing in Expo Go,
-`host.exp.Exponent`: drop the latter before release. Not done there yet: the vision key, and
-an SMTP server (Supabase's built-in sender only mails the project's team, a few times an hour). On a hosted
+`host.exp.Exponent`: drop the latter before release. The vision secrets (`VISION_PROVIDER=openai-compatible`,
+`VISION_API_KEY`) and migration `20261212090000` followed on 2026-12-12. Not done there yet: an SMTP server (Supabase's built-in sender only mails the project's team, a few times an hour). On a hosted
 project:
 
 1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening
@@ -429,9 +429,9 @@ One-time setup:
    approve each deploy). In it, the secrets `SUPABASE_ACCESS_TOKEN` (an access token from
    supabase.com/dashboard/account/tokens), `SUPABASE_DB_PASSWORD`, `EXPO_TOKEN` (expo.dev >
    Access tokens), and the variable `SUPABASE_PROJECT_REF` = `rkeairieorgvxzuvvfht`.
-2. Expo: in `apps/mobile`, `eas init` (writes `extra.eas.projectId` into `app.json`, commit it).
-   On expo.dev, add `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the
-   `production` environment: `.env.local` is not uploaded to EAS.
+2. Expo: done on 2026-12-12. `eas init` linked `@qdequele/ex-libris` (`extra.eas.projectId` in
+   `app.json`), and the `production` environment on expo.dev holds `EXPO_PUBLIC_SUPABASE_URL` and
+   `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`.env.local` is not uploaded to EAS).
 3. Apple: create the app in App Store Connect (bundle id `com.qdequele.exlibris`), then run
    `eas build --platform ios --profile production --auto-submit` once from a terminal, which asks
    for the Apple account and stores the signing certificate and an App Store Connect API key on

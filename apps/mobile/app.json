@@ -55,6 +55,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "qdequele",
+    "extra": {
+      "eas": {
+        "projectId": "81b25281-b96a-4984-963c-7e365bda57e4"
+      }
     }
   }
 }
