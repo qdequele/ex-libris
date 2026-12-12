@@ -9,6 +9,8 @@ export interface Options {
   date: string;
   index: string;
   limit: number | null;
+  /** Push only the works with an edition in this MARC language code (`fre`). */
+  language: string | null;
   batchSize: number;
   force: boolean;
   dataDir: string | null;
@@ -31,6 +33,8 @@ Options:
   --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
   --index <uid>               Target index (setup, push; default: exlibris_books)
   --limit <n>                 Push only the n most-edited works (push)
+  --language <code>           Push only the works with an edition in this MARC language,
+                              e.g. fre (push; combines with --limit)
   --batch-size <n>            Documents per batch (push; default: 10000)
   --force                     Rebuild every build step (build)
   --data-dir <path>           Data directory (default: <repo>/data)
@@ -57,6 +61,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       date: { type: 'string' },
       index: { type: 'string' },
       limit: { type: 'string' },
+      language: { type: 'string' },
       'batch-size': { type: 'string' },
       force: { type: 'boolean' },
       'data-dir': { type: 'string' },
@@ -77,6 +82,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   if (date !== 'latest' && !/^[\w-]+$/.test(date)) throw new Error(`Invalid --date "${date}"`);
   const index = values.index ?? BOOKS_INDEX;
   if (!/^[\w-]+$/.test(index)) throw new Error(`Invalid --index "${index}"`);
+  const language = values.language ?? null;
+  if (language !== null && !/^[a-z]{3}$/.test(language))
+    throw new Error(`Invalid --language "${language}": expected a MARC code such as fre`);
 
   return {
     command: command as Command,
@@ -84,6 +92,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       date,
       index,
       limit: positiveInt('limit', values.limit),
+      language,
       batchSize: positiveInt('batch-size', values['batch-size']) ?? 10_000,
       force: values.force ?? false,
       dataDir: values['data-dir'] ?? null,

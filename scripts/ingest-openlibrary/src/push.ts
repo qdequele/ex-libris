@@ -13,6 +13,8 @@ import { sqlString } from './sql.ts';
 export interface PushOptions {
   index: string;
   limit: number | null;
+  /** Only the works with an edition in this language; `--limit` then counts those works. */
+  language: string | null;
   batchSize: number;
 }
 
@@ -77,14 +79,24 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     throw error;
   }
 
-  const key = checkpointKey(config.url, options.index, fileIdentity(paths.parquet));
+  const key = checkpointKey(
+    config.url,
+    options.index,
+    fileIdentity(paths.parquet),
+    options.language,
+  );
   const state = readPushState(paths.pushState);
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
     const parquet = `read_parquet(${sqlString(paths.parquet)})`;
+    const where = options.language
+      ? `WHERE list_contains(languages, ${sqlString(options.language)})`
+      : '';
     const total = Number(
-      (await connection.runAndReadAll(`SELECT count(*) FROM ${parquet}`)).getRowsJS()[0]?.[0],
+      (
+        await connection.runAndReadAll(`SELECT count(*) FROM ${parquet} ${where}`)
+      ).getRowsJS()[0]?.[0],
     );
     const { start, end } = pushRange({
       pushed: state[key]?.pushed ?? 0,
@@ -92,7 +104,7 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
       limit: options.limit,
     });
     console.log(
-      `Pushing to ${config.url}, index "${options.index}": documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
+      `Pushing to ${config.url}, index "${options.index}"${options.language ? `, language ${options.language}` : ''}: documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
     );
     if (start >= end) {
       console.log('Nothing to push: every requested document is already confirmed.');
@@ -138,9 +150,9 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     };
 
     // The parquet file is sorted by editions_count DESC, id: OFFSET/LIMIT select the same
-    // documents on every run (insertion order is preserved by default).
+    // documents on every run (insertion order is preserved by default, a filter keeps it).
     const result = await connection.stream(
-      `SELECT * FROM ${parquet} LIMIT ${end - start} OFFSET ${start}`,
+      `SELECT * FROM ${parquet} ${where} LIMIT ${end - start} OFFSET ${start}`,
     );
     let seen = 0;
     for await (const rows of result.yieldRowObjectJs()) {

@@ -25,6 +25,7 @@ describe('parseCliArgs', () => {
         date: 'latest',
         index: 'exlibris_books',
         limit: null,
+        language: null,
         batchSize: 10_000,
         force: false,
         dataDir: null,
@@ -44,10 +45,18 @@ describe('parseCliArgs', () => {
       '--batch-size=2000',
       '--data-dir',
       '/tmp/x',
+      '--language',
+      'fre',
     ]);
     expect(parsed).toMatchObject({
       command: 'push',
-      options: { index: 'books_test', limit: 500_000, batchSize: 2000, dataDir: '/tmp/x' },
+      options: {
+        index: 'books_test',
+        limit: 500_000,
+        batchSize: 2000,
+        dataDir: '/tmp/x',
+        language: 'fre',
+      },
     });
     expect(
       parseCliArgs([
@@ -73,6 +82,8 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['push', '--nope'])).toThrow();
     expect(() => parseCliArgs(['push', 'extra'])).toThrow(/Unexpected argument/);
     expect(() => parseCliArgs(['push', '--index', 'a/b'])).toThrow(/Invalid --index/);
+    expect(() => parseCliArgs(['push', '--language', 'fr'])).toThrow(/Invalid --language/);
+    expect(() => parseCliArgs(['push', '--language', "fre'"])).toThrow(/Invalid --language/);
   });
 });
 
@@ -142,6 +153,9 @@ describe('push checkpoint', () => {
     expect(key).not.toBe(checkpointKey('https://cloud.example', 'books', parquet));
     expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books_test', parquet));
     expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books', { size: 11, mtimeMs: 5 }));
+    // Unfiltered keys keep their old form, so existing checkpoints stay valid.
+    expect(checkpointKey('http://localhost:7711', 'books', parquet, null)).toBe(key);
+    expect(checkpointKey('http://localhost:7711', 'books', parquet, 'fre')).toBe(`${key}|lang:fre`);
   });
 
   it('resumes after the confirmed documents, within the limit', () => {
