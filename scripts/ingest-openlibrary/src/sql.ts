@@ -6,6 +6,12 @@
 /** Maximum number of ISBNs kept per work (a handful of works have tens of thousands). */
 export const MAX_ISBNS_PER_WORK = 3000;
 
+/**
+ * The cover shown for a work is the one of its most recent edition with a cover, editions in
+ * this language first (MARC code). A work's own first cover is often its oldest one.
+ */
+export const PREFERRED_COVER_LANGUAGE = 'fre';
+
 /** Some records are several MB long (huge tables of contents); the default limit is 2 MB. */
 export const MAX_LINE_SIZE = 64 * 1024 * 1024;
 /** DuckDB defaults the read buffer to 16 × max_line_size (1 GB here); 2 × is enough. */
@@ -84,7 +90,7 @@ SELECT
   coalesce(e.languages, []) AS languages,
   coalesce(e.isbns, []) AS isbns,
   coalesce(e.editions_count, 0) AS editions_count,
-  coalesce(w.cover_id, e.cover_id) AS cover_id,
+  coalesce(e.cover_id, w.cover_id) AS cover_id,
   coalesce(w.subjects, []) AS subjects
 FROM (SELECT * FROM works WHERE ${inSlice('id')}) w
 LEFT JOIN (SELECT * FROM work_editions WHERE ${inSlice('work_id')}) e ON e.work_id = w.id
@@ -181,9 +187,11 @@ language_counts AS (
   FROM (SELECT work_id, unnest(languages) AS language FROM attached) GROUP BY work_id, language),
 language_lists AS (
   SELECT work_id, list(language ORDER BY n DESC, language) AS languages FROM language_counts GROUP BY work_id),
-cover_counts AS (
-  SELECT work_id, cover_id, count(*) AS n FROM attached WHERE cover_id IS NOT NULL GROUP BY work_id, cover_id),
-covers AS (SELECT work_id, first(cover_id ORDER BY n DESC, cover_id) AS cover_id FROM cover_counts GROUP BY work_id)
+covers AS (
+  SELECT work_id, first(cover_id ORDER BY
+    list_contains(languages, '${PREFERRED_COVER_LANGUAGE}') DESC, publish_year DESC NULLS LAST, cover_id DESC
+  ) AS cover_id
+  FROM attached WHERE cover_id IS NOT NULL GROUP BY work_id)
 SELECT
   work_id, editions_count, publish_year,
   coalesce(isbn_lists.isbns[1:${MAX_ISBNS_PER_WORK}], []) AS isbns,

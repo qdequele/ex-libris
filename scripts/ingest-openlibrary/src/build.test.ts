@@ -95,7 +95,7 @@ const editions = [
     publish_date: '1975-1980',
     covers: [222],
   }),
-  // OL4W has no cover of its own: the most frequent edition cover wins.
+  // OL4W has no cover of its own and no dated edition: the highest cover id wins.
   line('/type/edition', '/books/OL5M', {
     works: [{ key: '/works/OL4W' }, { key: '/works/OL1W' }],
     covers: [8],
@@ -165,7 +165,9 @@ describe('build', () => {
         languages: ['fre', 'eng'],
         isbns: [oxford, isbnBook], // sorted
         editions_count: 4,
-        cover_id: 555,
+        // The most recent French edition's cover (OL4M, 1975, tie with OL2M broken by id),
+        // not the work's own 555 nor the newer English 111.
+        cover_id: 222,
         subjects: ['Fiction', 'History'],
         popularity: 1,
       },
