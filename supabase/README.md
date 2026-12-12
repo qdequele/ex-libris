@@ -392,7 +392,8 @@ project:
 
 1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening
    migration schedules the retry job (or schedule it afterwards with the `cron.schedule` call of
-   `20261211151000_phase1_hardening.sql`). `supabase db push` (migrations), then create the Vault
+   `20261211151000_phase1_hardening.sql`). `supabase db push --remote` (migrations; without
+   `--remote` the CLI targets the local database), then create the Vault
    secrets that `seed.sql` creates locally,
    with the hosted function URL:
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/sync-library', 'library_sync_url');`
@@ -407,3 +408,31 @@ project:
 4. Auth: enable the email provider with "Confirm email" on, the 6-digit code template
    (`templates/otp.html`) for both "Confirm signup" and "Magic Link", a minimum password length
    of 12, and Apple with client id `com.qdequele.exlibris`.
+
+### Automatic deploys
+
+`.github/workflows/deploy.yml` runs on every push to `main`, after the CI checks
+(`ci.yml`, which it calls):
+
+- **Backend**, when `supabase/` or `packages/shared/` changed: `supabase db push --remote`, then
+  `supabase functions deploy` (every function). It does not set function secrets, Vault secrets
+  or Auth settings: those stay manual, as above.
+- **iOS app**, when `apps/mobile/` or `packages/shared/` changed, and only after the backend step
+  succeeded or had nothing to do: `eas build --profile production --auto-submit --no-wait`. The
+  build and the TestFlight upload then run on EAS (follow them on expo.dev). There is no
+  over-the-air update: every app change ships as a new build.
+- **By hand**: Actions > Deploy > Run workflow, with a box for each part.
+
+One-time setup:
+
+1. GitHub > Settings > Environments: create `production` (add yourself as required reviewer to
+   approve each deploy). In it, the secrets `SUPABASE_ACCESS_TOKEN` (an access token from
+   supabase.com/dashboard/account/tokens), `SUPABASE_DB_PASSWORD`, `EXPO_TOKEN` (expo.dev >
+   Access tokens), and the variable `SUPABASE_PROJECT_REF` = `rkeairieorgvxzuvvfht`.
+2. Expo: in `apps/mobile`, `eas init` (writes `extra.eas.projectId` into `app.json`, commit it).
+   On expo.dev, add `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the
+   `production` environment: `.env.local` is not uploaded to EAS.
+3. Apple: create the app in App Store Connect (bundle id `com.qdequele.exlibris`), then run
+   `eas build --platform ios --profile production --auto-submit` once from a terminal, which asks
+   for the Apple account and stores the signing certificate and an App Store Connect API key on
+   EAS. Later builds in CI reuse them.

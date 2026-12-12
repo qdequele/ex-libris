@@ -249,7 +249,8 @@ décisions prises en route et les points à trancher.
   texte lu, en un seul appel au modèle (Sonnet) ; sinon en tuiles comme avant. Conseil de prise de
   vue sur l'écran de capture, et après chaque photo (ou import), « rapproche-toi » si les titres
   sont trop petits ou illisibles, avant tout envoi. Colonne `scan_photos.ocr_lines`.
-- Reste : déployer (migration et fonction `scan-shelf` sur le projet distant, clé du Gateway),
+- Reste : déployer (migration et fonction `scan-shelf` sur le projet distant, clé du Gateway ; le
+  workflow `deploy.yml` le fera à chaque fusion dans `main` une fois configuré),
   TestFlight pour l'iPhone, la mesure avec `pnpm eval:scan --whole-photo --apple-ocr` sur les
   photos annotées, puis se passer du modèle quand le texte d'Apple suffit (regroupement des lignes
   par dos).
