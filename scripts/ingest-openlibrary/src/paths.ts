@@ -25,7 +25,7 @@ export function resolvePaths(dataDir: string | null): Paths {
     buildDir,
     tmpDir: path.join(buildDir, 'tmp'),
     database: path.join(buildDir, 'staging.duckdb'),
-    parquet: path.join(buildDir, 'books.parquet'),
+    parquet: path.join(buildDir, 'editions.parquet'),
     pushState: path.join(buildDir, 'push-state.json'),
   };
 }

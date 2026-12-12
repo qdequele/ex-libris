@@ -1,0 +1,99 @@
+name: Deploy
+
+# On every push to main: run the CI checks, then deploy what changed.
+# 1. Backend (migrations, then Edge Functions) when supabase/ or packages/shared/ changed.
+# 2. iOS app (EAS production build, sent to TestFlight) when apps/mobile/ or packages/shared/
+#    changed, only once the backend step has succeeded or had nothing to do: a new app may
+#    rely on a column or a function the backend step brings.
+# Run it by hand (Actions > Deploy > Run workflow) to deploy either part regardless of changes.
+# One-time setup: see "Deploying" in supabase/README.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: Deploy migrations and Edge Functions
+        type: boolean
+        default: true
+      app:
+        description: Build the iOS app and send it to TestFlight
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ github.event_name == 'workflow_dispatch' && (inputs.backend && 'true' || 'false') || steps.filter.outputs.backend }}
+      app: ${{ github.event_name == 'workflow_dispatch' && (inputs.app && 'true' || 'false') || steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            backend:
+              - 'supabase/migrations/**'
+              - 'supabase/functions/**'
+              - 'supabase/config.jsonc'
+              - 'packages/shared/src/**'
+            app:
+              - 'apps/mobile/**'
+              - 'packages/shared/src/**'
+
+  backend:
+    needs: [check, changes]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Migrations
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
+      - name: Edge Functions
+        run: supabase functions deploy --yes
+
+  app:
+    needs: [check, changes, backend]
+    if: >-
+      always() && needs.check.result == 'success' && needs.changes.outputs.app == 'true' &&
+      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build on EAS and send to TestFlight
+        working-directory: apps/mobile
+        # --no-wait: the build and the submission run on EAS; follow them on expo.dev.
+        run: eas build --platform ios --profile production --auto-submit --non-interactive --no-wait

@@ -1,91 +1,302 @@
 /**
- * pnpm eval:scan [dir] [--provider fixture|openai-compatible] [--json report.json]
- *
- * Runs the scan pipeline on annotated shelf photos and reports recall, precision, ambiguous /
- * not found / unreadable counts, tokens and latency. See README.md.
+ * pnpm eval:scan [dir] [options]: runs the scan pipeline on annotated shelf photos and reports
+ * recall, precision and cost; tunes the matching thresholds; drafts annotations. See README.md.
  */
-import { writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { DEFAULT_MATCH_THRESHOLDS, type MatchThresholds } from '@exlibris/shared';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadAnnotatedPhotos } from './annotations.ts';
-import { TARGET_PRECISION, TARGET_RECALL, totals } from './metrics.ts';
-import { createContext, loadEnv, runPhoto, type PhotoRun } from './run.ts';
+import { parseArgs } from 'node:util';
+import { listPhotos, splitOf } from './annotations.ts';
+import { DRAFT_MODEL, draftAnnotation } from './draft.ts';
+import { loadEnv } from './env.ts';
+import { WHOLE_PHOTO_MAX_SIDE } from './images.ts';
+import { evaluationReport, readOnlyLine, sweepReport } from './report.ts';
+import {
+  createContext,
+  detectPhoto,
+  preparePhoto,
+  resolveModels,
+  runVariant,
+  scorePrepared,
+  type CacheMode,
+  type PreparedPhoto,
+} from './run.ts';
+import { parseThresholds, sweep } from './sweep.ts';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../../../eval/shelves', import.meta.url));
 
-function parseArgs(argv: string[]) {
-  let dir = DEFAULT_DIR;
-  let provider: string | undefined;
-  let jsonPath: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === '--provider') provider = argv[++i];
-    else if (arg === '--json') jsonPath = argv[++i];
-    else if (arg === '--help' || arg === '-h') {
-      console.log(
-        'Usage: pnpm eval:scan [dir] [--provider fixture|openai-compatible] [--json report.json]',
-      );
-      process.exit(0);
-    } else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}`);
-    else dir = resolve(process.env.INIT_CWD ?? process.cwd(), arg);
-  }
-  return { dir, provider, jsonPath };
+const USAGE = `Usage: pnpm eval:scan [dir] [options]
+
+  dir                     photos and their annotations (default eval/shelves)
+
+Vision
+  --model <id>            the model to measure (alone: no fallback unless --fallback is given)
+  --fallback <id|none>    the model tried when the first one fails
+  --provider fixture      canned answers, no key (dry run)
+  --save-vision           save every model answer (in <dir>/.cache/vision, or --cache)
+  --from-vision           replay the saved answers: no key, no call, no cost
+  --cache <dir>           where answers are saved
+  --whole-photo           send the whole photo, reduced to ${WHOLE_PHOTO_MAX_SIDE} px, in one call
+                          instead of the app's tiles
+  --apple-ocr             give the model the text Apple Vision reads on the photo (macOS; the
+                          text is kept in <dir>/.cache/ocr)
+
+Photos
+  --split train|holdout|all   tuning photos, held-out photos (a third, by name), or all (default)
+
+Matching
+  --thresholds <file.json>    score with these thresholds (any subset; defaults for the rest)
+  --sweep                     try a grid of thresholds and pick the best (with --from-vision)
+  --write-thresholds <file>   with --sweep: write the chosen thresholds there
+
+Annotations
+  --draft-annotations     for each photo without <name>.json, write <name>.draft.json to correct
+                          (model ${DRAFT_MODEL} unless --model; answers are saved)
+  --force                 redo existing drafts
+
+  --json <file>           write the full report
+`;
+
+function fail(message: string): never {
+  throw new Error(message);
 }
 
-const pct = (value: number) => `${(value * 100).toFixed(1)} %`;
+function parse(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      model: { type: 'string' },
+      fallback: { type: 'string' },
+      provider: { type: 'string' },
+      'save-vision': { type: 'boolean', default: false },
+      'from-vision': { type: 'boolean', default: false },
+      cache: { type: 'string' },
+      'whole-photo': { type: 'boolean', default: false },
+      'apple-ocr': { type: 'boolean', default: false },
+      split: { type: 'string', default: 'all' },
+      thresholds: { type: 'string' },
+      sweep: { type: 'boolean', default: false },
+      'write-thresholds': { type: 'string' },
+      'draft-annotations': { type: 'boolean', default: false },
+      force: { type: 'boolean', default: false },
+      json: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  if (positionals.length > 1) fail('One photo directory at most');
+  const cwd = process.env.INIT_CWD ?? process.cwd();
+  const at = (path: string | undefined) => (path ? resolve(cwd, path) : undefined);
+  const dir = at(positionals[0]) ?? DEFAULT_DIR;
+  const provider = values.provider ?? 'openai-compatible';
+  if (provider !== 'openai-compatible' && provider !== 'fixture') {
+    fail(`Unknown provider "${provider}" (fixture or openai-compatible)`);
+  }
+  if (values['save-vision'] && values['from-vision']) {
+    fail('--save-vision and --from-vision exclude each other');
+  }
+  if (!['train', 'holdout', 'all'].includes(values.split)) {
+    fail(`Unknown split "${values.split}" (train, holdout or all)`);
+  }
+  if (values['write-thresholds'] && !values.sweep) fail('--write-thresholds needs --sweep');
+  if (values.sweep && values.thresholds) fail('--sweep chooses the thresholds: drop --thresholds');
+  const draft = values['draft-annotations'];
+  const cacheMode: CacheMode = values['from-vision']
+    ? 'replay'
+    : values['save-vision'] || draft
+      ? 'save'
+      : 'off';
+  return {
+    help: values.help,
+    dir,
+    provider: provider as 'openai-compatible' | 'fixture',
+    model: values.model ?? (draft && provider !== 'fixture' ? DRAFT_MODEL : undefined),
+    fallback: values.fallback,
+    cacheDir: at(values.cache) ?? join(dir, '.cache', 'vision'),
+    cacheMode,
+    layout: values['whole-photo'] ? ('whole' as const) : ('tiles' as const),
+    ocr: values['apple-ocr'] ? ('apple' as const) : ('none' as const),
+    ocrCacheDir: join(dir, '.cache', 'ocr'),
+    split: values.split as 'train' | 'holdout' | 'all',
+    thresholdsPath: at(values.thresholds),
+    sweep: values.sweep,
+    writeThresholds: at(values['write-thresholds']),
+    draft,
+    force: values.force,
+    jsonPath: at(values.json),
+  };
+}
 
 async function main() {
-  const { dir, provider, jsonPath } = parseArgs(process.argv.slice(2));
-  const photos = await loadAnnotatedPhotos(dir);
-  const context = createContext(loadEnv(), provider);
-  console.log(`${photos.length} photo(s) from ${dir}, vision: ${context.vision.name}\n`);
+  const args = parse(process.argv.slice(2));
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  const env = loadEnv();
+  const models = resolveModels(env, args.provider, args.model, args.fallback);
+  const context = createContext(env, {
+    provider: args.provider,
+    model: models.model,
+    fallbackModel: models.fallbackModel,
+    cacheDir: args.cacheDir,
+    cacheMode: args.cacheMode,
+    layout: args.layout,
+    ocr: args.ocr,
+    ocrCacheDir: args.ocrCacheDir,
+  });
+  const photos = await listPhotos(args.dir);
+  const vision =
+    `${models.model}${models.fallbackModel ? ` (fallback ${models.fallbackModel})` : ''}, ` +
+    `${runVariant(args)}, ` +
+    { off: 'live', save: 'live, answers saved', replay: 'saved answers replayed' }[args.cacheMode];
 
-  const runs: PhotoRun[] = [];
-  for (const photo of photos) {
-    const run = await runPhoto(context, photo);
-    runs.push(run);
-    const m = run.metrics;
+  if (args.draft) {
+    const todo = photos.filter((photo) => !photo.annotation);
+    console.log(`${todo.length} photo(s) without annotation in ${args.dir}, vision: ${vision}\n`);
+    let failed = false;
+    for (const photo of todo) {
+      const result = await draftAnnotation(context, photo, args.force);
+      if (result.skipped) console.log(`${photo.name}: draft already there (--force to redo)`);
+      else if (result.error) {
+        failed = true;
+        console.log(`${photo.name}: ERROR ${result.error}`);
+      } else {
+        console.log(
+          `${photo.name}: ${result.books} book(s), ${result.unreadable} unreadable -> ${result.path}`,
+        );
+      }
+    }
+    if (todo.length > 0) {
+      console.log('\nCheck each draft against its photo, then rename it <name>.json.');
+    }
+    if (failed) process.exitCode = 1;
+    return;
+  }
+
+  const inSplit = photos.filter(
+    (photo) => args.split === 'all' || splitOf(photo.name) === args.split,
+  );
+  const annotated = inSplit.flatMap((photo) =>
+    photo.annotation ? [{ ...photo, annotation: photo.annotation }] : [],
+  );
+  const unannotated = inSplit.filter((photo) => !photo.annotation);
+
+  // Photos without a corrected list are read and their answers saved, so that scoring them once
+  // the list exists costs nothing; they are not scored now.
+  if (args.cacheMode === 'save' && unannotated.length > 0) {
     console.log(
-      `${run.name}: ${run.error ? `ERROR ${run.error}` : ''}` +
-        `found ${m.found}/${m.annotated}, matched ${m.matchedCorrect}/${m.matched} right, ` +
-        `ambiguous ${m.ambiguous} (${m.ambiguousWithRight} with the right book), not found ${m.notFound}, ` +
-        `unreadable ${m.unreadable} | ${run.tiles} image(s), ${run.visionCalls} calls, ` +
-        `${run.inputTokens}+${run.outputTokens} tokens, ${(run.latencyMs / 1000).toFixed(1)} s` +
-        (run.fallbackUsed ? ', fallback used' : ''),
+      `${unannotated.length} photo(s) without a corrected list (split ${args.split}): read and ` +
+        `saved, not scored\nvision: ${vision}\n`,
     );
-    if (m.missed.length > 0) console.log(`  missed: ${m.missed.join(' | ')}`);
-    for (const wrong of m.wrong)
-      console.log(`  wrong match: read "${wrong.read}" -> "${wrong.matched}"`);
+    let failed = false;
+    for (const photo of unannotated) {
+      const run = await detectPhoto(context, photo);
+      failed ||= Boolean(run.error);
+      console.log(readOnlyLine(photo.name, run));
+    }
+    console.log(
+      '\nTo score them: correct <name>.draft.json against the photo, rename it <name>.json, then ' +
+        'run the same command with --from-vision instead of --save-vision (no call, no cost).\n',
+    );
+    if (failed) process.exitCode = 1;
+    if (annotated.length === 0) return;
   }
-
-  const total = totals(runs.map((run) => run.metrics));
-  const tokensIn = runs.reduce((sum, run) => sum + run.inputTokens, 0);
-  const tokensOut = runs.reduce((sum, run) => sum + run.outputTokens, 0);
-  const latency = runs.reduce((sum, run) => sum + run.latencyMs, 0);
+  if (annotated.length === 0) {
+    fail(
+      `No annotated photo${args.split === 'all' ? '' : ` in the ${args.split} split`} in ${args.dir} ` +
+        '(<name>.jpg + <name>.json, see README.md; --draft-annotations writes drafts; ' +
+        '--save-vision reads and saves photos without one)',
+    );
+  }
   console.log(
-    `\nOverall: recall ${pct(total.recall)} (target ${pct(TARGET_RECALL)}), ` +
-      `precision of matched ${pct(total.precision)} (target ${pct(TARGET_PRECISION)})`,
-  );
-  console.log(
-    `  ${total.annotated} books annotated, ${total.detected} detected, ${total.matched} matched, ` +
-      `${total.ambiguous} ambiguous, ${total.notFound} not found, ${total.unreadable} unreadable`,
-  );
-  console.log(
-    `  tokens ${tokensIn} in + ${tokensOut} out (${Math.round((tokensIn + tokensOut) / runs.length)} per photo), ` +
-      `latency ${(latency / runs.length / 1000).toFixed(1)} s per photo`,
-  );
-  console.log(
-    '  Thresholds are not calibrated yet: tune the constants of packages/shared/src/scan-matching.ts.',
+    `${annotated.length} photo(s) (split ${args.split}` +
+      `${unannotated.length && args.cacheMode !== 'save' ? `, ${unannotated.length} without annotation skipped` : ''}) ` +
+      `from ${args.dir}\nvision: ${vision}\n` +
+      `catalogue: ${context.catalogueLabel}\n`,
   );
 
-  if (jsonPath) {
-    await writeFile(
-      resolve(process.env.INIT_CWD ?? process.cwd(), jsonPath),
-      JSON.stringify({ total, runs }, null, 2),
-    );
-    console.log(`Report written to ${jsonPath}`);
+  const prepared: PreparedPhoto[] = [];
+  for (const photo of annotated) {
+    prepared.push(await preparePhoto(context, photo));
   }
-  if (runs.some((run) => run.error)) process.exitCode = 1;
+
+  let thresholds: MatchThresholds = { ...DEFAULT_MATCH_THRESHOLDS };
+  if (args.thresholdsPath) {
+    thresholds = parseThresholds(JSON.parse(await readFile(args.thresholdsPath, 'utf8')));
+  }
+
+  if (args.sweep) {
+    if (args.cacheMode !== 'replay') {
+      console.log('(tip: --from-vision replays saved answers, so a sweep costs nothing)\n');
+    }
+    const usable = prepared.filter((photo) => !photo.error);
+    const result = sweep(usable);
+    console.log(sweepReport(result, usable.length).join('\n'));
+    if (args.writeThresholds) {
+      await writeFile(args.writeThresholds, `${JSON.stringify(result.best.thresholds, null, 2)}\n`);
+      console.log(`\nThresholds written to ${args.writeThresholds}`);
+    }
+    if (args.jsonPath) {
+      await writeFile(
+        args.jsonPath,
+        JSON.stringify(
+          {
+            model: models,
+            variant: runVariant(args),
+            split: args.split,
+            defaults: result.defaults,
+            best: result.best,
+            reachedTarget: result.reachedTarget,
+            matched: result.matched.slice(0, 50),
+            ambiguous: result.ambiguous,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+  } else {
+    const metrics = prepared.map((photo) => scorePrepared(photo, thresholds));
+    const { lines, total } = evaluationReport(prepared, metrics);
+    console.log(lines.join('\n'));
+    console.log(
+      `\nThresholds: ${args.thresholdsPath ? args.thresholdsPath : 'the defaults of packages/shared/src/scan-matching.ts'}`,
+    );
+    if (args.jsonPath) {
+      await writeFile(
+        args.jsonPath,
+        JSON.stringify(
+          {
+            model: models,
+            variant: runVariant(args),
+            split: args.split,
+            thresholds,
+            total,
+            photos: prepared.map((photo, i) => ({
+              name: photo.name,
+              split: photo.split,
+              tiles: photo.tiles,
+              ocrLines: photo.ocrLines,
+              model: photo.model,
+              fallbackUsed: photo.fallbackUsed,
+              visionCalls: photo.visionCalls,
+              inputTokens: photo.inputTokens,
+              outputTokens: photo.outputTokens,
+              visionLatencyMs: photo.visionLatencyMs,
+              error: photo.error,
+              metrics: metrics[i],
+            })),
+          },
+          null,
+          2,
+        ),
+      );
+    }
+  }
+  if (args.jsonPath) console.log(`Report written to ${args.jsonPath}`);
+  if (prepared.some((photo) => photo.error)) process.exitCode = 1;
 }
 
 main().catch((error: unknown) => {

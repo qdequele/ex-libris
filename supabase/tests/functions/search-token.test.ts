@@ -70,7 +70,11 @@ describe('search-token', () => {
     expect(response.status).toBe(200);
     const body = SearchTokenResponseSchema.parse(await response.json());
     expect(body.url).toBe('http://localhost:7711');
-    expect(body.indexes).toEqual({ books: 'exlibris_books', library: 'exlibris_library' });
+    expect(body.indexes).toEqual({
+      books: 'exlibris_books',
+      library: 'exlibris_library',
+      editions: 'exlibris_editions',
+    });
     expect(body.householdIds).toEqual(MINE);
     // Ten minutes: a removed member loses the library search quickly.
     expect(TOKEN_TTL_SECONDS).toBe(600);
@@ -81,6 +85,8 @@ describe('search-token', () => {
       apiKeyUid: MEILI_KEYS.tenantParent.uid,
       exp: NOW.getTime() / 1000 + TOKEN_TTL_SECONDS,
       searchRules: {
+        exlibris_editions: {},
+        // Older app builds still search the work index.
         exlibris_books: {},
         exlibris_library: {
           filter:

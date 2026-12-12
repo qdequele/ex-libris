@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,9 +18,10 @@ import { Avatar } from '@/components/avatar';
 import { Chip } from '@/components/chip';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
+import { HomePill, HomeSectionTitle, PileShelf, RecentRow } from '@/components/library-home';
 import { LIST_SEPARATOR_INSET, LibraryGridItem, LibraryRow } from '@/components/library-item';
 import { StateMessage } from '@/components/state-message';
-import { useLibrarySearch } from '@/hooks/use-library';
+import { useLibraryOverview, useLibrarySearch } from '@/hooks/use-library';
 import { useMyLoans, useNotifications } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { usePreference } from '@/hooks/use-preference';
@@ -29,13 +30,14 @@ import { errorMessage } from '@/lib/error-message';
 import { isBorrowedDoc, loanLineOf, type LibraryItem } from '@/lib/library-docs';
 import { hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
-import { segmentLoans } from '@/lib/loan-state';
+import { libraryHome } from '@/lib/library-home';
+import { roleOf, segmentLoans } from '@/lib/loan-state';
 import { allLoans } from '@/lib/loans';
 import { preferenceKeys } from '@/lib/preferences';
 import { readStatusOf } from '@/lib/read-status';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
-import { hairline, hitSlop, radius, spacing, typography, useColors } from '@/theme';
+import { fonts, hairline, hitSlop, radius, spacing, typography, useColors } from '@/theme';
 
 const VIEW_MODES = ['grid', 'list'] as const;
 const GRID_COLUMNS = 3;
@@ -52,30 +54,43 @@ export default function LibraryScreen() {
   // Loans and friend requests waiting for my answer: a badge on the avatar (Profil).
   const loans = useMyLoans();
   const friendRequests = useFriendRequests();
-  const toAnswer =
-    (loans.data ? segmentLoans(allLoans(loans.data)).toAnswer.length : 0) +
-    (friendRequests.data?.incoming.length ?? 0);
+  const segments = loans.data ? segmentLoans(allLoans(loans.data)) : null;
+  const toAnswer = (segments?.toAnswer.length ?? 0) + (friendRequests.data?.incoming.length ?? 0);
+  // Books lent to me that I still have: gifts are never given back.
+  const toReturn =
+    segments?.borrowed.filter(
+      (loan) => roleOf(loan) === 'borrower' && loan.type === 'loan' && loan.status === 'active',
+    ).length ?? 0;
+  const overview = useLibraryOverview();
+  const home = useMemo(
+    () => libraryHome(overview.data?.items ?? NO_DOCS, activeMember.id),
+    [overview.data, activeMember.id],
+  );
   const [input, setInput] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = usePreference(preferenceKeys.libraryView, 'grid', VIEW_MODES);
   const { data, error, isError, isFetching, isPending, query, filters, refetch } =
     useLibrarySearch(input);
 
-  // Filters stay folded away until asked for; a count on the button says some are on.
+  // Filters stay folded away until asked for, even when one is on: a count on the button says so.
   const activeFilterCount =
     (filters.scope === 'borrowed' ? 1 : 0) +
     (filters.read !== 'all' ? 1 : 0) +
     (filters.location !== null ? 1 : 0) +
     (filters.status !== null ? 1 : 0);
-  const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const docs = data?.items ?? NO_DOCS;
   const borrowedScope = filters.scope === 'borrowed';
   const filtered = query !== '' || hasActiveFilters(filters);
   const loanLabels = { lentTo: strings.borrowed.lentTo, lentBy: strings.borrowed.lentBy };
-  const cellWidth = Math.floor(
-    (width - spacing.xl * 2 - spacing.lg * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
-  );
+  const contentWidth = width - spacing.xl * 2;
+  const cellWidth = Math.floor((contentWidth - spacing.lg * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
+  // The home (counts and shelves) shows on the whole library only, not on a search.
+  const showHome = !filtered && !borrowedScope && home.total > 0;
+  const firstName = activeMember.display_name.trim().split(/\s+/)[0] ?? '';
+  const openFiltered = (update: Parameters<typeof libraryFiltersStore.update>[0]) =>
+    libraryFiltersStore.update(update);
 
   async function refresh() {
     setRefreshing(true);
@@ -147,14 +162,24 @@ export default function LibraryScreen() {
     <View style={styles.header}>
       <View style={styles.topRow}>
         <Pressable
-          style={styles.kicker}
+          style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.6 : 1 }]}
           onPress={openSwitcher}
-          // The title below is the accessible button; the kicker is a larger tap area only.
-          accessible={false}
-          importantForAccessibility="no"
+          accessibilityRole="button"
+          accessibilityLabel={strings.libraries.switchLabel(household.name)}
         >
-          <Text style={[typography.kicker, { color: colors.textMuted }]}>
-            {strings.library.kicker}
+          <Text
+            style={[typography.subtitle, styles.greeting, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {strings.library.greeting(firstName)}
+          </Text>
+          {/* The chevron is inline, so it follows the library name whatever its length. */}
+          <Text style={[typography.meta, { color: colors.textMuted }]} numberOfLines={1}>
+            {household.name}
+            {'\u00a0'}
+            <View style={styles.chevron}>
+              <Icon name="chevron.down" size={11} color={colors.accent} />
+            </View>
           </Text>
         </Pressable>
         <IconButton
@@ -173,7 +198,7 @@ export default function LibraryScreen() {
           )}
           style={({ pressed }) => [styles.profile, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <Avatar name={activeMember.display_name} size={36} />
+          <Avatar name={activeMember.display_name} size={40} />
           {toAnswer > 0 ? (
             <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
               <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
@@ -183,21 +208,45 @@ export default function LibraryScreen() {
           ) : null}
         </Pressable>
       </View>
-      <Pressable
-        style={({ pressed }) => [styles.title, { opacity: pressed ? 0.6 : 1 }]}
-        onPress={openSwitcher}
-        accessibilityRole="button"
-        accessibilityLabel={strings.libraries.switchLabel(household.name)}
-      >
-        {/* The chevron is inline, so it follows the last word whatever the line count. */}
-        <Text style={[typography.display, { color: colors.text }]} numberOfLines={2}>
-          {household.name}
-          {'\u00a0'}
-          <View style={styles.chevron}>
-            <Icon name="chevron.down" size={14} color={colors.accent} />
-          </View>
-        </Text>
-      </Pressable>
+
+      {showHome ? (
+        <View style={styles.hero}>
+          <Text
+            style={[typography.display, styles.headline, { color: colors.text }]}
+            accessibilityRole="header"
+          >
+            {strings.library.headline(home.total)}
+          </Text>
+          {home.lentOut > 0 || home.toRead > 0 || toReturn > 0 ? (
+            <View style={styles.pills}>
+              {home.lentOut > 0 ? (
+                <HomePill
+                  tone="accent"
+                  label={strings.library.lentOut(home.lentOut)}
+                  hint={strings.library.lentOutHint}
+                  onPress={() => openFiltered({ status: 'lent_out' })}
+                />
+              ) : null}
+              {home.toRead > 0 ? (
+                <HomePill
+                  tone="butter"
+                  label={strings.library.toRead(home.toRead)}
+                  hint={strings.library.toReadHint}
+                  onPress={() => openFiltered({ read: 'to_read' })}
+                />
+              ) : null}
+              {toReturn > 0 ? (
+                <HomePill
+                  tone="sage"
+                  label={strings.library.toReturn(toReturn)}
+                  hint={strings.library.toReturnHint}
+                  onPress={() => router.push('/loans')}
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <Icon name="magnifyingglass" size={16} color={colors.textFaint} />
@@ -286,33 +335,72 @@ export default function LibraryScreen() {
           </Text>
         </View>
       ) : null}
-      <View style={styles.countRow}>
-        <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
-          {docs.length > 0 ? strings.library.count(docs.length) : ''}
-        </Text>
-        <IconButton
-          icon={
-            filtersOpen
-              ? 'line.3.horizontal.decrease.circle.fill'
-              : 'line.3.horizontal.decrease.circle'
-          }
-          badge={filtersOpen ? 0 : activeFilterCount}
-          selected={filtersOpen}
-          accessibilityLabel={strings.library.filtersButton(activeFilterCount, filtersOpen)}
-          onPress={() => setFiltersOpen((open) => !open)}
+      {showHome && home.pile.length > 0 ? (
+        <View style={styles.section}>
+          <HomeSectionTitle
+            title={strings.library.pileTitle}
+            action={{
+              label: strings.library.seeAll,
+              accessibilityLabel: strings.library.seeAllPile,
+              onPress: () => openFiltered({ read: 'to_read' }),
+            }}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const shelves = (
+    <View style={styles.shelves}>
+      {showHome && home.pile.length > 0 ? (
+        <PileShelf
+          items={home.pile}
+          readStatusOf={(item) => readStatusOf(item, activeMember.id)}
+          onOpen={openCopy}
         />
-        <IconButton
-          icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
-          accessibilityLabel={view === 'grid' ? strings.library.listView : strings.library.gridView}
-          onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
-        />
+      ) : null}
+      {showHome && home.total > home.recent.length ? (
+        <View style={styles.padded}>
+          <HomeSectionTitle title={strings.library.recentTitle} note={home.recent[0]?.location} />
+          <RecentRow
+            items={home.recent}
+            readStatusOf={(item) => readStatusOf(item, activeMember.id)}
+            onOpen={openCopy}
+            width={contentWidth}
+          />
+        </View>
+      ) : null}
+      <View style={[styles.padded, styles.listHead]}>
+        {showHome ? <HomeSectionTitle title={strings.library.allTitle} /> : null}
+        <View style={styles.countRow}>
+          <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
+            {docs.length > 0 ? strings.library.count(docs.length) : ''}
+          </Text>
+          <IconButton
+            icon={
+              filtersOpen
+                ? 'line.3.horizontal.decrease.circle.fill'
+                : 'line.3.horizontal.decrease.circle'
+            }
+            badge={filtersOpen ? 0 : activeFilterCount}
+            selected={filtersOpen}
+            accessibilityLabel={strings.library.filtersButton(activeFilterCount, filtersOpen)}
+            onPress={() => setFiltersOpen((open) => !open)}
+          />
+          <IconButton
+            icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
+            accessibilityLabel={
+              view === 'grid' ? strings.library.listView : strings.library.gridView
+            }
+            onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
+          />
+        </View>
       </View>
     </View>
   );
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
-      {header}
       <FlatList
         key={view}
         data={docs}
@@ -341,6 +429,12 @@ export default function LibraryScreen() {
           view === 'list'
             ? () => <View style={[styles.separator, { backgroundColor: colors.line }]} />
             : undefined
+        }
+        ListHeaderComponent={
+          <>
+            {header}
+            {shelves}
+          </>
         }
         ListEmptyComponent={emptyState}
         refreshControl={
@@ -376,19 +470,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginBottom: -spacing.md,
   },
-  kicker: {
+  identity: {
     flex: 1,
-    alignSelf: 'stretch',
-    justifyContent: 'center',
   },
-  title: {
-    alignSelf: 'stretch',
+  profile: {
+    marginLeft: spacing.sm,
+  },
+  greeting: {
+    fontFamily: fonts.bodyBold,
+  },
+  hero: {
+    gap: spacing.md,
+    marginTop: spacing.md,
+  },
+  headline: {
+    fontSize: 36,
+    lineHeight: 38,
+  },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  section: {
+    marginTop: spacing.lg,
+  },
+  shelves: {
+    gap: spacing.xl,
+    paddingBottom: spacing.md,
+  },
+  padded: {
+    paddingHorizontal: spacing.xl,
+    gap: spacing.md,
+  },
+  listHead: {
+    gap: spacing.sm,
   },
   chevron: {
-    width: 16,
-    height: 14,
+    width: 12,
+    height: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -403,9 +524,6 @@ const styles = StyleSheet.create({
   scopes: {
     flexDirection: 'row',
     gap: spacing.sm,
-  },
-  profile: {
-    marginLeft: spacing.xs,
   },
   badge: {
     position: 'absolute',
@@ -452,12 +570,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   gridContent: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
     gap: spacing.xl,
   },
   gridRow: {
     gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
   },
   separator: {
     height: hairline,

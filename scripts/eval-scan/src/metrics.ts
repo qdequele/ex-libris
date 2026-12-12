@@ -30,8 +30,13 @@ export interface PhotoMetrics {
   unreadable: number;
   /** Annotated books found: matched to the right work, or ambiguous with it among the candidates. */
   found: number;
+  /** Annotated books the catalogue holds (the ones the scan can find at all). */
+  annotatedInCatalogue: number;
+  foundInCatalogue: number;
   /** Annotated books missed, for the report. */
   missed: string[];
+  /** The missed books the catalogue holds: the scan's own misses. */
+  missedInCatalogue: string[];
   /** Matched items whose work is not on the photo. */
   wrong: { read: string | null; matched: string }[];
 }
@@ -51,6 +56,8 @@ export function isSameBook(book: AnnotatedBook, work: ScanCandidate): boolean {
 export function scorePhoto(
   annotated: readonly AnnotatedBook[],
   predicted: readonly PredictedBook[],
+  /** Per annotated book, whether the catalogue holds it (default: all of them). */
+  inCatalogue: readonly boolean[] = annotated.map(() => true),
 ): PhotoMetrics {
   const credited = new Array<boolean>(annotated.length).fill(false);
   const metrics: PhotoMetrics = {
@@ -63,7 +70,10 @@ export function scorePhoto(
     notFound: 0,
     unreadable: 0,
     found: 0,
+    annotatedInCatalogue: inCatalogue.filter(Boolean).length,
+    foundInCatalogue: 0,
     missed: [],
+    missedInCatalogue: [],
     wrong: [],
   };
   const credit = (work: ScanCandidate): boolean => {
@@ -91,7 +101,11 @@ export function scorePhoto(
     }
   }
   metrics.found = credited.filter(Boolean).length;
+  metrics.foundInCatalogue = credited.filter((done, i) => done && inCatalogue[i]).length;
   metrics.missed = annotated.filter((_, i) => !credited[i]).map((book) => book.title);
+  metrics.missedInCatalogue = annotated
+    .filter((_, i) => !credited[i] && inCatalogue[i])
+    .map((book) => book.title);
   return metrics;
 }
 
@@ -99,17 +113,22 @@ function rank(item: PredictedBook): number {
   return item.status === 'matched' ? 0 : item.status === 'ambiguous' ? 1 : 2;
 }
 
-export interface Totals extends Omit<PhotoMetrics, 'missed' | 'wrong'> {
+type Counts = Omit<PhotoMetrics, 'missed' | 'missedInCatalogue' | 'wrong'>;
+
+export interface Totals extends Counts {
   photos: number;
   /** found / annotated. */
   recall: number;
+  /** foundInCatalogue / annotatedInCatalogue: the recall the scan itself is responsible for. */
+  recallInCatalogue: number;
   /** matchedCorrect / matched (1 when nothing was matched). */
   precision: number;
+  /** matchedCorrect / annotated: books added with no choice to make. */
+  autoMatched: number;
 }
 
 export function totals(photos: readonly PhotoMetrics[]): Totals {
-  const sum = (key: keyof Omit<PhotoMetrics, 'missed' | 'wrong'>) =>
-    photos.reduce((total, photo) => total + photo[key], 0);
+  const sum = (key: keyof Counts) => photos.reduce((total, photo) => total + photo[key], 0);
   const result = {
     photos: photos.length,
     annotated: sum('annotated'),
@@ -121,11 +140,16 @@ export function totals(photos: readonly PhotoMetrics[]): Totals {
     notFound: sum('notFound'),
     unreadable: sum('unreadable'),
     found: sum('found'),
+    annotatedInCatalogue: sum('annotatedInCatalogue'),
+    foundInCatalogue: sum('foundInCatalogue'),
   };
+  const ratio = (a: number, b: number, empty: number) => (b === 0 ? empty : a / b);
   return {
     ...result,
-    recall: result.annotated === 0 ? 0 : result.found / result.annotated,
-    precision: result.matched === 0 ? 1 : result.matchedCorrect / result.matched,
+    recall: ratio(result.found, result.annotated, 0),
+    recallInCatalogue: ratio(result.foundInCatalogue, result.annotatedInCatalogue, 0),
+    precision: ratio(result.matchedCorrect, result.matched, 1),
+    autoMatched: ratio(result.matchedCorrect, result.annotated, 0),
   };
 }
 

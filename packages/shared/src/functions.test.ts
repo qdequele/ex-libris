@@ -14,7 +14,11 @@ describe('function contracts', () => {
       token: 'a.b.c',
       url: 'http://localhost:7711',
       expiresAt: '2026-12-11T15:00:00.000Z',
-      indexes: { books: 'exlibris_books', library: 'exlibris_library' },
+      indexes: {
+        books: 'exlibris_books',
+        library: 'exlibris_library',
+        editions: 'exlibris_editions',
+      },
       householdIds: ['0b9e6a4c-2f0e-4a8d-8c55-3d1f2b7e9a01'],
     };
     expect(SearchTokenResponseSchema.parse(response)).toEqual(response);

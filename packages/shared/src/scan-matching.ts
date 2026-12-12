@@ -41,6 +41,33 @@ export const VOLUME_MISSING_PENALTY = 0.1;
 /** The work has a volume, none was read. */
 export const VOLUME_UNEXPECTED_PENALTY = 0.15;
 
+/**
+ * The thresholds of `classifyMatch` that decide between matched, ambiguous and not found. The
+ * evaluation harness (`scripts/eval-scan`, `--sweep`) tries other values; the app always uses
+ * `DEFAULT_MATCH_THRESHOLDS`.
+ */
+export interface MatchThresholds {
+  minTitleSimilarity: number;
+  minTitleSimilarityWithoutAuthor: number;
+  minRankingScore: number;
+  minMargin: number;
+  minMarginWithoutAuthor: number;
+  minTitleLettersWithoutAuthor: number;
+  ambiguousMinTitleSimilarity: number;
+  ambiguousMaxFitGap: number;
+}
+
+export const DEFAULT_MATCH_THRESHOLDS: Readonly<MatchThresholds> = Object.freeze({
+  minTitleSimilarity: MATCH_MIN_TITLE_SIMILARITY,
+  minTitleSimilarityWithoutAuthor: MATCH_MIN_TITLE_SIMILARITY_WITHOUT_AUTHOR,
+  minRankingScore: MATCH_MIN_RANKING_SCORE,
+  minMargin: MATCH_MIN_MARGIN,
+  minMarginWithoutAuthor: MATCH_MIN_MARGIN_WITHOUT_AUTHOR,
+  minTitleLettersWithoutAuthor: MATCH_MIN_TITLE_LETTERS_WITHOUT_AUTHOR,
+  ambiguousMinTitleSimilarity: AMBIGUOUS_MIN_TITLE_SIMILARITY,
+  ambiguousMaxFitGap: AMBIGUOUS_MAX_FIT_GAP,
+});
+
 /** A catalogue hit as returned by Meilisearch with `showRankingScore`. */
 export interface CatalogueHit {
   id: string;
@@ -165,7 +192,12 @@ function letters(title: string): number {
  * - `ambiguous` when credible works are close: the top 3 are kept.
  * - `not_found` otherwise, and always for an unreadable spine (`title` null).
  */
-export function classifyMatch(book: ReadBook, hits: readonly CatalogueHit[]): MatchResult {
+export function classifyMatch(
+  book: ReadBook,
+  hits: readonly CatalogueHit[],
+  thresholds: Readonly<MatchThresholds> = DEFAULT_MATCH_THRESHOLDS,
+): MatchResult {
+  const t = thresholds;
   const title = book.title?.trim();
   if (!title) return { status: 'not_found', workId: null, candidates: [], reason: 'unreadable' };
 
@@ -201,24 +233,22 @@ export function classifyMatch(book: ReadBook, hits: readonly CatalogueHit[]): Ma
     }
   }
   const best = ranked[0];
-  if (!best || best.similarity < AMBIGUOUS_MIN_TITLE_SIMILARITY) {
+  if (!best || best.similarity < t.ambiguousMinTitleSimilarity) {
     return { status: 'not_found', workId: null, candidates: [], reason: 'no credible title' };
   }
 
   const second = ranked[1];
   const margin = second ? best.fit - second.fit : Number.POSITIVE_INFINITY;
   const withAuthor = best.authorMatch === true;
-  const minSimilarity = withAuthor
-    ? MATCH_MIN_TITLE_SIMILARITY
-    : MATCH_MIN_TITLE_SIMILARITY_WITHOUT_AUTHOR;
-  const minMargin = withAuthor ? MATCH_MIN_MARGIN : MATCH_MIN_MARGIN_WITHOUT_AUTHOR;
+  const minSimilarity = withAuthor ? t.minTitleSimilarity : t.minTitleSimilarityWithoutAuthor;
+  const minMargin = withAuthor ? t.minMargin : t.minMarginWithoutAuthor;
 
   const blockers: string[] = [];
   if (best.similarity < minSimilarity) blockers.push(`title ${best.similarity.toFixed(2)}`);
-  if ((best.hit._rankingScore ?? 0) < MATCH_MIN_RANKING_SCORE) blockers.push('ranking score');
+  if ((best.hit._rankingScore ?? 0) < t.minRankingScore) blockers.push('ranking score');
   if (best.authorMatch === false) blockers.push('author mismatch');
   if (margin < minMargin) blockers.push(`margin ${margin.toFixed(2)}`);
-  if (!withAuthor && letters(title) < MATCH_MIN_TITLE_LETTERS_WITHOUT_AUTHOR) {
+  if (!withAuthor && letters(title) < t.minTitleLettersWithoutAuthor) {
     blockers.push('short title without author');
   }
 
@@ -233,8 +263,8 @@ export function classifyMatch(book: ReadBook, hits: readonly CatalogueHit[]): Ma
   const candidates = ranked
     .filter(
       (scored) =>
-        scored.similarity >= AMBIGUOUS_MIN_TITLE_SIMILARITY &&
-        best.fit - scored.fit <= AMBIGUOUS_MAX_FIT_GAP,
+        scored.similarity >= t.ambiguousMinTitleSimilarity &&
+        best.fit - scored.fit <= t.ambiguousMaxFitGap,
     )
     .slice(0, MATCH_MAX_CANDIDATES)
     .map(toCandidate);

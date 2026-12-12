@@ -121,6 +121,21 @@ export const strings = {
   },
   library: {
     kicker: 'Bibliothèque',
+    greeting: (name: string) => `Salut ${name}`,
+    headline: (books: number) => `${count(books, 'livre', 'livres')}\nà la maison`,
+    lentOut: (books: number) => `${numberFormat.format(books)} chez des amis`,
+    lentOutHint: 'Affiche les livres prêtés.',
+    toRead: (books: number) =>
+      `${numberFormat.format(books)} qui ${books <= 1 ? 't’attend' : 't’attendent'}`,
+    toReadHint: 'Affiche les livres à lire.',
+    toReturn: (books: number) => `${numberFormat.format(books)} à rendre`,
+    toReturnHint: 'Ouvre tes prêts.',
+    pileTitle: 'Ta pile à lire',
+    seeAll: 'Tout voir',
+    seeAllPile: 'Voir tous les livres à lire',
+    reading: 'En cours',
+    recentTitle: 'Rangés récemment',
+    allTitle: 'Toute ta bibliothèque',
     searchPlaceholder: 'Titre, auteur, ISBN, emplacement…',
     searchLabel: 'Rechercher dans ta bibliothèque',
     profileButton: (name: string, toAnswer: number) =>
@@ -268,7 +283,6 @@ export const strings = {
       [toAnswer > 0 ? `${toAnswer} à accepter` : null, current > 0 ? `${current} en cours` : null]
         .filter(Boolean)
         .join(' · ') || 'Aucun prêt en cours',
-    household: 'Bibliothèque',
     householdName: 'Nom de la bibliothèque',
     rename: 'Renommer',
     members: 'Profils',
@@ -284,7 +298,6 @@ export const strings = {
     friendRequests: (n: number) => count(n, 'demande reçue', 'demandes reçues'),
     sharingHint: 'Inviter quelqu’un, membres, profils sans compte',
     readingsHint: 'Qui a lu quoi, en pourcentage',
-    librariesCount: (n: number) => (n <= 1 ? 'Changer, créer ou rejoindre' : `${n} bibliothèques`),
     account: 'Compte',
     displayName: 'Ton prénom',
     email: 'Adresse e-mail',
@@ -342,7 +355,20 @@ export const strings = {
   },
   capture: {
     title: 'Scan d’étagère',
-    advice: 'Une étagère ou une section par photo, bien de face, bonne lumière.',
+    advice: 'Une étagère par photo, bien de face. Approche-toi jusqu’à pouvoir lire les titres.',
+    checking: 'Lecture des titres…',
+    tooSmallTitle: 'Titres trop petits',
+    tooSmallBody:
+      'Je lis mal les titres sur cette photo. Rapproche-toi de l’étagère, quitte à la photographier en deux fois.',
+    noTextTitle: 'Aucun titre lisible',
+    noTextBody:
+      'Je ne lis aucun titre sur cette photo. Rapproche-toi, vérifie la netteté ou ajoute de la lumière.',
+    retake: 'Reprendre la photo',
+    keep: 'Garder quand même',
+    pickedHardTitle: 'Titres difficiles à lire',
+    pickedHardBody: (photos: number) =>
+      `Je lis mal les titres sur ${count(photos, 'photo', 'photos')}. Garde-${photos <= 1 ? 'la' : 'les'} quand même, ou retire-${photos <= 1 ? 'la' : 'les'} et reprends-${photos <= 1 ? 'la' : 'les'} de plus près.`,
+    pickedDrop: (photos: number) => (photos <= 1 ? 'La retirer' : 'Les retirer'),
     shoot: 'Prendre la photo',
     pick: 'Photothèque',
     pickLabel: 'Choisir dans la photothèque',
@@ -459,6 +485,41 @@ export const strings = {
     forgottenAdding: 'Ajout…',
     notFoundItem: 'Ce livre n’est plus dans le scan.',
   },
+  scanResult: {
+    close: 'Fermer, le scan reste à finir plus tard',
+    header: (location: string | null, photos: number) =>
+      `${location ? `Scan · ${location}` : 'Scan d’étagère'} · ${count(photos, 'photo', 'photos')}`,
+    analysing: 'Bouquin lit les tranches…',
+    seeSoFar: 'Voir les livres déjà trouvés',
+    headline: (books: number) =>
+      books === 0 ? 'Aucun livre trouvé' : count(books, 'livre trouvé', 'livres trouvés'),
+    body: (photos: number, doubtful: number, owned: number) => {
+      const intro =
+        photos <= 1 ? 'En une seule photo.' : `En ${numberFormat.format(photos)} photos.`;
+      const doubt =
+        doubtful > 0 ? `Bouquin hésite sur ${count(doubtful, 'tranche', 'tranches')}` : null;
+      const home = owned > 0 ? `${count(owned, 'livre est', 'livres sont')} déjà chez toi` : null;
+      if (doubt && home) return `${intro} ${doubt}, et ${home}.`;
+      if (doubt || home) return `${intro} ${doubt ?? home}.`;
+      return `${intro} Tout est clair.`;
+    },
+    shelfLabel: (books: number, doubtful: number) =>
+      `${count(books, 'tranche repérée', 'tranches repérées')}${doubtful > 0 ? `, dont ${count(doubtful, 'incertaine', 'incertaines')}` : ''}`,
+    ready: 'Prêts à ranger',
+    toCheck: 'À vérifier avec toi',
+    owned: 'Déjà dans ta bibliothèque',
+    shelve: (books: number) =>
+      books <= 1 ? 'Ranger le livre' : `Ranger les ${numberFormat.format(books)} livres`,
+    shelving: 'Rangement…',
+    leftOut: (books: number) =>
+      `${count(books, 'livre à vérifier ne sera pas ajouté', 'livres à vérifier ne seront pas ajoutés')}.`,
+    checkFirst: (books: number) =>
+      books <= 1
+        ? 'D’abord vérifier ce livre'
+        : `D’abord vérifier les ${numberFormat.format(books)}`,
+    reviewList: 'Revoir la liste',
+    nothingYet: 'Aucun livre repéré pour l’instant.',
+  },
   scanSummary: {
     kicker: 'Scan terminé',
     /** Leads with every book added to the library (catalogue and hors catalogue). */
@@ -516,6 +577,8 @@ export const strings = {
     active: 'Bibliothèque active',
     create: 'Créer une bibliothèque',
     join: 'Rejoindre avec un code',
+    createShort: 'Créer',
+    joinShort: 'Rejoindre',
     createTitle: 'Nouvelle bibliothèque',
     createHint: 'Par exemple celle de la maison de famille. Tu pourras y inviter tes proches.',
     switchError: 'Impossible de changer de bibliothèque.',

@@ -1,6 +1,9 @@
 import {
+  OcrLinesSchema,
   SCANS_BUCKET,
   ScanShelfRequestSchema,
+  ocrForTile,
+  type OcrLine,
   type ScanShelfResponse,
   type TileRect,
 } from '@exlibris/shared';
@@ -137,7 +140,8 @@ export async function processPhoto(
     latency_ms: Date.now() - started,
   });
   try {
-    const images = await downloadImages(deps.supabase, photo);
+    const ocr = await loadOcrLines(deps.supabase, photo.id);
+    const images = await downloadImages(deps.supabase, photo, ocr);
     const detected = await detectBooks(deps.vision, images, 'shelf');
     stats = detected.stats;
     const matches = await matchBooks(detected.detections, deps.catalogue);
@@ -150,7 +154,8 @@ export async function processPhoto(
     );
     console.log(
       `[scan-shelf] photo ${photo.id} run ${runId}: ${result.applied ? 'done' : 'superseded'}, ` +
-        `${items.length} items, ${images.length} images, ${stats.visionCalls} vision calls, ` +
+        `${items.length} items, ${images.length} images, ${ocr?.length ?? 0} text lines, ` +
+        `${stats.visionCalls} vision calls, ` +
         `${stats.usage.inputTokens}+${stats.usage.outputTokens} tokens, ${Date.now() - started} ms`,
     );
   } catch (error) {
@@ -177,9 +182,33 @@ export async function processPhoto(
   }
 }
 
+/**
+ * The text Apple's recognition read on the phone (`scan_photos.ocr_lines`), or null: none sent
+ * (older app, Android), or unreadable. Never fails the photo: the model reads it without them.
+ */
+async function loadOcrLines(supabase: SupabaseConfig, photoId: string): Promise<OcrLine[] | null> {
+  try {
+    const rows = await restSelect<{ ocr_lines: unknown }>(
+      supabase,
+      `scan_photos?id=eq.${photoId}&select=ocr_lines`,
+      'service_role',
+    );
+    const parsed = OcrLinesSchema.safeParse(rows[0]?.ocr_lines);
+    return parsed.success && parsed.data.length > 0 ? parsed.data : null;
+  } catch (error) {
+    console.warn(`[scan-shelf] photo ${photoId}: text lines not loaded: ${String(error)}`);
+    return null;
+  }
+}
+
+/**
+ * The images of a photo: its tiles, or the whole photo when the app sent none (a small photo, or
+ * a photo sent whole with its text lines). Each image carries the lines that fall in it.
+ */
 async function downloadImages(
   supabase: SupabaseConfig,
   photo: ClaimedPhoto,
+  ocr: OcrLine[] | null,
 ): Promise<PipelineImage[]> {
   const base = photo.storage_path.replace(/\.jpg$/, '');
   const wanted =
@@ -195,7 +224,15 @@ async function downloadImages(
       const bytes = await downloadObject(supabase, SCANS_BUCKET, path, 'service_role');
       if (!bytes) throw new HttpError(404, 'not_found', `Image not uploaded: ${label}`);
       const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
-      return { bytes, mimeType: isPng ? 'image/png' : 'image/jpeg', tile, label } as PipelineImage;
+      const image: PipelineImage = {
+        bytes,
+        mimeType: isPng ? 'image/png' : 'image/jpeg',
+        tile,
+        label,
+        wholePhoto: tile === null,
+      };
+      if (ocr) image.ocr = ocrForTile(ocr, tile);
+      return image;
     }),
   );
 }

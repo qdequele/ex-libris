@@ -217,22 +217,26 @@ describe('search-token', () => {
 describe('isbn-lookup', () => {
   // A synthetic catalogue entry (valid ISBN-13 in an unassigned 979-0 range), removed afterwards.
   const testDoc: BookDoc = {
+    key: 'OL999999990M',
     id: 'OL999999990W',
+    edition_id: 'OL999999990M',
     title: 'Livre de test isbn-lookup',
     subtitle: null,
     authors: ['Auteur Test'],
     first_publish_year: 2001,
+    publish_year: 2001,
     languages: ['fre'],
     isbns: ['9790999999997'],
+    publisher: null,
     editions_count: 1,
     cover_id: null,
-    subjects: [],
+    edition_score: 1_002_001,
     popularity: 0,
   };
 
   beforeAll(async () => {
     const task = await meili<{ taskUid: number }>(
-      '/indexes/exlibris_books/documents?primaryKey=id',
+      '/indexes/exlibris_editions/documents?primaryKey=key',
       stack.meiliBackendKey,
       { method: 'POST', json: [testDoc] },
     );
@@ -241,7 +245,7 @@ describe('isbn-lookup', () => {
 
   afterAll(async () => {
     const task = await meili<{ taskUid: number }>(
-      `/indexes/exlibris_books/documents/${testDoc.id}`,
+      `/indexes/exlibris_editions/documents/${testDoc.key}`,
       stack.meiliBackendKey,
       { method: 'DELETE' },
     );

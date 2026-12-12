@@ -1,4 +1,5 @@
 import {
+  BOOKS_DISTINCT,
   BOOKS_INDEX,
   MATCH_SEARCH_LIMIT,
   buildMatchQueries,
@@ -30,6 +31,10 @@ export interface PipelineImage {
   mimeType: 'image/jpeg' | 'image/png';
   tile: TileRect | null;
   label: string;
+  /** A whole shelf photo rather than a tile (see `VisionImageInput.wholePhoto`). */
+  wholePhoto?: boolean;
+  /** OCR lines of this image, given to the model as a hint. */
+  ocr?: VisionImageInput['ocr'];
 }
 
 export interface VisionStats {
@@ -137,6 +142,8 @@ export async function detectBooks(
         kind,
         label: image.label,
         tile: image.tile,
+        ...(image.wholePhoto ? { wholePhoto: true } : {}),
+        ...(image.ocr?.length ? { ocr: image.ocr } : {}),
       });
       record(result);
       stats.model = result.model;
@@ -179,6 +186,8 @@ export function meiliCatalogue(meili: MeiliClient): CatalogueSearch {
           batch.map((q) => ({
             indexUid: BOOKS_INDEX,
             q,
+            // One edition per work: the best-matching title, French editions first.
+            distinct: BOOKS_DISTINCT,
             limit: MATCH_SEARCH_LIMIT,
             showRankingScore: true,
             attributesToRetrieve: HIT_FIELDS,

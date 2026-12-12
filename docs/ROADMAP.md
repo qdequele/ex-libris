@@ -47,6 +47,35 @@ décisions prises en route et les points à trancher.
   650 documents par seconde, pendant qu'un autre index de l'instance s'indexait).
 - « petit prince » renvoie _Le petit prince_ (700 éditions) en premier ; « les miserable hugo »
   renvoie _Les Misérables_.
+- Index en ligne au 2026-12-12 : les 2 381 182 œuvres les plus éditées, plus les 2 291 971 œuvres
+  qui ont une édition française (`pnpm ingest push --language fre`). Avant cet ajout, seules
+  111 000 œuvres françaises environ étaient en ligne, d'où beaucoup de livres français non
+  reconnus au scan. Les 42 millions ne tiennent pas sur l'instance (disque de 32 Go, 20 Go occupés).
+- Classement (2026-12-12) : `popularity:desc` passe juste après `typo`. En dernière position, une
+  étude en une édition intitulée « 1984 de George Orwell » passait devant le roman (728 éditions)
+  pour « 1984 orwell ».
+- Titres des éditions (2026-12-12, à la demande de l'utilisateur) : chaque œuvre porte
+  `edition_titles`, jusqu'à 20 titres distincts de ses éditions, toutes langues, cherchables après
+  les auteurs et jamais affichés. Une traduction est trouvée par son titre (« harry potter à
+  l'école des sorciers », « le maître et marguerite », « millénium… »). 877 000 titres pour les
+  4,56 millions d'œuvres en ligne ; la base passe de 22,7 à 22,8 Go. Le titre affiché reste
+  celui de l'œuvre, parfois dans la langue d'origine (« Мастер и Маргарита »).
+- ISBN : l'index par œuvre en contient 9,5 millions sur 35,3 millions. Un code-barres absent
+  passe par Open Library puis Google Books (`isbn-lookup`).
+- **Catalogue par édition** (décidé par l'utilisateur le 2026-12-12) : un titre cherchable ne
+  suffit pas, il faut afficher le titre de l'édition (en français pour un livre français). Nouvel
+  index `exlibris_editions`, clé `key` : une fiche par édition avec un ISBN (35,6 M), une par
+  œuvre sans ISBN (sa meilleure édition, 15,9 M), une par œuvre sans édition ; 51,6 M fiches.
+  Chaque fiche porte l'œuvre (`id`), ses auteurs et sa popularité. La recherche garde une fiche
+  par œuvre (`distinct: id`) ; `edition_score` (français, couverture, éditeur connu, année) vient
+  juste après la popularité, sinon « 1984 orwell » montrait une auto-édition intitulée
+  « 1984 - George Orwell ». L'ajout enregistre l'édition, son ISBN, son titre et sa couverture.
+  `exlibris_books` reste pour les builds de l'app d'avant (le jeton autorise les deux index et
+  garde `indexes.books = exlibris_books`). Mesuré en local sur 2 M fiches : 1,4 Go utilisés et
+  2,1 Go de base par million, soit environ 75 Go utilisés et 110 Go de base pour tout le
+  catalogue : il faut une instance plus grosse que l'actuelle (32 Go de disque). Reste à faire :
+  agrandir l'instance (l'utilisateur), envoyer le catalogue, redéployer les fonctions, publier
+  un build de l'app, puis supprimer `exlibris_books`. Le scan n'enregistre pas encore l'édition.
 
 ## Décisions prises en Phase 1
 
@@ -218,6 +247,14 @@ décisions prises en route et les points à trancher.
   l'œuvre dans Open Library, souvent en anglais (« The Hobbit », « Swann's Way », couverture
   allemande pour Bel-Ami). Afficher l'édition française quand elle existe a été proposé et écarté
   le 2026-12-11 : on garde le plan d'origine.
+- **Couverture (révisé le 2026-12-12, à la demande de l'utilisateur)** : la première couverture de
+  l'œuvre est souvent la plus ancienne (la toile de 1949 pour _1984_). Le catalogue prend
+  maintenant celle d'une édition récente, dans cet ordre : éditions françaises
+  (`PREFERRED_COVER_LANGUAGE`), éditeur connu, année la plus récente ; à défaut, celle de l'œuvre.
+  Un éditeur est connu à partir de 500 éditions dans le dump, sauf les réimpressions à la demande,
+  l'autoédition et les « s.n. » (`UNKNOWN_PUBLISHER_PATTERN`) : sans ce filtre, _1984_ prenait une
+  réédition « Illustré et annoté » de 2018 ; avec, le Folio de 1993. Le titre reste celui de
+  l'œuvre. Les exemplaires déjà ajoutés gardent leur `cover_url_snapshot`.
 
 ## Direction artistique « Bouquin » (choisie le 2026-12-11)
 
@@ -231,6 +268,17 @@ décisions prises en route et les points à trancher.
   bibliothèque vide, fin d'un scan, icône et écran de lancement. Les étiquettes « autocollants »
   inclinées restent rares (catalogue ou fiche perso d'un livre).
 - Pas encore de thème sombre : l'app reste claire.
+- Maquettes E reprises le 2026-12-12 :
+  - **Accueil de la bibliothèque** : « Salut … » et le nom de la bibliothèque (qui ouvre le
+    changement de bibliothèque), « N livres à la maison », pastilles (chez des amis, qui
+    t'attendent, à rendre) qui ouvrent la liste filtrée, puis « Ta pile à lire » (en cours puis à
+    lire), « Rangés récemment » et toute la bibliothèque. Les compteurs et les étagères
+    disparaissent pendant une recherche ou avec un filtre.
+  - **Résultat du scan** (nouvel écran `scan-result`, entre la capture et la revue) : attend la fin
+    de l'analyse, puis « N livres trouvés », les tranches dessinées (un « ? » sur les douteuses) et
+    trois compteurs. « Ranger les N livres » valide le scan tout de suite (les livres à vérifier ne
+    sont pas ajoutés) et revient à la bibliothèque ; « D'abord vérifier » ouvre la revue, qui
+    garde son écran de fin.
 
 ## Navigation sans barre d'onglets (décidée le 2026-12-11)
 
@@ -238,8 +286,13 @@ décisions prises en route et les points à trancher.
   tomate et l'avatar.
 - Plus de cloche ni de liste de notifications dans l'app : les notifications push restent, et
   l'avatar porte une pastille tomate quand un prêt ou une demande d'ami attend une réponse.
-- Les filtres de la bibliothèque sont repliés derrière un bouton à côté du compteur ; ils
-  s'ouvrent d'eux-mêmes si un filtre est actif, et le bouton affiche le nombre de filtres actifs.
+- Les filtres de la bibliothèque sont repliés derrière un bouton à côté du compteur, toujours
+  par défaut (même si un filtre est actif, décidé le 2026-12-12) ; le bouton affiche le nombre de
+  filtres actifs.
+- L'avatar est à côté du **+** (2026-12-12) et ouvre le Profil, qui commence par « Mes
+  bibliothèques » : on y change de bibliothèque sur place, on en crée une ou on en rejoint une ;
+  suivent les prêts, les réglages de la bibliothèque active, les amis, la confidentialité et le
+  compte. Le nom de la bibliothèque sous « Salut … » ouvre toujours le sélecteur rapide.
 - **+** ouvre Ajouter dans une feuille modale (recherche, scan d'étagère, photo, code-barres, saisie
   manuelle). « Voir la fiche » ferme la feuille et ouvre le livre sur la bibliothèque.
 - **Prêter et donner se font depuis la fiche d'un livre** : la section Prêt est remontée juste sous
@@ -271,9 +324,28 @@ décisions prises en route et les points à trancher.
 - **AI Gateway** (`https://ai-gateway.meilisearch.com`, compatible OpenAI) est actif : le
   `visionProvider` du scan peut passer par lui.
 
+## Scan : reconnaissance de texte sur l'appareil d'abord (décidé le 2026-12-11)
+
+- Le scan d'étagère commencera par la reconnaissance de texte d'Apple (Vision), sur l'iPhone :
+  gratuite, instantanée, hors ligne, et la photo ne quitte pas le téléphone. Un modèle de vision
+  (AI Gateway) sert de secours pour ce qu'elle ne lit pas : numéros de tome stylisés, logos, dos
+  illisibles. Essai et chiffres dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md).
+- Fait le 2026-12-12 : module natif (`apps/mobile/modules/text-recognition`, build de
+  développement, plus Expo Go). Quand les titres sont assez gros, la photo part entière avec le
+  texte lu, en un seul appel au modèle (Sonnet) ; sinon en tuiles comme avant. Conseil de prise de
+  vue sur l'écran de capture, et après chaque photo (ou import), « rapproche-toi » si les titres
+  sont trop petits ou illisibles, avant tout envoi. Colonne `scan_photos.ocr_lines`.
+- Déployé le 2026-12-12 sur le projet distant : migration `ocr_lines`, fonctions, clé du Gateway.
+  Projet EAS `@qdequele/ex-libris` créé. Ensuite, `deploy.yml` déploiera à chaque fusion dans
+  `main` une fois les secrets GitHub en place.
+- Reste : la première build TestFlight (`eas build --platform ios --profile production
+--auto-submit`, avec le compte Apple), la mesure avec `pnpm eval:scan --whole-photo --apple-ocr` sur les
+  photos annotées, puis se passer du modèle quand le texte d'Apple suffit (regroupement des lignes
+  par dos).
+
 ## Questions ouvertes
 
-- **Calibrage du scan** : seuils du matching, modèle par défaut et coût par photo à mesurer avec
-  `pnpm eval:scan` dès qu'une clé AI Gateway et des photos annotées sont disponibles.
+- **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway
+  fournie et outillage prêt le 2026-12-11 ; il manque les photos annotées.
 - **Popularité** : enrichir avec les dumps `ratings` et `reading-log` d'Open Library ?
 - Nom définitif, modèle de vision par défaut et coût par scan, Android (voir le brief).

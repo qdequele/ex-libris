@@ -14,11 +14,15 @@ type Props = {
   onPress?: (book: BookHit) => void;
 };
 
-/** A catalogue search result. */
+/** A catalogue search result: the edition that matched best, one per work. */
 export const BookRow = memo(function BookRow({ book, owned = false, onPress }: Props) {
   const colors = useColors();
   const authors = book.authors.length > 0 ? book.authors.join(', ') : strings.book.unknownAuthor;
   const year = book.first_publish_year ?? strings.book.unknownYear;
+  // The publisher tells which edition this is (Folio, Livre de poche…).
+  const meta = [book.publisher, year, strings.book.editions(book.editions_count)]
+    .filter((part) => part != null && part !== '')
+    .join(' · ');
 
   return (
     <Pressable
@@ -43,8 +47,8 @@ export const BookRow = memo(function BookRow({ book, owned = false, onPress }: P
         >
           {authors}
         </Text>
-        <Text style={[typography.meta, { color: colors.textFaint }]}>
-          {year} · {strings.book.editions(book.editions_count)}
+        <Text style={[typography.meta, { color: colors.textFaint }]} numberOfLines={1}>
+          {meta}
         </Text>
         {owned ? (
           <View style={styles.owned}>

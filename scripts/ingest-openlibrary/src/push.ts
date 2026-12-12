@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { BookDocSchema, type BookDoc } from '@exlibris/shared';
+import { BOOKS_PRIMARY_KEY, BookDocSchema, type BookDoc } from '@exlibris/shared';
 import { MeilisearchApiError, type Meilisearch } from 'meilisearch';
 import { fileIdentity } from './build.ts';
 import { checkpointKey, pushRange, readPushState, writePushState } from './checkpoint.ts';
@@ -13,6 +13,8 @@ import { sqlString } from './sql.ts';
 export interface PushOptions {
   index: string;
   limit: number | null;
+  /** Only the works with an edition in this language; `--limit` then counts those works. */
+  language: string | null;
   batchSize: number;
 }
 
@@ -34,7 +36,7 @@ const MAX_BATCH_BYTES = 30 * 1024 * 1024;
 export function validateDocument(row: unknown): BookDoc {
   const result = BookDocSchema.safeParse(row);
   if (!result.success) {
-    const id = (row as { id?: unknown }).id;
+    const id = (row as { key?: unknown }).key;
     throw new Error(
       `Document ${String(id)} does not match BookDocSchema:\n${JSON.stringify(result.error.issues, null, 2)}`,
     );
@@ -47,7 +49,7 @@ async function enqueue(client: Meilisearch, index: string, ndjson: string): Prom
     try {
       const task = await client
         .index(index)
-        .addDocumentsFromString(ndjson, 'application/x-ndjson', { primaryKey: 'id' });
+        .addDocumentsFromString(ndjson, 'application/x-ndjson', { primaryKey: BOOKS_PRIMARY_KEY });
       return task.taskUid;
     } catch (error) {
       const clientError = error instanceof MeilisearchApiError && error.response.status < 500;
@@ -77,14 +79,24 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     throw error;
   }
 
-  const key = checkpointKey(config.url, options.index, fileIdentity(paths.parquet));
+  const key = checkpointKey(
+    config.url,
+    options.index,
+    fileIdentity(paths.parquet),
+    options.language,
+  );
   const state = readPushState(paths.pushState);
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
     const parquet = `read_parquet(${sqlString(paths.parquet)})`;
+    const where = options.language
+      ? `WHERE list_contains(languages, ${sqlString(options.language)})`
+      : '';
     const total = Number(
-      (await connection.runAndReadAll(`SELECT count(*) FROM ${parquet}`)).getRowsJS()[0]?.[0],
+      (
+        await connection.runAndReadAll(`SELECT count(*) FROM ${parquet} ${where}`)
+      ).getRowsJS()[0]?.[0],
     );
     const { start, end } = pushRange({
       pushed: state[key]?.pushed ?? 0,
@@ -92,7 +104,7 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
       limit: options.limit,
     });
     console.log(
-      `Pushing to ${config.url}, index "${options.index}": documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
+      `Pushing to ${config.url}, index "${options.index}"${options.language ? `, language ${options.language}` : ''}: documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
     );
     if (start >= end) {
       console.log('Nothing to push: every requested document is already confirmed.');
@@ -138,9 +150,9 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     };
 
     // The parquet file is sorted by editions_count DESC, id: OFFSET/LIMIT select the same
-    // documents on every run (insertion order is preserved by default).
+    // documents on every run (insertion order is preserved by default, a filter keeps it).
     const result = await connection.stream(
-      `SELECT * FROM ${parquet} LIMIT ${end - start} OFFSET ${start}`,
+      `SELECT * FROM ${parquet} ${where} LIMIT ${end - start} OFFSET ${start}`,
     );
     let seen = 0;
     for await (const rows of result.yieldRowObjectJs()) {

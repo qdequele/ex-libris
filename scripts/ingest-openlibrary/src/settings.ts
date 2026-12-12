@@ -2,11 +2,19 @@ import { LIBRARY_SETTINGS } from '@exlibris/shared';
 import type { Settings } from 'meilisearch';
 
 export const POPULARITY_RULE = 'popularity:desc';
+/**
+ * Right after popularity: popularity is the work's, so among the editions of one work this rule
+ * decides before proximity. Otherwise « 1984 orwell » showed a self-published "1984 - George
+ * Orwell" instead of the Folio edition, its title holding both words. A query in another
+ * language still gets its own edition: the `words` rule comes first.
+ */
+export const EDITION_SCORE_RULE = 'edition_score:desc';
 
 /** Settings of the catalogue index (`BOOKS_INDEX`). `rankingRules` is derived from the instance's defaults. */
 export const BOOKS_SETTINGS = {
   searchableAttributes: ['title', 'subtitle', 'authors', 'isbns'],
-  filterableAttributes: ['isbns', 'languages', 'first_publish_year'],
+  // `id` (the work) for the search-time `distinct` that keeps one edition per work.
+  filterableAttributes: ['id', 'isbns', 'languages', 'first_publish_year'],
   sortableAttributes: ['first_publish_year', 'popularity'],
   // Typos stay on for titles read by a vision model; an ISBN must match exactly.
   typoTolerance: { enabled: true, disableOnAttributes: ['isbns'] },
@@ -25,9 +33,19 @@ export const LIBRARY_SETTINGS_FOR_SETUP = {
   },
 } satisfies Settings;
 
-/** The index's current ranking rules (its defaults on a new index) with popularity last. */
+/**
+ * The index's current ranking rules (its defaults on a new index) with popularity right after
+ * `typo` (or `words`, or first). Placed last, it came after `proximity` and `attributeRank`: with
+ * the French works loaded, « 1984 orwell » ranked a one-edition study titled "1984 de George
+ * Orwell" above the novel and its 728 editions.
+ */
 export function withPopularityRule(current: readonly string[]): string[] {
-  return [...current.filter((rule) => !rule.startsWith('popularity:')), POPULARITY_RULE];
+  const rules = current.filter(
+    (rule) => !rule.startsWith('popularity:') && !rule.startsWith('edition_score:'),
+  );
+  const anchor = rules.includes('typo') ? 'typo' : rules.includes('words') ? 'words' : null;
+  const at = anchor ? rules.indexOf(anchor) + 1 : 0;
+  return [...rules.slice(0, at), POPULARITY_RULE, EDITION_SCORE_RULE, ...rules.slice(at)];
 }
 
 function sameList(a: readonly unknown[], b: readonly unknown[], ordered: boolean): boolean {

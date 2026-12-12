@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOOKS_INDEX, BookHitSchema } from './book.ts';
+import { BOOKS_INDEX, BookHitSchema, LEGACY_BOOKS_INDEX } from './book.ts';
 import { LIBRARY_INDEX, OL_EDITION_ID_REGEX } from './library.ts';
 
 /**
@@ -74,8 +74,14 @@ export const SearchTokenResponseSchema = z.object({
   /** ISO 8601. */
   expiresAt: z.iso.datetime(),
   indexes: z.object({
-    books: z.literal(BOOKS_INDEX),
+    /**
+     * The previous work index. App builds before the edition catalogue require this exact value:
+     * it stays until they are gone.
+     */
+    books: z.literal(LEGACY_BOOKS_INDEX),
     library: z.literal(LIBRARY_INDEX),
+    /** The catalogue (`BOOKS_INDEX`). */
+    editions: z.literal(BOOKS_INDEX),
   }),
   householdIds: z.array(z.uuid()),
 });
