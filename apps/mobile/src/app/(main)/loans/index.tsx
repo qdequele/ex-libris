@@ -347,7 +347,12 @@ function LoanRow({
         accessibilityLabel={label}
         style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <BookCover uri={loan.book.cover_url} title={loan.book.title} width={40} />
+        <BookCover
+          uri={loan.book.cover_url}
+          title={loan.book.title}
+          authors={loan.book.authors}
+          width={40}
+        />
         <View style={styles.rowText}>
           <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
             {loan.book.title}

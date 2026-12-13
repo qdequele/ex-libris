@@ -161,7 +161,12 @@ export default function ScanItemSheet() {
                     },
                   ]}
                 >
-                  <BookCover title={candidate.title} coverId={candidate.cover_id} width={84} />
+                  <BookCover
+                    title={candidate.title}
+                    authors={candidate.authors}
+                    coverId={candidate.cover_id}
+                    width={84}
+                  />
                   <Text style={[typography.label, { color: colors.text }]} numberOfLines={3}>
                     {candidate.title}
                   </Text>

@@ -278,7 +278,12 @@ function AnswerCard({
       return (
         <View style={card}>
           <View style={styles.book}>
-            <BookCover title={answer.work.title} coverId={answer.work.cover_id} width={64} />
+            <BookCover
+              title={answer.work.title}
+              authors={answer.work.authors}
+              coverId={answer.work.cover_id}
+              width={64}
+            />
             <View style={styles.flex}>
               <Text style={[typography.title, { color: colors.text }]}>{answer.work.title}</Text>
               <Text style={[typography.body, { color: colors.textMuted }]}>
@@ -332,7 +337,12 @@ function AnswerCard({
                 }
                 style={({ pressed }) => [styles.book, pressed && { opacity: 0.6 }]}
               >
-                <BookCover title={candidate.title} coverId={candidate.cover_id} width={44} />
+                <BookCover
+                  title={candidate.title}
+                  authors={candidate.authors}
+                  coverId={candidate.cover_id}
+                  width={44}
+                />
                 <View style={styles.flex}>
                   <Text style={[typography.label, { color: colors.text }]}>{candidate.title}</Text>
                   <Text style={[typography.meta, { color: colors.textMuted }]}>

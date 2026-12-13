@@ -111,7 +111,7 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl * 2 }]}
     >
       <View style={styles.identity}>
-        <BookCover uri={book.cover_url} title={book.title} width={132} />
+        <BookCover uri={book.cover_url} title={book.title} authors={book.authors} width={132} />
         <Text
           style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"

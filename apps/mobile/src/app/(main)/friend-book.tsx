@@ -44,7 +44,7 @@ export default function FriendBookSheet() {
       automaticallyAdjustKeyboardInsets
     >
       <View style={styles.identity}>
-        <BookCover uri={coverUrl} title={params.title} width={112} />
+        <BookCover uri={coverUrl} title={params.title} authors={authors} width={112} />
         <Text
           style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"

@@ -31,7 +31,7 @@ export const BookRow = memo(function BookRow({ book, owned = false, onPress }: P
       accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
-      <BookCover coverId={book.cover_id} title={book.title} />
+      <BookCover coverId={book.cover_id} title={book.title} authors={book.authors} />
       <View style={styles.text}>
         <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {book.title}

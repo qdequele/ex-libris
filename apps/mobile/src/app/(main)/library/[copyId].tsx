@@ -166,7 +166,12 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
     >
       {screenOptions}
       <View style={styles.identity}>
-        <BookCover uri={copy.cover_url_snapshot} title={copy.title_snapshot} width={132} />
+        <BookCover
+          uri={copy.cover_url_snapshot}
+          title={copy.title_snapshot}
+          authors={copy.authors_snapshot}
+          width={132}
+        />
         <Text
           style={[typography.heading, styles.centered, { color: colors.text }]}
           accessibilityRole="header"

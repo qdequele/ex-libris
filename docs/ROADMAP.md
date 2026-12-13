@@ -283,6 +283,12 @@ décisions prises en route et les points à trancher.
   bibliothèque vide, fin d'un scan, icône et écran de lancement. Les étiquettes « autocollants »
   inclinées restent rares (catalogue ou fiche perso d'un livre).
 - Pas encore de thème sombre : l'app reste claire.
+- Couvertures générées (demandées le 2026-12-13) : un livre sans couverture, ou dont l'image ne
+  charge pas, reçoit une couverture dessinée avec son titre et son premier auteur. Motif (13),
+  palette de toile (16) et mise en page (carton, bandeau, haut uni) sont tirés d'un hachage du
+  titre et de l'auteur : le même livre garde la même couverture, deux voisins se ressemblent
+  rarement. Le texte est toujours sur un aplat contrasté (4,5:1 vérifié par les tests). Code dans
+  `apps/mobile/src/lib/cover-design.ts` et `components/generated-cover.tsx`.
 - Maquettes E reprises le 2026-12-12 :
   - **Accueil de la bibliothèque** : « Salut … » et le nom de la bibliothèque (qui ouvre le
     changement de bibliothèque), « N livres à la maison », pastilles (chez des amis, qui

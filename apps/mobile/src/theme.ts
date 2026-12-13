@@ -161,6 +161,5 @@ export const typography = {
   body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21 },
   meta: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
   message: { fontFamily: fonts.displaySemi, fontSize: 19, lineHeight: 25, letterSpacing: -0.2 },
-  coverInitial: { fontFamily: fonts.display, fontSize: 22 },
   avatar: { fontFamily: fonts.display, fontSize: 28 },
 } as const satisfies Record<string, TextStyle>;

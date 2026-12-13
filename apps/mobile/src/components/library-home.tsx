@@ -102,7 +102,12 @@ export function PileShelf({ items, readStatusOf, onOpen }: ShelfProps) {
             style={({ pressed }) => [styles.pileItem, { opacity: pressed ? 0.7 : 1 }]}
           >
             <View>
-              <BookCover uri={item.cover_url} title={item.title} width={PILE_COVER_WIDTH} />
+              <BookCover
+                uri={item.cover_url}
+                title={item.title}
+                authors={item.authors}
+                width={PILE_COVER_WIDTH}
+              />
               {status === 'reading' ? (
                 <Sticker label={strings.library.reading} tilt={6} style={styles.sticker} />
               ) : null}
@@ -141,7 +146,7 @@ export function RecentRow({ items, readStatusOf, onOpen, width }: GridProps) {
           accessibilityLabel={accessibilitySummary(item, readStatusOf(item), null)}
           style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
         >
-          <BookCover uri={item.cover_url} title={item.title} width={cover} />
+          <BookCover uri={item.cover_url} title={item.title} authors={item.authors} width={cover} />
         </Pressable>
       ))}
     </View>
