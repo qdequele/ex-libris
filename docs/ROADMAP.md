@@ -498,7 +498,7 @@ décisions prises en route et les points à trancher.
   environ 6 h pour 1,7 M notices au rythme de `bnf-authors`, ou une table RAMEAU → Thema.
 - Rechargement en ligne sans renvoyer les fiches entières : `push --fields thema,dewey,lcc` envoie
   la clé et ces trois champs en mise à jour partielle, pour les seules fiches qui en ont un.
-  @@ONLINE@@
+  En ligne le 2026-12-13 : 25 352 649 fiches du catalogue et 130 660 fiches BnF envoyées en mise à jour partielle, aucune tâche en échec ; « Le Petit Prince » a `FM`, `FN` et Dewey 843.912 en ligne.
 - Reste : porter la catégorie dans la bibliothèque (`exlibris_library`, base Supabase) et
   l'afficher dans l'app avec ses libellés français.
 
@@ -514,9 +514,9 @@ décisions prises en route et les points à trancher.
 - Testé le 2026-12-13 sur un index local jetable avec les vraies données : plan exact (500
   nouvelles, 1 000 modifiées, 30 disparues simulées), envoi, suppressions, puis plus rien à
   envoyer au second passage. Calcul des empreintes et plan : 1 min 30 environ.
-- Reste : poser la référence de l'index en ligne (après l'envoi des catégories, en vérifiant un
-  échantillon de fiches), puis lancer `refresh` chaque mois (tâche planifiée sur le Mac, à
-  décider) ; ajouter les autres sources gratuites (plan du 2026-12-13 : Dewey BnF par SRU, DNB,
+- Référence de l'index en ligne posée le 2026-12-13 après l'envoi des catégories ; un `--dry-run`
+  juste après ne trouve rien à envoyer (53 509 168 fiches inchangées).
+- Reste : lancer `refresh` chaque mois (tâche planifiée sur le Mac, à décider) ; ajouter les autres sources gratuites (plan du 2026-12-13 : Dewey BnF par SRU, DNB,
   Bibliothèque nationale suisse, Library of Congress selon licence, SUDOC à la demande).
 
 ## Questions ouvertes
