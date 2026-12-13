@@ -45,6 +45,7 @@ describe('scan contracts', () => {
       ScanDecisionsSchema.safeParse([
         { item_id: item, action: 'accepted' },
         { item_id: item, action: 'chose_candidate', work_id: 'OL1W' },
+        { item_id: item, action: 'chose_candidate', work_id: 'BNFc9fa3d05037c9d7aW' },
         { item_id: item, action: 'saved_custom', title: 'Carnets', authors: ['H. V.'] },
         { item_id: item, action: 'skipped', location: 'Salon' },
       ]).success,

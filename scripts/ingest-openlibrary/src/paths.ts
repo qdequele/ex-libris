@@ -12,6 +12,11 @@ export interface Paths {
   database: string;
   parquet: string;
   pushState: string;
+  /** BnF dumps (`.tar.gz`) and the triples filtered out of them. */
+  bnfDir: string;
+  bnfDatabase: string;
+  /** The BnF editions the catalogue lacks, as catalogue documents ready to push. */
+  bnfParquet: string;
 }
 
 const REPO_DATA_DIR = path.resolve(import.meta.dirname, '../../../data');
@@ -27,6 +32,9 @@ export function resolvePaths(dataDir: string | null): Paths {
     database: path.join(buildDir, 'staging.duckdb'),
     parquet: path.join(buildDir, 'editions.parquet'),
     pushState: path.join(buildDir, 'push-state.json'),
+    bnfDir: path.join(root, 'bnf'),
+    bnfDatabase: path.join(buildDir, 'bnf-staging.duckdb'),
+    bnfParquet: path.join(buildDir, 'bnf-editions.parquet'),
   };
 }
 

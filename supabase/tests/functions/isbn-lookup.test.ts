@@ -129,6 +129,23 @@ describe('isbn-lookup', () => {
     ).toBe(false);
   });
 
+  it('answers with a work only the BnF describes, which Open Library does not know', async () => {
+    const bnf: BookDoc = {
+      ...indexedDoc,
+      key: 'BNFcb45293987g',
+      id: 'BNFc9fa3d05037c9d7aW',
+      edition_id: null,
+      cover_id: null,
+    };
+    const { deps, mock } = setup({ indexed: [bnf] });
+    const result = IsbnLookupResponseSchema.parse(await lookupIsbn(deps, ISBN));
+    expect(result.source).toBe('index');
+    expect(result.book?.id).toBe('BNFc9fa3d05037c9d7aW');
+    expect(result.editionId).toBeNull();
+    expect(result.metadata).toMatchObject({ title: bnf.title, coverUrl: null });
+    expect(mock.calls.some((call) => call.url.includes('/works/'))).toBe(false);
+  });
+
   it('falls back to Open Library and adds the edition to the catalogue', async () => {
     const { deps, mock } = setup({ edition: true, openLibrary: true });
     const result = IsbnLookupResponseSchema.parse(await lookupIsbn(deps, '2070360024'));

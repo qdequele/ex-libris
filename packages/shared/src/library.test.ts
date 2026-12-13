@@ -54,8 +54,26 @@ describe('work keys', () => {
     expect(parseWorkKey(`custom:${COPY_ID}`)).toEqual({ kind: 'custom', customBookId: COPY_ID });
   });
 
+  it('keys a work only the BnF describes like any catalogue work', () => {
+    const id = 'BNFc9fa3d05037c9d7aW';
+    expect(olWorkKey(id)).toBe(`ol:${id}`);
+    expect(parseWorkKey(`ol:${id}`)).toEqual({ kind: 'ol', olWorkId: id });
+    expect(workKeyOf({ ol_work_id: id, custom_book_id: null })).toBe(`ol:${id}`);
+    expect(
+      LibraryDocSchema.safeParse({ ...doc, work_key: `ol:${id}`, ol_work_id: id }).success,
+    ).toBe(true);
+  });
+
   it('rejects malformed keys like the database CHECK', () => {
-    for (const key of ['OL45804W', 'ol:OL45804M', 'ol:45804W', 'custom:not-a-uuid', 'isbn:978']) {
+    for (const key of [
+      'OL45804W',
+      'ol:OL45804M',
+      'ol:45804W',
+      'custom:not-a-uuid',
+      'isbn:978',
+      'BNFc9fa3d05037c9d7aW',
+      'ol:BNFcb45293987g',
+    ]) {
       expect(parseWorkKey(key)).toBeNull();
       expect(WorkKeySchema.safeParse(key).success).toBe(false);
     }

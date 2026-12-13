@@ -118,8 +118,73 @@ to set as Edge Functions secrets for that instance (see `supabase/README.md`). T
 key any more: the Phase 0 search key is deleted by `setup`. The checkpoint is keyed by URL, so
 pushes to different instances do not interfere.
 
+## BnF editions
+
+Open Library lacks many French editions. The [data.bnf.fr dumps](https://api.bnf.fr/fr/dumps-de-databnffr)
+(Licence Ouverte, the source must be credited) describe what the BnF received through legal
+deposit; four more commands add the editions whose ISBN the catalogue does not have.
+
+```sh
+pnpm ingest bnf-download   # 5 archives, ~5.1 GB, into data/bnf/
+pnpm ingest bnf-build      # needs data/build/editions.parquet (pnpm ingest build)
+pnpm ingest bnf-authors    # the author names the dumps lack, then bnf-build again
+pnpm ingest bnf-push       # same options as push
+```
+
+- `bnf-download` fetches the N-Triples archives of editions, contributions, persons, elementary
+  persons and organisations from the BnF's file-sharing page (a form post per file; no resume: an
+  interrupted file starts again).
+- `bnf-build` first filters each archive into `data/bnf/<kind>.nt`, keeping the few properties it
+  reads (title, ISBN, EAN, year, publisher, language, author, names): 55 GB of triples become
+  9 GB. Skipped when the filtered file is newer than its archive. Then, in
+  `data/build/bnf-staging.duckdb`: one row per BnF record with a valid ISBN; records with an ISBN
+  already in `editions.parquet` are dropped; reprints sharing the same ISBNs are reduced to the most
+  recent.
+- **Works.** An edition is attached to an Open Library work when the title (before `:`) and one
+  author are the same once lowercased and stripped of accents and punctuation; with several
+  candidates, the most-edited work wins. The others get a work only the BnF describes, shared by
+  the editions with the same title and the same author. Its id is `BNF` + 16 hexadecimal digits +
+  `W` (`WORK_ID_REGEX` in `packages/shared`): the start of the MD5 of the normalised title and the
+  ARK name of the author's record (the smallest when there are several), so the same book keeps
+  its id from one build to the next, whatever happens to the author's name. Without an author the
+  publisher stands in (the yearly editions of a guide are one work); with neither, the edition is
+  a work alone.
+- `bnf-authors` asks the BnF catalogue's [SRU API](https://api.bnf.fr/fr/api-sru-catalogue-general)
+  for the authors the dumps do not name: data.bnf.fr only publishes the authors it has a page for,
+  and a third of the new editions name another. 100 authority records per request, five requests
+  in flight, about 80 authors a second. The names go to `data/bnf/catalogue_persons.nt`, shaped like
+  the persons dump; an interrupted run resumes. It reads the tables of the last `bnf-build`, and
+  `bnf-build` must run again to use the names.
+- Output: `data/build/bnf-editions.parquet`, documents shaped like the catalogue's: key `BNF` +
+  ARK name of the record, `edition_id` null. In an Open Library work, the work's authors,
+  popularity and best cover; in a BnF work, the work's fullest list of authors, no cover, and the
+  popularity of an Open Library work with as many editions.
+- `bnf-push` sends `bnf-editions.parquet` with the same checkpoint file as `push`. A rebuilt file
+  is sent whole again: documents are replaced by key.
+
+A work may change id between two builds: when Open Library gains the work, its BnF editions move
+to the Open Library id; when a first author's record is merged with another at the BnF. Copies
+already in a library keep the old id and their snapshot (title, authors, cover); nothing redirects
+them yet.
+
+Measured on 2026-12-13 (dumps of 2026-12-07, catalogue of 51.6 M documents): extraction 5 min 30,
+build 1 min, author names 50 min (227,232 authors asked, 118 unknown to the catalogue), push of
+the 1,905,889 documents to a local Meilisearch 1 to 3 min, push of 183,713 documents to the online
+instance 21 min.
+
+|                                     |                                              |
+| ----------------------------------- | -------------------------------------------- |
+| BnF records with a valid ISBN       | 4,053,430                                    |
+| already in the catalogue            | 2,117,526                                    |
+| new editions (one per set of ISBNs) | 1,905,889                                    |
+| in an Open Library work             | 198,018 (133,988 works, 203,388 ISBNs)       |
+| in a work only the BnF describes    | 1,707,871 (1,530,209 works, 1,754,796 ISBNs) |
+| of which without an author name     | 264,713 (the record names no author)         |
+
 ## Tests
 
 `pnpm --filter @exlibris/ingest-openlibrary test` (no network): ISBN and year macros against their
 TypeScript references, argument parsing, resume decisions, settings diff, and a build of tiny
-fixture dumps whose parquet rows are asserted exactly.
+fixture dumps whose parquet rows are asserted exactly. `src/bnf/bnf.test.ts` does the same for the
+BnF commands: share page parsing, the line filter, the SQL macros, the catalogue's authority
+records and a build from fixture triples.

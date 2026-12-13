@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
+import { WORK_ID_REGEX } from '@exlibris/shared';
 import { z } from 'zod';
 
 /**
@@ -12,11 +13,8 @@ export const AnnotationSchema = z.object({
     z.object({
       title: z.string().min(1),
       author: z.string().min(1).nullable().optional(),
-      /** Optional: the Open Library work, when known, for an exact check. */
-      workId: z
-        .string()
-        .regex(/^OL\d+W$/)
-        .optional(),
+      /** Optional: the catalogue work, when known, for an exact check. */
+      workId: z.string().regex(WORK_ID_REGEX).optional(),
     }),
   ),
   /** Free text: lighting, angle, shelf type… */

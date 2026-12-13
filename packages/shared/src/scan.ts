@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BboxSchema, TileRectSchema } from './scan-geometry.ts';
-import { OL_WORK_ID_REGEX } from './library.ts';
+import { WORK_ID_REGEX } from './book.ts';
 
 /**
  * Shelf scan and photo search: what the vision model returns, the rows the app reads
@@ -82,7 +82,7 @@ export type MatchStatus = z.infer<typeof MatchStatusSchema>;
 
 /** A catalogue work proposed for a scanned book (stored in `scan_items.candidates`). */
 export const ScanCandidateSchema = z.object({
-  work_id: z.string().regex(OL_WORK_ID_REGEX),
+  work_id: z.string().regex(WORK_ID_REGEX),
   title: z.string(),
   subtitle: z.string().nullable(),
   authors: z.array(z.string()),
@@ -217,7 +217,7 @@ export const ScanDecisionSchema = z.discriminatedUnion('action', [
   z.object({
     ...DecisionBase,
     action: z.literal('chose_candidate'),
-    work_id: z.string().regex(OL_WORK_ID_REGEX),
+    work_id: z.string().regex(WORK_ID_REGEX),
     title: z.string().min(1).max(500).optional(),
     authors: z.array(z.string()).optional(),
     cover_id: z.number().int().positive().nullable().optional(),

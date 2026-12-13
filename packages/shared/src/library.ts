@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORK_ID_REGEX } from './book.ts';
 
 /**
  * Meilisearch index of the copies (one document per physical book), filled from Postgres by
@@ -27,21 +28,22 @@ export const LIBRARY_VISIBILITIES = ['private', 'friends', 'public'] as const;
 export const LibraryVisibilitySchema = z.enum(LIBRARY_VISIBILITIES);
 export type LibraryVisibility = z.infer<typeof LibraryVisibilitySchema>;
 
-export const OL_WORK_ID_REGEX = /^OL\d+W$/;
 export const OL_EDITION_ID_REGEX = /^OL\d+M$/;
 
 /**
- * Key of a work in `reads`, `reviews` and `copies.work_key`: `ol:<Open Library work id>` for a
- * catalogue work, `custom:<custom_books.id>` for a book outside the catalogue. Same rule as the
- * database CHECK (`private.is_valid_work_key`).
+ * Key of a work in `reads`, `reviews` and `copies.work_key`: `ol:<catalogue work id>` for a
+ * catalogue work, `custom:<custom_books.id>` for a book outside the catalogue. `ol:` dates from
+ * when every catalogue work was Open Library's: it now prefixes any `WORK_ID_REGEX` id, as the
+ * column `ol_work_id` holds any. Same rule as the database CHECK (`private.is_valid_work_key`).
  */
 export const WORK_KEY_REGEX =
-  /^(ol:OL\d+W|custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+  /^(ol:(OL\d+W|BNF[0-9a-f]{16}W)|custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 export const WorkKeySchema = z.string().regex(WORK_KEY_REGEX);
 export type WorkKey = z.infer<typeof WorkKeySchema>;
 
+/** The work key of a catalogue work. */
 export function olWorkKey(olWorkId: string): string {
-  if (!OL_WORK_ID_REGEX.test(olWorkId)) throw new Error(`Not an Open Library work id: ${olWorkId}`);
+  if (!WORK_ID_REGEX.test(olWorkId)) throw new Error(`Not a catalogue work id: ${olWorkId}`);
   return `ol:${olWorkId}`;
 }
 
@@ -101,7 +103,7 @@ export const LibraryDocSchema = z.object({
   /** The copy's library. Owner documents only. */
   household_id: z.guid().optional(),
   work_key: WorkKeySchema,
-  ol_work_id: z.string().regex(OL_WORK_ID_REGEX).nullable(),
+  ol_work_id: z.string().regex(WORK_ID_REGEX).nullable(),
   isbn: z.string().nullable(),
   title: z.string().min(1),
   authors: z.array(z.string()),

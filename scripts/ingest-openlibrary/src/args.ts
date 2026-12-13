@@ -1,7 +1,17 @@
 import { parseArgs } from 'node:util';
 import { BOOKS_INDEX } from '@exlibris/shared';
 
-export const COMMANDS = ['download', 'build', 'setup', 'push', 'all'] as const;
+export const COMMANDS = [
+  'download',
+  'build',
+  'setup',
+  'push',
+  'all',
+  'bnf-download',
+  'bnf-build',
+  'bnf-authors',
+  'bnf-push',
+] as const;
 export type Command = (typeof COMMANDS)[number];
 
 export interface Options {
@@ -36,6 +46,14 @@ Commands:
   setup      Create the catalogue and library indexes, their settings and the Edge Functions keys
   push       Send the parquet documents to Meilisearch (resumable)
   all        download, build, setup, then push
+
+  bnf-download  Download the data.bnf.fr dumps (editions, contributions, persons)
+  bnf-build     Build data/build/bnf-editions.parquet: BnF editions whose ISBN is missing from
+                editions.parquet, attached to an Open Library work by title and author, else
+                to a work of their own
+  bnf-authors   Ask the BnF catalogue for the author names the dumps lack (after bnf-build;
+                run bnf-build again to use them)
+  bnf-push      Send bnf-editions.parquet to Meilisearch (same options as push)
 
 Options:
   --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
