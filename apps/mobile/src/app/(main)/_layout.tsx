@@ -87,6 +87,13 @@ export default function MainLayout() {
         <Stack.Screen name="friend/[userId]" options={pushed} />
         <Stack.Screen name="friend-library/[householdId]" options={pushed} />
         <Stack.Screen name="readings" options={pushed} />
+        <Stack.Screen name="lists/index" options={pushed} />
+        <Stack.Screen name="lists/[listId]" options={pushed} />
+        <Stack.Screen name="list-pick" options={pushed} />
+        <Stack.Screen name="wishlist" options={pushed} />
+        <Stack.Screen name="friend-wishlist" options={pushed} />
+        <Stack.Screen name="list-edit" options={sheet} />
+        <Stack.Screen name="list-add" options={{ ...sheet, sheetAllowedDetents: [0.6, 1] }} />
         <Stack.Screen name="scan-capture" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen
           name="scan-review"

@@ -107,6 +107,20 @@ export async function setReadStatus(
   if (error) throw error;
 }
 
+/** Sets (or clears, with null) the status of many works at once for one profile. */
+export async function setReadStatusMany(
+  memberId: string,
+  workKeys: readonly string[],
+  status: ReadStatus | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('set_read_status_many', {
+    p_member_id: memberId,
+    p_work_keys: [...workKeys],
+    p_status: status ?? undefined,
+  });
+  if (error) throw error;
+}
+
 /**
  * Pushes the latest writes to the library index. Never throws: when the sync fails or times
  * out, the library reads from Postgres until a later sync succeeds.

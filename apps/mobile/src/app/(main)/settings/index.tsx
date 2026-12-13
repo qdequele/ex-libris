@@ -10,6 +10,7 @@ import { Button } from '@/components/button';
 import { ChoiceList } from '@/components/choice-list';
 import { SettingsRow, SettingsSection, SettingsSwitch } from '@/components/settings-list';
 import { useMyContext } from '@/hooks/use-my-context';
+import { useReadingLists } from '@/hooks/use-reading-lists';
 import { switchLibrary, useFriends, useLibraryCounts, useMyLoans } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
@@ -38,6 +39,7 @@ export default function ProfileScreen() {
   const members = household.members.filter((member) => !member.is_managed).length;
 
   const friends = useFriends();
+  const readingLists = useReadingLists();
   const requests = useFriendRequests();
   const incoming = requests.data?.incoming.length ?? 0;
   const loans = useMyLoans();
@@ -203,6 +205,21 @@ export default function ProfileScreen() {
           label={strings.readings.title}
           value={strings.settings.readingsHint}
           onPress={() => router.push('/readings')}
+        />
+        <SettingsRow
+          label={strings.lists.profileRow}
+          value={
+            readingLists.data ? strings.lists.profileValue(readingLists.data.length) : undefined
+          }
+          onPress={() => router.push('/lists')}
+        />
+        <SettingsRow
+          label={strings.wishlist.profileRow}
+          value={(() => {
+            const wishlist = readingLists.data?.find((list) => list.kind === 'wishlist');
+            return wishlist ? strings.wishlist.count(wishlist.items.length) : undefined;
+          })()}
+          onPress={() => router.push('/wishlist')}
         />
       </SettingsSection>
 

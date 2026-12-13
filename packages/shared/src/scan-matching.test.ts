@@ -113,6 +113,21 @@ describe('classifyMatch', () => {
     ).toMatchObject({ status: 'matched', workId: alone.id });
   });
 
+  it('reads Roman volume numbers on the spine', () => {
+    const omnibus = hit('Le Sorceleur - Livres 5 et 6', ['Andrzej Sapkowski'], 1);
+    // Volume IV is not the volume 6 omnibus: no longer settled without a question.
+    expect(
+      classifyMatch({ title: 'Le Sorceleur IV', author: 'Andrzej Sapkowski' }, [omnibus]).status,
+    ).not.toBe('matched');
+    const second = hit('Le Sorceleur, tome II', ['Andrzej Sapkowski'], 1);
+    const result = classifyMatch({ title: 'LE SORCELEUR II', author: 'SAPKOWSKI' }, [
+      hit('Le Sorceleur, tome I', ['Andrzej Sapkowski'], 1),
+      second,
+      hit('Le Sorceleur, tome III', ['Andrzej Sapkowski'], 1),
+    ]);
+    expect(result).toMatchObject({ status: 'matched', workId: second.id });
+  });
+
   it('takes an entry without author as a duplicate of the same title', () => {
     const main = hit('Méditer, jour après jour', ['Christophe André'], 1, { editions_count: 12 });
     const bare = hit('MEDITER JOUR APRES JOUR', [], 1, { editions_count: 1 });

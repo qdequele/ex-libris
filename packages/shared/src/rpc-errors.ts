@@ -35,6 +35,10 @@ export const RPC_ERROR_STATUS = {
   invalid_comment: 400,
   empty_review: 400,
   own_copy: 400,
+  // Reading lists
+  invalid_reading_list_items: 400,
+  invalid_work_keys: 400,
+  invalid_status: 400,
   // 404
   household_not_found: 404,
   member_not_found: 404,
@@ -43,6 +47,7 @@ export const RPC_ERROR_STATUS = {
   copy_not_found: 404,
   user_not_found: 404,
   friend_request_not_found: 404,
+  reading_list_not_found: 404,
   // 409
   owner_must_transfer: 409,
   copy_not_available: 409,
@@ -57,6 +62,8 @@ export const RPC_ERROR_STATUS = {
   too_many_attempts: 429,
   /** A member declined my request for this copy less than 7 days ago (`request_loan`). */
   request_cooldown: 429,
+  too_many_reading_lists: 429,
+  too_many_reading_list_items: 429,
 } as const;
 
 export type RpcErrorMessage = keyof typeof RPC_ERROR_STATUS;

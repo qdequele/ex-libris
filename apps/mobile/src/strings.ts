@@ -76,6 +76,12 @@ export const strings = {
       loan_not_found: 'Ce prêt n’existe plus.',
       member_not_found: 'Ce profil n’existe plus.',
       read_only_transaction: 'Une erreur inattendue est survenue.',
+      reading_list_not_found: 'Cette liste n’existe plus.',
+      invalid_reading_list_items: 'Un des livres ne peut pas aller dans une liste.',
+      invalid_work_keys: 'Choisis entre 1 et 500 livres.',
+      invalid_status: 'Ce statut de lecture n’est pas valide.',
+      too_many_reading_lists: 'Cette bibliothèque a déjà 200 listes. Supprimes-en une d’abord.',
+      too_many_reading_list_items: 'Cette liste a déjà 1 000 livres.',
       request_cooldown:
         'Ta demande pour ce livre a été refusée il y a moins de 7 jours. Tu pourras la renouveler ensuite.',
     } as Record<string, string>,
@@ -962,6 +968,125 @@ export const strings = {
     shareActivityHint: 'Tes amis voient les livres que tu as lus et tes avis non privés.',
     discoverable: 'Me trouver par mon nom',
     discoverableHint: 'Les autres personnes de l’app peuvent te trouver pour t’ajouter en ami.',
+  },
+  authors: {
+    view: 'Afficher par auteur',
+    count: (authors: number) => count(authors, 'auteur', 'auteurs'),
+    books: (books: number) => count(books, 'livre', 'livres'),
+    booksRead: (books: number, read: number) =>
+      read > 0
+        ? `${count(books, 'livre', 'livres')} · ${numberFormat.format(read)} lu${read > 1 ? 's' : ''}`
+        : count(books, 'livre', 'livres'),
+    unknown: 'Auteur inconnu',
+    unknownLetter: '?',
+    jumpTo: (letter: string) => `Aller à la lettre ${letter}`,
+    openAuthor: (name: string, books: number) => `${name}, ${count(books, 'livre', 'livres')}`,
+    noBooks: 'Plus aucun livre de cet auteur dans ta bibliothèque.',
+    addAllToList: 'Ajouter ces livres à une liste',
+  },
+  selection: {
+    start: 'Sélectionner plusieurs livres',
+    count: (books: number) =>
+      books === 0 ? 'Touche les livres à choisir' : count(books, 'livre choisi', 'livres choisis'),
+    all: 'Tout',
+    allLabel: 'Choisir tous les livres affichés',
+    none: 'Aucun',
+    noneLabel: 'Ne plus choisir aucun livre',
+    cancel: 'Annuler',
+    status: 'Marquer',
+    addToList: 'En liste',
+    statusTitle: (books: number) => `Statut de lecture de ${count(books, 'livre', 'livres')}`,
+    statusMessage: (name: string) => `Pour ${name}.`,
+    clearStatus: 'Retirer le statut',
+    done: (books: number) => `${count(books, 'livre mis', 'livres mis')} à jour.`,
+  },
+  wishlist: {
+    title: 'Envies',
+    longTitle: 'Liste d’envies',
+    hint: 'Les livres que vous aimeriez avoir. Tes amis la voient, par exemple pour vous offrir un livre. Un livre en sort quand il arrive dans la bibliothèque.',
+    hiddenHint: 'Ta bibliothèque est cachée à tes amis : ils ne voient pas non plus cette liste.',
+    count: (books: number) => count(books, 'envie', 'envies'),
+    empty: 'Aucune envie pour l’instant',
+    emptyHint: 'Cherche un livre dans le catalogue, ou ajoute-le depuis le livre d’un ami.',
+    profileRow: 'Liste d’envies',
+    addMine: 'Ajouter à mes envies',
+    added: 'Dans tes envies',
+    friendButton: (books: number) => `Leurs envies (${numberFormat.format(books)})`,
+    friendTitle: (library: string) => `Envies · ${library}`,
+    friendHint: 'Les livres que cette bibliothèque aimerait avoir.',
+    friendEmpty: 'Aucune envie pour l’instant.',
+    loadError: 'Impossible de charger la liste d’envies.',
+  },
+  lists: {
+    title: 'Listes de lecture',
+    hint: 'Un club de lecture, une série, des envies : des livres à suivre ensemble, que tu les aies ou pas.',
+    homeTitle: 'Tes listes',
+    seeAll: 'Tout voir',
+    seeAllLabel: 'Voir toutes les listes de lecture',
+    profileRow: 'Listes de lecture',
+    profileValue: (lists: number) =>
+      lists === 0 ? 'Aucune liste' : count(lists, 'liste', 'listes'),
+    create: 'Nouvelle liste',
+    createTitle: 'Nouvelle liste',
+    renameTitle: 'Modifier la liste',
+    nameLabel: 'Nom',
+    namePlaceholder: 'Club de lecture, une série…',
+    nameRequired: 'Donne un nom à la liste.',
+    descriptionLabel: 'Description (facultatif)',
+    empty: 'Aucune liste pour l’instant.',
+    emptyHint: 'Crée une liste pour un club de lecture ou pour suivre tous les tomes d’une série.',
+    loadError: 'Impossible de charger les listes.',
+    notFound: 'Cette liste n’existe plus.',
+    books: (books: number) => count(books, 'livre', 'livres'),
+    progress: (read: number, total: number) =>
+      `${numberFormat.format(read)} lu${read > 1 ? 's' : ''} sur ${numberFormat.format(total)}`,
+    owned: (owned: number, total: number) =>
+      owned === total
+        ? 'Tous dans ta bibliothèque'
+        : `${numberFormat.format(owned)} sur ${numberFormat.format(total)} dans ta bibliothèque`,
+    listEmpty: 'Cette liste est vide.',
+    listEmptyHint: 'Ajoute des livres de ta bibliothèque ou du catalogue.',
+    addBooks: 'Ajouter des livres',
+    edit: 'Modifier',
+    done: 'Terminé',
+    rename: 'Renommer',
+    delete: 'Supprimer la liste',
+    deleteTitle: 'Supprimer la liste ?',
+    deleteMessage: (name: string) =>
+      `« ${name} » disparaît pour toute la bibliothèque. Les livres restent sur tes étagères.`,
+    place: {
+      home: 'À la maison',
+      lent_out: 'Prêté',
+      given_away: 'Donné',
+      missing: 'Pas dans ta bibliothèque',
+    },
+    sort: { recent: 'Ajoutés récemment', title: 'De A à Z' },
+    sortLabel: 'Ordre des livres',
+    remove: (title: string) => `Retirer « ${title} » de la liste`,
+    // On a book's page and in "Ajouter à une liste".
+    addToList: 'Ajouter à une liste',
+    inLists: (names: readonly string[]) =>
+      names.length === 1 ? `Dans la liste ${names[0]}` : `Dans les listes ${names.join(', ')}`,
+    pickTitle: 'Ajouter à une liste',
+    pickHint: (books: number) =>
+      books === 1
+        ? 'Choisis une liste, ou crée-en une.'
+        : `${count(books, 'livre', 'livres')} à ranger dans une liste.`,
+    inList: 'Déjà dans la liste',
+    added: (name: string) => `Ajouté à ${name}`,
+    newListPlaceholder: 'Nom de la nouvelle liste',
+    createAndAdd: 'Créer et ajouter',
+    // Picking books to add to a list.
+    pickBooksTitle: 'Ajouter des livres',
+    searchPlaceholder: 'Titre ou auteur',
+    searchLabel: 'Chercher un livre dans ta bibliothèque ou le catalogue',
+    fromLibrary: 'Dans ta bibliothèque',
+    fromCatalogue: 'Dans le catalogue',
+    catalogueHint: 'Tape un titre pour chercher aussi les livres que tu n’as pas.',
+    alreadyIn: 'Déjà dans la liste',
+    selected: (books: number) =>
+      books === 0 ? 'Choisis des livres' : `Ajouter ${count(books, 'livre', 'livres')}`,
+    noMatch: 'Aucun livre ne correspond.',
   },
   notifications: {
     text: {

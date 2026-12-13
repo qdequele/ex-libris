@@ -236,6 +236,8 @@ export const FriendLibrarySchema = z.object({
   /** Copies not given away. */
   copies_count: z.number().int().nonnegative(),
   available_count: z.number().int().nonnegative(),
+  /** Books in the library's wishlist (missing from answers before the wishlist). */
+  wishlist_count: z.number().int().nonnegative().default(0),
   friends: z.array(LibraryFriendSchema),
 });
 export type FriendLibrary = z.infer<typeof FriendLibrarySchema>;

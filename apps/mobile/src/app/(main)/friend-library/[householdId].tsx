@@ -13,10 +13,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from '@/components/book-cover';
+import { Button } from '@/components/button';
 import { StateMessage } from '@/components/state-message';
 import { TextField } from '@/components/text-field';
 import { AvailabilityBadge } from '@/components/who-has';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useFriendWishlist } from '@/hooks/use-reading-lists';
 import { useFriendCopies } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { friendBookParams } from '@/lib/friend-book-params';
@@ -45,6 +47,8 @@ export default function FriendLibraryScreen() {
   const items = copies.data?.pages.flatMap((page) => page.items) ?? [];
   const total = copies.data?.pages[0]?.total ?? null;
   const libraryName = name ?? '';
+  const wishlist = useFriendWishlist(householdId);
+  const wishes = wishlist.data?.items.length ?? 0;
 
   const open = (copy: FriendCopy) =>
     router.push(friendBookParams(copy, { householdId, libraryName }));
@@ -81,6 +85,21 @@ export default function FriendLibraryScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl }]}
         ListHeaderComponent={
           <View style={styles.head}>
+            {wishes > 0 ? (
+              <View style={styles.wishlist}>
+                <Button
+                  label={strings.wishlist.friendButton(wishes)}
+                  icon="heart"
+                  variant="secondary"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/friend-wishlist',
+                      params: { householdId, name: libraryName },
+                    })
+                  }
+                />
+              </View>
+            ) : null}
             <TextField
               label={strings.friendLibrary.searchLabel}
               value={text}
@@ -163,6 +182,9 @@ const styles = StyleSheet.create({
   head: {
     gap: spacing.xs,
     paddingTop: spacing.lg,
+  },
+  wishlist: {
+    marginBottom: spacing.md,
   },
   gridRow: {
     gap: spacing.lg,

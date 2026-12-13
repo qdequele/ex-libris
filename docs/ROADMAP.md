@@ -519,8 +519,54 @@ décisions prises en route et les points à trancher.
   décider) ; ajouter les autres sources gratuites (plan du 2026-12-13 : Dewey BnF par SRU, DNB,
   Bibliothèque nationale suisse, Library of Congress selon licence, SUDOC à la demande).
 
+## Listes de lecture et vue « Par auteur » (demandées le 2026-12-13, issues #9 et #10)
+
+- **Une liste contient des œuvres, pas des exemplaires** : un club de lecture peut viser un livre
+  que la maison n'a pas encore. Chaque livre garde un instantané (titre, auteurs, couverture) pour
+  s'afficher sans le catalogue. Tables `reading_lists` et `reading_list_items`, accès réservé aux
+  membres de la bibliothèque (RLS), au plus 200 listes par bibliothèque et 1 000 livres par liste.
+- **Listes de la bibliothèque seulement** dans cette première version : tous les membres les voient
+  et les modifient. Le partage avec des amis d'autres bibliothèques reste une question ouverte.
+- **Séries à la main** : « Ajouter ces livres à une liste » depuis la page d'un auteur, ou le choix
+  de plusieurs livres de la bibliothèque, suffit pour l'instant. Pas de série automatique.
+- **Pas d'ordre manuel** (décidé le 2026-12-14) : une liste s'affiche soit par date d'ajout, le
+  plus récent d'abord, soit par titre de A à Z. Le choix vaut pour toutes les listes et reste sur
+  l'appareil. « Modifier » ne sert plus qu'à retirer des livres. L'ajout passe par
+  `add_reading_list_items`, qui ignore les livres déjà présents. Quand un livre personnel est relié
+  au catalogue, ses entrées de liste suivent la nouvelle œuvre.
+- La page d'une liste montre pour le profil actif ce qui est lu et où est chaque livre (à la
+  maison, prêté, donné, absent de la bibliothèque).
+- **Vue « Par auteur »** : troisième mode de la bibliothèque, auteurs triés par nom de famille avec
+  un index A–Z, page par auteur. Les particules minuscules (« de », « van ») ne comptent pas dans le
+  tri, les préfixes en majuscule (« Le », « Du ») si. Les graphies d'un même auteur sont regroupées
+  (« J.K. Rowling » et « JK Rowling »). Le tri et le regroupement se font dans l'app, sur les livres
+  affichés : recherche et filtres s'appliquent aussi à cette vue.
+- Reste : déployer la migration en production, puis essayer avec la recherche du catalogue en
+  ligne (elle n'est pas disponible en local).
+
+## Liste d'envies et modification par lot (demandées le 2026-12-14)
+
+- **Une liste d'envies par bibliothèque** : une liste de lecture de type `wishlist`, créée à la
+  première visite (`ensure_wishlist`). Les membres en modifient les livres mais ne peuvent ni la
+  renommer ni la supprimer (règles RLS restrictives).
+- **Les amis la voient** quand ils voient la bibliothèque (`friends_visibility = 'friends'`), en
+  lecture seule, par `friend_wishlist`. Ils ne voient pas les autres listes. Le profil d'un ami
+  affiche le nombre d'envies et sa bibliothèque un bouton « Leurs envies ».
+- **Un livre sort de la liste d'envies quand la bibliothèque en reçoit un exemplaire** (déclencheur
+  sur `copies`), qu'il vienne d'un achat, d'un cadeau ou d'un scan.
+- On ajoute une envie par la recherche du catalogue (pas les livres déjà dans la bibliothèque) ou
+  par « Ajouter à mes envies » sur le livre d'un ami. La liste d'envies n'apparaît pas dans la
+  feuille « Ajouter à une liste ».
+- **Modification par lot** : bouton de sélection dans la bibliothèque (grille et liste, pas la vue
+  par auteur). Les livres choisis peuvent recevoir un statut de lecture pour le profil actif
+  (`set_read_status_many`, 500 livres au plus, une date de lecture déjà connue est gardée) ou aller
+  dans une liste.
+- Reste : déployer la migration en production.
+
 ## Questions ouvertes
 
+- **Listes partagées entre amis** : laisser un ami d'une autre bibliothèque voir ou suivre une liste
+  (club de lecture entre maisons) ?
 - **Œuvres BnF reprises par Open Library** : faire suivre les exemplaires par la vérification
   quotidienne du catalogue ?
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway

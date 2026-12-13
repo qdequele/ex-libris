@@ -7,6 +7,7 @@ import { strings } from '@/strings';
 import { type Palette, radius, spacing, typography, useColors } from '@/theme';
 
 import { BookCover, COVER_WIDTH } from './book-cover';
+import { Icon } from './icon';
 
 type Props = {
   doc: LibraryItem;
@@ -15,6 +16,8 @@ type Props = {
   onPress: (doc: LibraryItem) => void;
   /** "Prêté à Paul" / "Prêté par Quentin". */
   loanLine?: string | null;
+  /** While picking several books: whether this one is picked. Undefined outside that mode. */
+  selected?: boolean;
 };
 
 export function accessibilitySummary(
@@ -48,14 +51,41 @@ function StatusBadge({ readStatus }: { readStatus: ReadStatus | null }) {
   );
 }
 
+/** The tick of a picked book, or an empty circle. */
+function SelectionMark({ selected, overlay }: { selected: boolean; overlay?: boolean }) {
+  const colors = useColors();
+  return (
+    <View
+      style={[
+        overlay ? styles.markOverlay : styles.mark,
+        overlay && { backgroundColor: colors.bg },
+      ]}
+    >
+      <Icon
+        name={selected ? 'checkmark.circle.fill' : 'circle'}
+        size={24}
+        color={selected ? colors.accent : colors.textFaint}
+      />
+    </View>
+  );
+}
+
 /** A copy in list mode. */
-export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, loanLine }: Props) {
+export const LibraryRow = memo(function LibraryRow({
+  doc,
+  readStatus,
+  onPress,
+  loanLine,
+  selected,
+}: Props) {
   const colors = useColors();
   const authors = doc.authors.length > 0 ? doc.authors.join(', ') : strings.book.unknownAuthor;
+  const selecting = selected !== undefined;
   return (
     <Pressable
       onPress={() => onPress(doc)}
-      accessibilityRole="button"
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
@@ -88,6 +118,7 @@ export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, l
           ) : null}
         </View>
       </View>
+      {selecting ? <SelectionMark selected={selected} /> : null}
     </Pressable>
   );
 });
@@ -99,16 +130,22 @@ export const LibraryGridItem = memo(function LibraryGridItem({
   onPress,
   loanLine,
   width,
+  selected,
 }: Props & { width: number }) {
   const colors = useColors();
+  const selecting = selected !== undefined;
   return (
     <Pressable
       onPress={() => onPress(doc)}
-      accessibilityRole="button"
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
-      <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} width={width} />
+      <View style={selecting && !selected ? styles.dimmed : undefined}>
+        <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} width={width} />
+        {selecting ? <SelectionMark selected={selected} overlay /> : null}
+      </View>
       <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>
         {doc.title}
       </Text>
@@ -154,5 +191,17 @@ const styles = StyleSheet.create({
   },
   cell: {
     gap: spacing.xs,
+  },
+  mark: {
+    alignSelf: 'center',
+  },
+  markOverlay: {
+    position: 'absolute',
+    top: spacing.xs,
+    right: spacing.xs,
+    borderRadius: radius.pill,
+  },
+  dimmed: {
+    opacity: 0.85,
   },
 });

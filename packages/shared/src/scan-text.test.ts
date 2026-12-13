@@ -5,6 +5,7 @@ import {
   editDistance,
   normalizeText,
   normalizeTitle,
+  romanNumeral,
   tokenSimilarity,
 } from './scan-text.ts';
 
@@ -22,6 +23,35 @@ describe('normalisation', () => {
     expect(normalizeTitle('VAGABOND 22')).toEqual({ tokens: ['vagabond'], volume: 22 });
     expect(normalizeTitle('Les Saisons 2025').volume).toBeNull();
     expect(normalizeTitle('The Hobbit').tokens).toEqual(['hobbit']);
+  });
+
+  it('reads Roman volume numbers', () => {
+    expect(normalizeTitle('Le Sorceleur IV')).toEqual({ tokens: ['sorceleur'], volume: 4 });
+    expect(normalizeTitle('LE SORCELEUR VI').volume).toBe(6);
+    expect(normalizeTitle('À mains nues [Tome I]')).toEqual({
+      tokens: ['mains', 'nues'],
+      volume: 1,
+    });
+    expect(normalizeTitle('à mains nues Tome I (1900-1921)').volume).toBe(1);
+    expect(normalizeTitle('Astérix, t. XII').volume).toBe(12);
+    // Both sides read alike: one king equals himself, two kings differ.
+    expect(normalizeTitle('Louis XIV').volume).toBe(14);
+    expect(normalizeTitle('Louis XV').volume).toBe(15);
+    // A lone word is a title, not a volume; letters that are not I, V or X stay words.
+    expect(normalizeTitle('Vi')).toEqual({ tokens: ['vi'], volume: null });
+    expect(normalizeTitle('Vitamine C').volume).toBeNull();
+    expect(normalizeTitle('Les Misérables, tome II, n° 3').volume).toBe(3);
+  });
+
+  it('values Roman numerals from 1 to 39', () => {
+    expect(romanNumeral('i')).toBe(1);
+    expect(romanNumeral('iv')).toBe(4);
+    expect(romanNumeral('ix')).toBe(9);
+    expect(romanNumeral('xiv')).toBe(14);
+    expect(romanNumeral('xxxix')).toBe(39);
+    expect(romanNumeral('iiii')).toBeNull();
+    expect(romanNumeral('vx')).toBeNull();
+    expect(romanNumeral('')).toBeNull();
   });
 });
 

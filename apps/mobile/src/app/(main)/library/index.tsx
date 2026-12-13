@@ -1,11 +1,15 @@
+import type { ReadStatus } from '@exlibris/shared';
+import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -14,18 +18,24 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AlphabetIndex, AuthorRow, LetterHeader } from '@/components/author-directory';
 import { Avatar } from '@/components/avatar';
+import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
 import { HomePill, HomeSectionTitle, PileShelf, RecentRow } from '@/components/library-home';
+import { ListsShelf } from '@/components/reading-list';
 import { LIST_SEPARATOR_INSET, LibraryGridItem, LibraryRow } from '@/components/library-item';
 import { StateMessage } from '@/components/state-message';
 import { useLibraryOverview, useLibrarySearch } from '@/hooks/use-library';
+import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
 import { useMyLoans, useNotifications } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { usePreference } from '@/hooks/use-preference';
-import { syncLibraryIndex } from '@/lib/copies';
+import { useReadingLists } from '@/hooks/use-reading-lists';
+import { authorDirectory, type AuthorEntry } from '@/lib/author-directory';
+import { setReadStatusMany, syncLibraryIndex } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
 import { isBorrowedDoc, loanLineOf, type LibraryItem } from '@/lib/library-docs';
 import { hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
@@ -34,14 +44,18 @@ import { libraryHome } from '@/lib/library-home';
 import { roleOf, segmentLoans } from '@/lib/loan-state';
 import { allLoans } from '@/lib/loans';
 import { preferenceKeys } from '@/lib/preferences';
-import { readStatusOf } from '@/lib/read-status';
+import { queryClient, queryKeys } from '@/lib/query-client';
+import { readStatusOf, withReadStatus } from '@/lib/read-status';
+import { encodeListBooks } from '@/lib/reading-list-params';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { fonts, hairline, hitSlop, radius, spacing, typography, useColors } from '@/theme';
 
-const VIEW_MODES = ['grid', 'list'] as const;
+const VIEW_MODES = ['grid', 'list', 'authors'] as const;
 const GRID_COLUMNS = 3;
 const NO_DOCS: LibraryItem[] = [];
+
+type AuthorSectionData = { letter: string; data: AuthorEntry<LibraryItem>[] };
 
 export default function LibraryScreen() {
   const colors = useColors();
@@ -81,6 +95,52 @@ export default function LibraryScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const docs = data?.items ?? NO_DOCS;
+  const lists = useReadingLists();
+  // Picking several books (copy ids), or null outside that mode.
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  const selecting = selection !== null;
+  const picked = useMemo(
+    () => (selection ? docs.filter((doc) => selection.has(doc.copy_id)) : NO_DOCS),
+    [docs, selection],
+  );
+  // One entry per work: two copies of a book are one book to mark or list.
+  const pickedWorks = useMemo(() => {
+    const works = new Map<string, LibraryItem>();
+    for (const doc of picked)
+      if (doc.work_key && !works.has(doc.work_key)) works.set(doc.work_key, doc);
+    return [...works.values()];
+  }, [picked]);
+  const authorsView = view === 'authors';
+  const sectionListRef = useRef<SectionList<AuthorEntry<LibraryItem>, AuthorSectionData>>(null);
+  // The directory of the books on screen: the search and the filters apply to it too.
+  const authorSections = useMemo((): AuthorSectionData[] => {
+    if (!authorsView) return [];
+    const directory = authorDirectory(docs);
+    const sections = directory.sections.map((section) => ({
+      letter: section.letter,
+      data: section.authors,
+    }));
+    if (directory.unknown.length > 0) {
+      sections.push({
+        letter: strings.authors.unknownLetter,
+        data: [
+          {
+            key: '',
+            display: strings.authors.unknown,
+            sortKey: '',
+            letter: strings.authors.unknownLetter,
+            books: directory.unknown,
+          },
+        ],
+      });
+    }
+    return sections;
+  }, [authorsView, docs]);
+  const authorCount = authorSections.reduce(
+    (total, section) => total + section.data.filter((author) => author.key !== '').length,
+    0,
+  );
+  const authorRowCount = authorSections.reduce((total, section) => total + section.data.length, 0);
   const borrowedScope = filters.scope === 'borrowed';
   const filtered = query !== '' || hasActiveFilters(filters);
   const loanLabels = { lentTo: strings.borrowed.lentTo, lentBy: strings.borrowed.lentBy };
@@ -101,6 +161,85 @@ export default function LibraryScreen() {
   }
 
   const openSwitcher = () => router.push('/libraries');
+
+  const openAuthor = (key: string, name: string) =>
+    router.push({ pathname: '/library/author', params: { key, name } });
+
+  const jumpToLetter = (sectionIndex: number) =>
+    sectionListRef.current?.scrollToLocation({
+      sectionIndex,
+      itemIndex: 0,
+      viewOffset: 0,
+      animated: true,
+    });
+
+  const toggleCopy = (doc: LibraryItem) =>
+    setSelection((current) => {
+      if (!current) return current;
+      const next = new Set(current);
+      if (next.has(doc.copy_id)) next.delete(doc.copy_id);
+      else next.add(doc.copy_id);
+      return next;
+    });
+
+  const readMany = useMutation({
+    mutationFn: ({ workKeys, status }: { workKeys: string[]; status: ReadStatus | null }) =>
+      setReadStatusMany(activeMember.id, workKeys, status),
+    onMutate: ({ workKeys, status }) => {
+      const keys = new Set(workKeys);
+      return updateCachedLibrary(household.id, (items) =>
+        items.map((doc) =>
+          keys.has(doc.work_key) ? withReadStatus(doc, activeMember.id, status) : doc,
+        ),
+      );
+    },
+    onSuccess: () => setSelection(null),
+    onError: (mutationError, _variables, rollback) => {
+      rollback?.();
+      Alert.alert(errorMessage(mutationError));
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memberReads(activeMember.id) });
+      void afterLibraryWrite(household.id);
+    },
+  });
+
+  const askReadStatus = () => {
+    const workKeys = pickedWorks.map((doc) => doc.work_key);
+    if (workKeys.length === 0) return;
+    const pick = (status: ReadStatus | null) => readMany.mutate({ workKeys, status });
+    Alert.alert(
+      strings.selection.statusTitle(workKeys.length),
+      strings.selection.statusMessage(activeMember.display_name),
+      [
+        { text: strings.readStatus.read, onPress: () => pick('read') },
+        { text: strings.readStatus.reading, onPress: () => pick('reading') },
+        { text: strings.readStatus.to_read, onPress: () => pick('to_read') },
+        { text: strings.selection.clearStatus, style: 'destructive', onPress: () => pick(null) },
+        { text: strings.common.cancel, style: 'cancel' },
+      ],
+    );
+  };
+
+  const addPickedToList = () => {
+    if (pickedWorks.length === 0) return;
+    router.push({
+      pathname: '/list-add',
+      params: {
+        books: encodeListBooks(
+          pickedWorks.map((doc) => ({
+            workKey: doc.work_key,
+            title: doc.title,
+            authors: doc.authors,
+            coverUrl: doc.cover_url,
+          })),
+        ),
+      },
+    });
+    setSelection(null);
+  };
+
+  const allPicked = selecting && docs.length > 0 && picked.length === docs.length;
 
   const openCopy = (doc: LibraryItem) =>
     router.push({
@@ -335,7 +474,7 @@ export default function LibraryScreen() {
           </Text>
         </View>
       ) : null}
-      {showHome && home.pile.length > 0 ? (
+      {showHome && !authorsView && home.pile.length > 0 ? (
         <View style={styles.section}>
           <HomeSectionTitle
             title={strings.library.pileTitle}
@@ -352,14 +491,32 @@ export default function LibraryScreen() {
 
   const shelves = (
     <View style={styles.shelves}>
-      {showHome && home.pile.length > 0 ? (
+      {showHome && !authorsView && home.pile.length > 0 ? (
         <PileShelf
           items={home.pile}
           readStatusOf={(item) => readStatusOf(item, activeMember.id)}
           onOpen={openCopy}
         />
       ) : null}
-      {showHome && home.total > home.recent.length ? (
+      {showHome && !authorsView && (lists.data?.length ?? 0) > 0 ? (
+        <View style={styles.listsShelf}>
+          <View style={styles.padded}>
+            <HomeSectionTitle
+              title={strings.lists.homeTitle}
+              action={{
+                label: strings.lists.seeAll,
+                accessibilityLabel: strings.lists.seeAllLabel,
+                onPress: () => router.push('/lists'),
+              }}
+            />
+          </View>
+          <ListsShelf
+            lists={lists.data ?? []}
+            onOpen={(listId) => router.push({ pathname: '/lists/[listId]', params: { listId } })}
+          />
+        </View>
+      ) : null}
+      {showHome && !authorsView && home.total > home.recent.length ? (
         <View style={styles.padded}>
           <HomeSectionTitle title={strings.library.recentTitle} note={home.recent[0]?.location} />
           <RecentRow
@@ -372,32 +529,132 @@ export default function LibraryScreen() {
       ) : null}
       <View style={[styles.padded, styles.listHead]}>
         {showHome ? <HomeSectionTitle title={strings.library.allTitle} /> : null}
-        <View style={styles.countRow}>
-          <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
-            {docs.length > 0 ? strings.library.count(docs.length) : ''}
-          </Text>
-          <IconButton
-            icon={
-              filtersOpen
-                ? 'line.3.horizontal.decrease.circle.fill'
-                : 'line.3.horizontal.decrease.circle'
-            }
-            badge={filtersOpen ? 0 : activeFilterCount}
-            selected={filtersOpen}
-            accessibilityLabel={strings.library.filtersButton(activeFilterCount, filtersOpen)}
-            onPress={() => setFiltersOpen((open) => !open)}
-          />
-          <IconButton
-            icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
-            accessibilityLabel={
-              view === 'grid' ? strings.library.listView : strings.library.gridView
-            }
-            onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
-          />
-        </View>
+        {selecting ? (
+          <View style={styles.countRow}>
+            <Text
+              style={[typography.label, styles.count, { color: colors.text }]}
+              accessibilityLiveRegion="polite"
+            >
+              {strings.selection.count(picked.length)}
+            </Text>
+            <Pressable
+              onPress={() =>
+                setSelection(allPicked ? new Set() : new Set(docs.map((doc) => doc.copy_id)))
+              }
+              hitSlop={hitSlop}
+              accessibilityRole="button"
+              accessibilityLabel={
+                allPicked ? strings.selection.noneLabel : strings.selection.allLabel
+              }
+            >
+              <Text style={[typography.label, { color: colors.accent }]}>
+                {allPicked ? strings.selection.none : strings.selection.all}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSelection(null)}
+              hitSlop={hitSlop}
+              accessibilityRole="button"
+            >
+              <Text style={[typography.label, { color: colors.accent }]}>
+                {strings.selection.cancel}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.countRow}>
+            <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
+              {docs.length === 0
+                ? ''
+                : authorsView
+                  ? strings.authors.count(authorCount)
+                  : strings.library.count(docs.length)}
+            </Text>
+            {!authorsView && docs.length > 0 ? (
+              <IconButton
+                icon="checkmark.circle"
+                accessibilityLabel={strings.selection.start}
+                onPress={() => setSelection(new Set())}
+              />
+            ) : null}
+            <IconButton
+              icon={
+                filtersOpen
+                  ? 'line.3.horizontal.decrease.circle.fill'
+                  : 'line.3.horizontal.decrease.circle'
+              }
+              badge={filtersOpen ? 0 : activeFilterCount}
+              selected={filtersOpen}
+              accessibilityLabel={strings.library.filtersButton(activeFilterCount, filtersOpen)}
+              onPress={() => setFiltersOpen((open) => !open)}
+            />
+            <IconButton
+              icon="person.2"
+              selected={authorsView}
+              accessibilityLabel={strings.authors.view}
+              onPress={() => setView(authorsView ? 'grid' : 'authors')}
+            />
+            <IconButton
+              icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
+              accessibilityLabel={
+                view === 'grid' ? strings.library.listView : strings.library.gridView
+              }
+              onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
+            />
+          </View>
+        )}
       </View>
     </View>
   );
+
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      tintColor={colors.textFaint}
+    />
+  );
+
+  if (authorsView) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+        <SectionList
+          ref={sectionListRef}
+          sections={authorSections}
+          keyExtractor={(author) => author.key || 'unknown'}
+          renderItem={({ item }) => (
+            <AuthorRow
+              authorKey={item.key}
+              name={item.display}
+              books={item.books}
+              onPress={openAuthor}
+            />
+          )}
+          renderSectionHeader={({ section }) => <LetterHeader letter={section.letter} />}
+          stickySectionHeadersEnabled={false}
+          // Every row is laid out, so the A–Z index can jump anywhere.
+          initialNumToRender={Math.max(authorRowCount + authorSections.length, 10)}
+          onScrollToIndexFailed={() => undefined}
+          ListHeaderComponent={
+            <>
+              {header}
+              {shelves}
+            </>
+          }
+          ListEmptyComponent={emptyState}
+          refreshControl={refreshControl}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl * 2 }}
+        />
+        <AlphabetIndex
+          letters={authorSections.map((section) => section.letter)}
+          onJump={jumpToLetter}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
@@ -412,16 +669,18 @@ export default function LibraryScreen() {
             <LibraryGridItem
               doc={item}
               readStatus={readStatusOf(item, activeMember.id)}
-              onPress={openCopy}
+              onPress={selecting ? toggleCopy : openCopy}
               loanLine={loanLineOf(item, household.id, loanLabels)}
               width={cellWidth}
+              selected={selection ? selection.has(item.copy_id) : undefined}
             />
           ) : (
             <LibraryRow
               doc={item}
               readStatus={readStatusOf(item, activeMember.id)}
-              onPress={openCopy}
+              onPress={selecting ? toggleCopy : openCopy}
               loanLine={loanLineOf(item, household.id, loanLabels)}
+              selected={selection ? selection.has(item.copy_id) : undefined}
             />
           )
         }
@@ -437,27 +696,66 @@ export default function LibraryScreen() {
           </>
         }
         ListEmptyComponent={emptyState}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-            tintColor={colors.textFaint}
-          />
-        }
+        refreshControl={refreshControl}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[
           view === 'grid' ? styles.gridContent : null,
-          { paddingBottom: insets.bottom + spacing.xxl * 2 },
+          { paddingBottom: insets.bottom + spacing.xxl * (selecting ? 4 : 2) },
         ]}
       />
+      {selecting ? (
+        <View
+          style={[
+            styles.selectionBar,
+            {
+              backgroundColor: colors.bg,
+              borderTopColor: colors.line,
+              paddingBottom: insets.bottom + spacing.md,
+            },
+          ]}
+        >
+          <View style={styles.selectionAction}>
+            <Button
+              label={strings.selection.status}
+              variant="secondary"
+              icon="book"
+              disabled={pickedWorks.length === 0}
+              loading={readMany.isPending}
+              onPress={askReadStatus}
+            />
+          </View>
+          <View style={styles.selectionAction}>
+            <Button
+              label={strings.selection.addToList}
+              icon="text.badge.plus"
+              disabled={pickedWorks.length === 0}
+              onPress={addPickedToList}
+            />
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
+    flex: 1,
+  },
+  selectionBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    borderTopWidth: hairline,
+  },
+  selectionAction: {
     flex: 1,
   },
   header: {
@@ -495,6 +793,9 @@ const styles = StyleSheet.create({
   },
   section: {
     marginTop: spacing.lg,
+  },
+  listsShelf: {
+    gap: spacing.md,
   },
   shelves: {
     gap: spacing.xl,
