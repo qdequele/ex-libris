@@ -16,7 +16,7 @@ export type BoardSpine = {
 export type ScanBoard = {
   /** Every distinct book seen (duplicates across photos count once). */
   found: number;
-  /** "Prêts à ranger": matched, not in the library yet. */
+  /** "Prêts à ranger": matched, not in the library yet, or read clearly outside the catalogue. */
   ready: number;
   /** "À vérifier avec toi": ambiguous, not found or unreadable. */
   toCheck: number;
@@ -43,9 +43,8 @@ function hash(value: string): number {
 export function scanBoard(sections: ReviewSections, maxSpines: number): ScanBoard {
   const doubtful = [...sections.toClarify, ...sections.notFound, ...sections.unreadable];
   const doubtfulIds = new Set(doubtful.map((entry) => entry.item.id));
-  const all = [...sections.found, ...sections.owned, ...doubtful].sort((a, b) =>
-    byPosition(a.item, b.item),
-  );
+  const ready = [...sections.found, ...sections.outsideCatalogue];
+  const all = [...ready, ...sections.owned, ...doubtful].sort((a, b) => byPosition(a.item, b.item));
   const spines = all.slice(0, Math.max(0, maxSpines)).map(({ item }) => {
     const h = hash(item.id);
     return {
@@ -58,7 +57,7 @@ export function scanBoard(sections: ReviewSections, maxSpines: number): ScanBoar
   });
   return {
     found: all.length,
-    ready: sections.found.length,
+    ready: ready.length,
     toCheck: doubtful.length,
     owned: sections.owned.length,
     spines,

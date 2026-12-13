@@ -1,0 +1,4 @@
+# Real scans pulled from Supabase (pnpm eval:scan --pull-scans): photos of a home library, the
+# text read on them and the books chosen are personal. Everything here stays out of git.
+*
+!.gitignore

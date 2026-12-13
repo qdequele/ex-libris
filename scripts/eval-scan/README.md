@@ -29,7 +29,46 @@ pnpm eval:scan --split train --model anthropic/claude-sonnet-5-5 --save-vision -
 
 # Dry run without a key (canned answers)
 pnpm eval:scan --provider fixture
+
+# Real scans: copy them from Supabase, then replay what the app read (matching only, free)
+pnpm eval:scan --pull-scans
+pnpm eval:scan eval/scans/<date>_<session> --from-scan
+# ... with a model in the loop for the books left unsettled (it may search again first)
+pnpm eval:scan eval/scans/<date>_<session> --from-scan --resolve anthropic/claude-sonnet-5-5 --resolve-queries
+# Improve its instructions automatically (tuning photos, then checked on the held-out ones)
+pnpm --filter @exlibris/eval-scan exec tsx src/optimize-prompt.ts ../../eval/scans/<date>_<session> \
+  --resolve anthropic/claude-sonnet-5-5 -- --from-scan --resolve-queries
 ```
+
+## Real scans
+
+`--pull-scans` copies every shelf scan of the linked Supabase project (`supabase link`; read
+through the Supabase CLI, no key here) into `eval/scans/<date>_<session>/`, ignored by git: per
+photo, `<photo>.jpg` and `<photo>.scan.json` (the text the phone read, what the model read, the
+candidates, the user's decisions). Photos already copied are not copied again. Their annotation is
+drafted and corrected as for any photo (`--draft-annotations --whole-photo --phone-ocr` asks the
+way the app does).
+
+- `--from-scan` takes the books the app read from `<photo>.scan.json` instead of asking a model:
+  only the matching runs, so a change of matching is measured on real scans for free.
+- `--phone-ocr` gives the model the text the phone read during the scan, as the app does.
+- `--mistral-ocr` gives it the text Mistral's OCR reads instead (`mistral/mistral-ocr-4-1`
+  through the Gateway, kept in `<dir>/.cache/ocr/mistral`).
+
+## Model in the loop
+
+`--resolve <model>` asks a model about every book the matching leaves ambiguous or not found, one
+call per photo, text only: what was read, the phone's text next to the spine, and the catalogue
+works found. It picks a work or none, and says whether it is sure. A sure pick counts as matched; an
+unsure one as a choice offered first. `--resolve-queries` lets it propose other searches first (an
+original title, a corrected spelling); `--resolve-prompt <file>` replaces its instructions
+(`RESOLVE_INSTRUCTIONS` in `packages/shared/src/scan-resolve.ts`). Answers are saved under
+`<cache>/resolve/<model>/`, keyed by the prompt: a replay costs nothing.
+
+`src/optimize-prompt.ts` rewrites those instructions in rounds: it scores them on the tuning
+photos, gives the mistakes (wrong picks, books missed) to a stronger model (`--writer`, Opus 5.5 by
+default), keeps a rewrite only if it scores better (a wrong pick weighs five right ones), and
+checks the kept version on the held-out photos.
 
 ## Configuration
 
@@ -89,6 +128,8 @@ One JSON file next to each photo, same name: `salon-1.jpg` + `salon-1.json`.
 ```
 
 - List every book visible on the photo, readable or not, as printed on it (title, author).
+- `otherTitles` (optional): other titles of the same book, the original or a translation, as the
+  catalogue may hold it (`"L'Attrape-cœurs"` is the work `"The Catcher in the Rye"`).
 - `workId` (optional): the Open Library work, for an exact check. Without it a predicted work
   counts as the book when its title is similar (≥ 0.85, same normalisation as the matching) and
   its authors are consistent.

@@ -1,4 +1,10 @@
-import type { BookHit, ScanCandidate, ScanDecision, ScanItem } from '@exlibris/shared';
+import {
+  readWellOutsideCatalogue,
+  type BookHit,
+  type ScanCandidate,
+  type ScanDecision,
+  type ScanItem,
+} from '@exlibris/shared';
 
 /**
  * The review of a shelf scan (BRIEF §6.5), pure: grouping of the detected items into sections,
@@ -27,6 +33,11 @@ export function isUnreadable(item: ScanItem): boolean {
   return item.source === 'vision' && (item.unreadable || item.raw_title === null);
 }
 
+/** A spine read clearly that the catalogue does not hold: added as a personal book by default. */
+export function isOutsideCatalogue(item: ScanItem): boolean {
+  return item.source === 'vision' && readWellOutsideCatalogue(item);
+}
+
 export function isAlreadyOwned(item: ScanItem): boolean {
   return item.existing_copy_id !== null && item.match_status === 'matched';
 }
@@ -43,6 +54,13 @@ export function defaultDecision(item: ScanItem): LocalDecision {
   if (isUnreadable(item)) return { action: 'skipped' };
   if (item.match_status === 'matched' && item.proposed_work_id !== null && !isAlreadyOwned(item)) {
     return { action: 'accepted' };
+  }
+  if (isOutsideCatalogue(item)) {
+    return {
+      action: 'saved_custom',
+      title: item.raw_title!.trim(),
+      authors: authorsOf(item.raw_author),
+    };
   }
   return { action: 'skipped' };
 }
@@ -108,6 +126,8 @@ export type ReviewSections = {
   owned: ReviewEntry[];
   /** "À préciser": ambiguous matches. */
   toClarify: ReviewEntry[];
+  /** "Hors catalogue": spines read clearly that the catalogue lacks. Checked (personal books). */
+  outsideCatalogue: ReviewEntry[];
   /** "Non trouvés": readable spines with no credible match. */
   notFound: ReviewEntry[];
   /** Spines seen but not readable ("3 tranches illisibles"). */
@@ -151,6 +171,7 @@ export function groupReviewItems(items: readonly ScanItem[], decisions: Decision
     found: [],
     owned: [],
     toClarify: [],
+    outsideCatalogue: [],
     notFound: [],
     unreadable: [],
     duplicateCount: open.length - canonical.length,
@@ -167,6 +188,7 @@ export function groupReviewItems(items: readonly ScanItem[], decisions: Decision
     else if (item.match_status === 'ambiguous') sections.toClarify.push(entry);
     else if (item.match_status === 'matched' && isAlreadyOwned(item)) sections.owned.push(entry);
     else if (item.match_status === 'matched') sections.found.push(entry);
+    else if (isOutsideCatalogue(item)) sections.outsideCatalogue.push(entry);
     else sections.notFound.push(entry);
   }
   return sections;
@@ -184,6 +206,7 @@ export function reviewCounts(sections: ReviewSections, decisions: Decisions): Re
     ...sections.found,
     ...sections.owned,
     ...sections.toClarify,
+    ...sections.outsideCatalogue,
     ...sections.notFound,
     ...sections.unreadable,
   ];

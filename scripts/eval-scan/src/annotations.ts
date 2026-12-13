@@ -13,6 +13,8 @@ export const AnnotationSchema = z.object({
     z.object({
       title: z.string().min(1),
       author: z.string().min(1).nullable().optional(),
+      /** Other titles of the same book (original title, translation), as the catalogue may hold it. */
+      otherTitles: z.array(z.string().min(1)).optional(),
       /** Optional: the catalogue work, when known, for an exact check. */
       workId: z.string().regex(WORK_ID_REGEX).optional(),
     }),

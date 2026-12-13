@@ -19,6 +19,8 @@ describe('normalisation', () => {
     expect(normalizeTitle('Harry Potter, tome 3').volume).toBe(3);
     expect(normalizeTitle('Dune #2').volume).toBe(2);
     expect(normalizeTitle('1984')).toEqual({ tokens: ['1984'], volume: null });
+    expect(normalizeTitle('VAGABOND 22')).toEqual({ tokens: ['vagabond'], volume: 22 });
+    expect(normalizeTitle('Les Saisons 2025').volume).toBeNull();
     expect(normalizeTitle('The Hobbit').tokens).toEqual(['hobbit']);
   });
 });
@@ -39,6 +41,12 @@ describe('fuzzy comparison', () => {
     expect(compareTitles('Sapiens', 'Sapiens', 'A Brief History of Humankind').similarity).toBe(1);
     expect(compareTitles('Sapiens: une brève histoire', 'Sapiens').similarity).toBe(1);
     expect(compareTitles('Le Petit Prince', 'Le petit chose').similarity).toBeLessThan(0.7);
+    expect(
+      compareTitles('La liste de Freud', 'La liste de Freud (French Edition)').similarity,
+    ).toBe(1);
+    expect(
+      compareTitles('Le chic parisien', 'chic parisien (le) (COUTURE MADE IN FRANCE)').similarity,
+    ).toBe(1);
   });
 });
 
@@ -54,5 +62,13 @@ describe('authorConsistent', () => {
     expect(authorConsistent('Victor Hugo', ['Albert Camus'])).toBe(false);
     expect(authorConsistent(null, ['Albert Camus'])).toBeNull();
     expect(authorConsistent('J. K.', ['J. K. Rowling'])).toBeNull();
+  });
+
+  it('cannot compare a work with no author or with names in another script', () => {
+    expect(authorConsistent('Goliarda Sapienza', [])).toBeNull();
+    expect(authorConsistent('TAKEHIKO INOUE', ['井上雄彦'])).toBeNull();
+    expect(authorConsistent('Takehiko Inoue', ['井上雄彦', 'Takehiko Inoue'])).toBe(true);
+    expect(authorConsistent('Victor Hugo', ['井上雄彦', 'Albert Camus'])).toBe(false);
+    expect(authorConsistent('Лев Толстой', ['Лев Толстой'])).toBe(true);
   });
 });

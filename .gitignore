@@ -22,3 +22,6 @@ expo-env.d.ts
 # Supabase CLI
 supabase/.temp/
 supabase/.branches/
+
+# One-off scripts run next to the eval tool (module resolution); never committed.
+scripts/eval-scan/.scratch/

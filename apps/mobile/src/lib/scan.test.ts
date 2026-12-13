@@ -197,7 +197,12 @@ describe('review grouping', () => {
       proposed_work_id: null,
       candidates: [candidate('OL2W', 'A'), candidate('OL3W', 'B')],
     });
-    const notFound = item({ match_status: 'not_found', proposed_work_id: null, candidates: [] });
+    const notFound = item({
+      match_status: 'not_found',
+      proposed_work_id: null,
+      candidates: [],
+      confidence: 0.5,
+    });
     const unreadable = item({
       raw_title: null,
       unreadable: true,
@@ -238,6 +243,37 @@ describe('review grouping', () => {
     expect(reviewCounts(sections, {})).toEqual({ toAdd: 3, unsettled: 1 });
     expect(canonicalItemId([first, duplicate], duplicate.id)).toBe(first.id);
     expect(canonicalItemId([first, duplicate], first.id)).toBe(first.id);
+  });
+
+  it('adds a spine read clearly but absent from the catalogue as a personal book', () => {
+    const clear = item({
+      raw_title: "L'Attrape-cœurs",
+      raw_author: 'J. D. Salinger',
+      match_status: 'not_found',
+      proposed_work_id: null,
+      candidates: [],
+      confidence: 0.95,
+    });
+    const cut = item({
+      raw_title: '...ande Ro...',
+      match_status: 'not_found',
+      proposed_work_id: null,
+      candidates: [],
+      confidence: 0.95,
+    });
+    const sections = groupReviewItems([clear, cut], {});
+    expect(sections.outsideCatalogue.map((e) => e.item.id)).toEqual([clear.id]);
+    expect(sections.notFound.map((e) => e.item.id)).toEqual([cut.id]);
+    expect(sections.outsideCatalogue[0]?.decision).toEqual({
+      action: 'saved_custom',
+      title: "L'Attrape-cœurs",
+      authors: ['J. D. Salinger'],
+    });
+    expect(reviewCounts(sections, {})).toEqual({ toAdd: 1, unsettled: 0 });
+    // Unchecked, it stays in its section and adds nothing.
+    const skipped = groupReviewItems([clear], { [clear.id]: { action: 'skipped' } });
+    expect(skipped.outsideCatalogue[0]?.decision).toEqual({ action: 'skipped' });
+    expect(reviewCounts(skipped, {}).toAdd).toBe(0);
   });
 
   it('keeps an item whose original is missing as its own entry', () => {
@@ -488,12 +524,19 @@ describe('scanBoard', () => {
         item(),
         item(),
         item({ match_status: 'ambiguous', proposed_work_id: null }),
+        item({
+          match_status: 'not_found',
+          proposed_work_id: null,
+          candidates: [],
+          confidence: 0.4,
+        }),
         item({ match_status: 'not_found', proposed_work_id: null, candidates: [] }),
         item({ existing_copy_id: uuid() }),
       ]),
       40,
     );
-    expect(board).toMatchObject({ found: 5, ready: 2, toCheck: 2, owned: 1, hiddenSpines: 0 });
+    // The clearly read book outside the catalogue is ready, as a personal book.
+    expect(board).toMatchObject({ found: 6, ready: 3, toCheck: 2, owned: 1, hiddenSpines: 0 });
     expect(board.spines.filter((spine) => spine.doubtful)).toHaveLength(2);
   });
 
