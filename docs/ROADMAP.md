@@ -88,7 +88,8 @@ décisions prises en route et les points à trancher.
 - Ancien index retiré (2026-12-13, l'utilisateur est le seul testeur) : build 6 envoyé sur
   TestFlight, le jeton ne couvre plus que `exlibris_editions` (désormais `indexes.books`) et
   `exlibris_library`, `exlibris_books` (4,56 M œuvres) est supprimé : base 75,7 Go, 69,4 Go
-  utilisés. Les builds 5 et antérieurs ne cherchent plus.
+  utilisés. Les builds 5 et antérieurs ne cherchent plus. Build 6 essayé par l'utilisateur sur son
+  téléphone le 2026-12-13 : tout fonctionne.
   Le scan n'enregistre pas encore l'édition. « dune herbert » montre d'abord un guide d'étude
   plus populaire que le roman.
 
