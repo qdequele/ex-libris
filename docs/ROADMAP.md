@@ -388,8 +388,8 @@ décisions prises en route et les points à trancher.
   Premier passage : 4 livres revus (2 personnels, 2 sans couverture), aucune erreur, rien de
   nouveau. Chems et Coupables n'ont qu'une édition, sans couverture ; « Comme si j'étais seul » est
   au catalogue mais sans auteur, donc pas proposé.
-- Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue. La carte de
-  suggestion arrive dans l'app avec la build 7.
+- Build 7 (couvertures générées, carte de suggestion) envoyé sur TestFlight le 2026-12-13.
+- Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue.
 
 ## Questions ouvertes
 
