@@ -401,7 +401,7 @@ décisions prises en route et les points à trancher.
   bibliothèque (28 photos, 276 livres) en réglait 38 %.
 - Rapprochement corrigé (auteurs absents ou dans une autre écriture, numéros de tome, doublons sans
   auteur, mentions entre parenthèses) : 62,7 % ajoutés sans question, justesse 98,3 %, mesurés sur
-  des listes provisoires d'Opus 5.5 à relire. Pas encore déployé (`scan-shelf` et
+  des listes provisoires d'Opus 5.5 à relire. Déployé le 2026-12-13 (`scan-shelf` et
   `refresh-catalogue` l'utilisent).
 - Un modèle dans la boucle pour les livres incertains (`--resolve`) monte à 65 % avec Sonnet 5.5,
   68,5 % avec Opus 5.5. Pas encore branché dans `scan-shelf`.
@@ -414,7 +414,7 @@ décisions prises en route et les points à trancher.
   des livres personnels. Côté app seulement : rien à déployer pour cette partie.
 - Le modèle dans la boucle est branché dans `scan-shelf` (2026-12-13, `RESOLVE_MODEL`, Opus 5.5 par
   défaut) : ses « aucun » deviennent des livres non trouvés, ajoutés comme livres personnels s'ils
-  sont bien lus (83 % mesurés). Pas encore déployé.
+  sont bien lus (83 % mesurés). Déployé le 2026-12-13 (`scan-shelf` version 6, Opus 5.5 par défaut).
 - Avec les œuvres de la BnF (mesuré avant leur envoi, `EVAL_EXTRA_MEILI_URL`) : 234 livres sur 276
   au catalogue au lieu de 186 ; 82,2 % réglés sans question avec le rapprochement seul, environ
   89 % avec Opus dans la boucle une fois corrigées les erreurs de la liste provisoire.
