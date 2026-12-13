@@ -450,12 +450,14 @@ décisions prises en route et les points à trancher.
   La build 7 les lit telles quelles : leur `id` est celui d'Open Library. Les œuvres BnF ne sont
   chargées qu'en local (3 905 889 fiches) : « La plus secrète mémoire des hommes » y sort une
   fois, avec son auteur, et l'ISBN 9782889118076 (« Les régimes, c'est fini ! ») y est trouvé.
-- **Reste, dans cet ordre** : fusionner la branche (la migration et les fonctions partent en
-  ligne, la build 8 sur TestFlight) ; installer la build 8 ; envoyer les fiches des œuvres BnF
-  (`pnpm ingest bnf-push`, plusieurs heures d'indexation en ligne). Une build plus ancienne refuse
-  un identifiant `BNF…W` : si ces fiches arrivaient avant, la recherche, le code-barres et le scan
-  échoueraient dès qu'une œuvre BnF sort, et la vérification quotidienne, qui relie les livres
-  personnels au catalogue par leur ISBN, mettrait de tels identifiants dans la bibliothèque.
+- **Déploiement** (2026-12-13) : PR 5 fusionnée. Le déploiement automatique échoue (l'environnement
+  GitHub `production` n'a ni secrets ni variables) : migration `20261213100000_bnf_works` et 7
+  fonctions déployées à la main, build 9 construite en local (`eas build --local`, le quota
+  gratuit de builds iOS EAS est épuisé jusqu'au 1er janvier) et envoyée sur TestFlight.
+- **Œuvres BnF en ligne** (2026-12-13, après installation de la build 9) : 1 707 871 fiches
+  envoyées en 1 h 05, aucune tâche en échec ; l'index compte 53 509 168 fiches. L'ISBN
+  9782889118076 renvoie « Les régimes, c'est fini ! » (Céline Touati), validé par le schéma de
+  l'app. Une recherche tapée a pris 1,4 s juste après l'indexation, à revérifier à froid.
 - Limite : une œuvre BnF change d'identifiant le jour où Open Library la décrit (ses éditions
   passent sous l'identifiant Open Library). Les exemplaires déjà ajoutés gardent l'ancien, avec
   leur titre, leurs auteurs et leur couverture ; rien ne les redirige encore.
