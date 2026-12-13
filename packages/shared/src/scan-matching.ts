@@ -138,6 +138,8 @@ interface Scored {
   similarity: number;
   authorMatch: boolean | null;
   fit: number;
+  /** Both volumes known and different: "Le Sorceleur IV" is not "Le Sorceleur - Livres 5 et 6". */
+  volumeMismatch: boolean;
   /** Normalised title tokens and volume, to group duplicate works. */
   titleTokens: string[];
   volume: number | null;
@@ -164,6 +166,10 @@ function score(book: ReadBook & { title: string }, hit: CatalogueHit): Scored {
     similarity: titles.similarity,
     authorMatch,
     fit,
+    volumeMismatch:
+      titles.readVolume !== null &&
+      titles.candidateVolume !== null &&
+      titles.readVolume !== titles.candidateVolume,
     titleTokens: normalized.tokens,
     volume: normalized.volume,
   };
@@ -277,6 +283,8 @@ export function classifyMatch(
   if (best.similarity < minSimilarity) blockers.push(`title ${best.similarity.toFixed(2)}`);
   if ((best.hit._rankingScore ?? 0) < t.minRankingScore) blockers.push('ranking score');
   if (best.authorMatch === false) blockers.push('author mismatch');
+  // Even alone, another volume of the series is never the book: the user picks.
+  if (best.volumeMismatch) blockers.push('volume mismatch');
   if (margin < minMargin) blockers.push(`margin ${margin.toFixed(2)}`);
   if (!withAuthor && letters(title) < t.minTitleLettersWithoutAuthor) {
     blockers.push('short title without author');
