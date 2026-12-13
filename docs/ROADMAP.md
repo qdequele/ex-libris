@@ -384,8 +384,12 @@ décisions prises en route et les points à trancher.
   droit de chercher.
 - Essayé en local le 2026-12-13 sur le catalogue de 2 M de livres : Germinal relié par ISBN, Le Petit
   Prince a reçu sa couverture, L'Étranger a reçu une suggestion, acceptée dans l'app.
-- Reste : déployer la migration et la fonction sur le projet distant, puis lancer un premier passage.
-  À brancher aussi après chaque mise à jour mensuelle du catalogue.
+- Déployé le 2026-12-13 sur le projet distant (migration, fonction `refresh-catalogue`, job à 3 h 17).
+  Premier passage : 4 livres revus (2 personnels, 2 sans couverture), aucune erreur, rien de
+  nouveau. Chems et Coupables n'ont qu'une édition, sans couverture ; « Comme si j'étais seul » est
+  au catalogue mais sans auteur, donc pas proposé.
+- Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue. La carte de
+  suggestion arrive dans l'app avec la build 7.
 
 ## Questions ouvertes
 
