@@ -33,26 +33,33 @@ A persistent DuckDB database, `data/build/staging.duckdb`, holds one table per s
 
 1. `authors` — `/type/author` rows: key → trimmed name.
 2. `works` — `/type/work` rows: id, title, subtitle, author keys (`{"author": {"key": …}}` or
-   `{"author": "…"}`), year of `first_publish_date`, first positive cover, first 20 trimmed subjects.
+   `{"author": "…"}`), year of `first_publish_date`, first positive cover, first 20 trimmed subjects, the
+   work's own Dewey number and call number (`dewey_number`, `lc_classifications`).
 3. `editions` — `/type/edition` rows: edition id, first entry of `works[]`, raw `isbn_13` +
    `isbn_10`, language codes, year of `publish_date`, first positive cover, first publisher (as
-   written and lowercased), title and subtitle. The longest step (single gzip stream).
+   written and lowercased), title and subtitle, first Dewey number and call number
+   (`dewey_decimal_class`, `lc_classifications`). The longest step (single gzip stream).
 4. `known_publishers` — publishers with at least 500 editions, print-on-demand and placeholder
    names excluded.
 5. `work_editions` — editions grouped per work: count, smallest year, ISBNs normalised to ISBN-13
    (`ol_isbn13`, the SQL twin of `normalizeIsbn`, tested for equivalence) deduplicated, sorted and
    capped at 3000, languages by frequency, best cover (French edition, known publisher, most recent).
 6. `author_names` — author names of each work, in the work's order, unresolved ones dropped.
-7. `documents` — one row per work: joins works, editions and author names and skips works
+7. `work_classes` — the classification of each work that has any signal: the Dewey number and
+   the Library of Congress call number its editions carry most often (else the work record's
+   own), normalised (`843.914`, `PQ2603`), and `thema`, up to 3 Thema codes derived from them and
+   from the work's subjects. The mapping lives in `packages/shared/src/thema.ts`; the macros of
+   `classification.ts` are its SQL twin, tested for equivalence.
+8. `documents` — one row per work: joins works, editions, author names and classes and skips works
    without a title. The join runs in 8 hash slices: a hash join carrying list columns does not
    spill to disk, and 40 M works in one statement exhaust the memory limit.
-8. `edition_documents` — the catalogue: one document per edition with an ISBN, one per work
+9. `edition_documents` — the catalogue: one document per edition with an ISBN, one per work
    without any (its best edition), and one per work without editions. Each carries the work's id,
-   authors and edition count, and an `edition_score` (French, cover, known publisher, year) that
+   authors, edition count and classification, and an `edition_score` (French, cover, known publisher, year) that
    picks the edition shown when the search keeps one hit per work. Same 8 slices.
-9. `export` — computes the work's `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4
-   decimals, sorts by `editions_count DESC, id, edition_score DESC` and writes `editions.parquet`
-   (zstd) through a temporary file.
+10. `export` — computes the work's `popularity = ln(1 + editions_count) / ln(1 + max)` rounded to 4
+    decimals, sorts by `editions_count DESC, id, edition_score DESC` and writes `editions.parquet`
+    (zstd) through a temporary file.
 
 Only the needed JSON fields are extracted while reading. Rows of other types (`/type/redirect`,
 `/type/delete`…) are ignored. Lines of up to 64 MB are accepted; malformed lines (wrong column

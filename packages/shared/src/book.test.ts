@@ -17,11 +17,20 @@ const doc = {
   cover_id: 10708272,
   edition_score: 1_101_999,
   popularity: 0.93,
+  thema: ['YF'],
+  dewey: '843.912',
+  lcc: 'PQ2637',
 };
 
 describe('BookDocSchema', () => {
   it('accepts an edition document', () => {
     expect(BookDocSchema.parse(doc)).toEqual(doc);
+  });
+
+  it('accepts a document indexed before the classification, and rejects unknown categories', () => {
+    const { thema: _thema, dewey: _dewey, lcc: _lcc, ...old } = doc;
+    expect(BookDocSchema.parse(old)).toEqual({ ...old, thema: [], dewey: null, lcc: null });
+    expect(BookDocSchema.safeParse({ ...doc, thema: ['ZZ'] }).success).toBe(false);
   });
 
   it('accepts the document of a work without editions, keyed by the work', () => {

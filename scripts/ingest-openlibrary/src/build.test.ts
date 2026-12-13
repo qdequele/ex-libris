@@ -48,7 +48,7 @@ const works = [
       { author: { key: '/authors/OL2A' } },
     ],
     covers: [-1, 555],
-    subjects: [' Fiction ', '', 'History'],
+    subjects: [' Fiction ', '', 'Science fiction', 'History'],
     first_publish_date: '1950',
   }),
   line('/type/work', '/works/OL2W', {
@@ -62,7 +62,13 @@ const works = [
     authors: [{ author: '/authors/OL1A' }],
     description: { type: '/type/text', value: hugeText },
   }),
-  line('/type/work', '/works/OL7W', { title: 'No ISBN', authors: [{ author: '/authors/OL1A' }] }),
+  // No edition of OL7W is classified: the work record's own numbers are used.
+  line('/type/work', '/works/OL7W', {
+    title: 'No ISBN',
+    authors: [{ author: '/authors/OL1A' }],
+    dewey_number: ['944.04'],
+    lc_classifications: ['DC148 .S6'],
+  }),
   line('/type/redirect', '/works/OL5W', { location: '/works/OL1W' }),
   line('/type/delete', '/works/OL6W', {}),
 ];
@@ -77,6 +83,8 @@ const editions = [
     publish_date: '1998',
     covers: [111],
     title: 'The book',
+    dewey_decimal_class: ['813/.54'],
+    lc_classifications: ['PS3552.O5 B6 1998'],
   }),
   line('/type/edition', '/books/OL2M', {
     works: [{ key: '/works/OL1W' }],
@@ -86,6 +94,7 @@ const editions = [
     publish_date: 'c1975',
     covers: [111],
     title: 'Le Livre',
+    dewey_decimal_class: ['843/.914'],
   }),
   line('/type/edition', '/books/OL3M', {
     works: [{ key: '/works/OL1W' }],
@@ -99,6 +108,7 @@ const editions = [
     publish_date: '1975-1980',
     covers: [222],
     title: 'le livre !',
+    dewey_decimal_class: ['843.914 22', '840'],
   }),
   // OL4W has no cover of its own and no dated edition: the highest cover id wins.
   line('/type/edition', '/books/OL5M', {
@@ -107,7 +117,12 @@ const editions = [
     isbn_10: [' 0-306-40615-2 '],
     notes: hugeText,
   }),
-  line('/type/edition', '/books/OL6M', { works: [{ key: '/works/OL4W' }], covers: [8, 7] }),
+  line('/type/edition', '/books/OL6M', {
+    works: [{ key: '/works/OL4W' }],
+    covers: [8, 7],
+    dewey_decimal_class: ['[Fic]'],
+    lc_classifications: ['IN PROCESS'],
+  }),
   line('/type/edition', '/books/OL7M', {
     works: [{ key: '/works/OL4W' }],
     covers: [-1, 7],
@@ -183,6 +198,11 @@ describe('build', () => {
       publisher: null,
       editions_count: 4,
       popularity: 1,
+      // The Dewey number two of its editions share, not the third's. It only says "fiction",
+      // which the subject "Science fiction" makes precise.
+      thema: ['FL'],
+      dewey: '843.914',
+      lcc: 'PS3552',
     };
     const work4 = {
       id: 'OL4W',
@@ -195,6 +215,10 @@ describe('build', () => {
       publisher: null,
       editions_count: 3,
       popularity: Math.round((Math.log(4) / Math.log(5)) * 1e4) / 1e4,
+      // "[Fic]" is the Library of Congress's mark for children's fiction.
+      thema: ['YF'],
+      dewey: 'FIC',
+      lcc: null,
     };
 
     expect(rows).toEqual([
@@ -254,6 +278,9 @@ describe('build', () => {
         cover_id: 31,
         edition_score: 1_001_960,
         popularity: Math.round((Math.log(3) / Math.log(5)) * 1e4) / 1e4,
+        thema: ['NH'],
+        dewey: '944.04',
+        lcc: 'DC148',
       },
       // A work without editions stands for itself.
       {
@@ -272,6 +299,10 @@ describe('build', () => {
         cover_id: null,
         edition_score: 0,
         popularity: 0,
+        // "Subject 0"… say nothing.
+        thema: [],
+        dewey: null,
+        lcc: null,
       },
     ]);
     for (const row of rows) BookDocSchema.parse(row);
@@ -285,6 +316,7 @@ describe('build', () => {
       'known_publishers',
       'work_editions',
       'author_names',
+      'work_classes',
       'documents',
       'edition_documents',
       'export',
@@ -320,6 +352,7 @@ describe('build', () => {
     expect(partial.ran).toEqual([
       'works',
       'author_names',
+      'work_classes',
       'documents',
       'edition_documents',
       'export',
@@ -333,6 +366,6 @@ describe('build', () => {
       memoryLimit: '1GB',
       threads: 2,
     });
-    expect(forced.ran).toHaveLength(9);
+    expect(forced.ran).toHaveLength(10);
   }, 60_000);
 });
