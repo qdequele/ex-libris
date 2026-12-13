@@ -73,9 +73,21 @@ décisions prises en route et les points à trancher.
   `exlibris_books` reste pour les builds de l'app d'avant (le jeton autorise les deux index et
   garde `indexes.books = exlibris_books`). Mesuré en local sur 2 M fiches : 1,4 Go utilisés et
   2,1 Go de base par million, soit environ 75 Go utilisés et 110 Go de base pour tout le
-  catalogue : il faut une instance plus grosse que l'actuelle (32 Go de disque). Reste à faire :
-  agrandir l'instance (l'utilisateur), envoyer le catalogue, redéployer les fonctions, publier
-  un build de l'app, puis supprimer `exlibris_books`. Le scan n'enregistre pas encore l'édition.
+  catalogue : il faut une instance plus grosse que l'actuelle (32 Go de disque).
+- Envoi en ligne (2026-12-12/13, instance agrandie par l'utilisateur) : 51 603 279 fiches,
+  aucune tâche en échec. `push` garde jusqu'à `--max-pending` lots (64 par défaut) en attente
+  dans la file pour que Meilisearch les fusionne en gros lots : à cette taille, le coût fixe d'un
+  lot domine (un lot seul de 50 000 fiches prenait de 3 à 20 min). Les requêtes sont coupées à
+  20 Mo (Meilisearch Cloud refuse parfois plus avec un 413, et un lot refusé est coupé en deux).
+- Réglages allégés (2026-12-13, à la demande de l'utilisateur) : `isbns` n'est plus cherchable
+  mais filtrable, l'app transforme un ISBN tapé en filtre `isbns = "…"` ; plus de tri ni de
+  filtre inutiles, `facetSearch` désactivé, proximité par attribut. Puis compaction de l'index.
+  En ligne : base 152,2 Go et 92,5 Go utilisés avant ; 77,1 Go utilisés après les réglages
+  (1 h 42 de réindexation) ; base 86,9 Go après la compaction (43 min). Recherches vérifiées :
+  « harry potter », « 1984 orwell », « le petit prince » et le filtre ISBN (5 ms). Reste à
+  faire : redéployer les fonctions, publier un build de l'app, puis supprimer `exlibris_books`.
+  Le scan n'enregistre pas encore l'édition. « dune herbert » montre d'abord un guide d'étude
+  plus populaire que le roman.
 
 ## Décisions prises en Phase 1
 
