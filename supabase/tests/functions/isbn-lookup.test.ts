@@ -31,6 +31,9 @@ const indexedDoc: BookDoc = {
   cover_id: 12345678,
   edition_score: 1_101_972,
   popularity: 0.98,
+  thema: [],
+  dewey: null,
+  lcc: null,
 };
 
 interface Scenario {

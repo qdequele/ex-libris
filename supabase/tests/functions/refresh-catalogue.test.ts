@@ -25,6 +25,9 @@ const edition: BookDoc = {
   cover_id: 12345678,
   edition_score: 1,
   popularity: 0.98,
+  thema: [],
+  dewey: null,
+  lcc: null,
 };
 
 const copy = (overrides: Partial<RefreshCopy>): RefreshCopy => ({

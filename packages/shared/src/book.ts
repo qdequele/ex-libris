@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isThemaCode, MAX_THEMA_CODES } from './thema.ts';
 
 /**
  * Meilisearch index holding the world catalogue: one document per edition with an ISBN, one per
@@ -49,6 +50,16 @@ export const BookDocSchema = z.object({
   edition_score: z.number().int().nonnegative(),
   /** 0..1, derived from the work's `editions_count`. Ranked right after typos. */
   popularity: z.number().min(0).max(1),
+  /**
+   * The work's categories: Thema codes (`thema.ts`), most telling first, derived from the three
+   * fields below. Empty when the sources say nothing. Documents indexed before the classification
+   * have none of these fields.
+   */
+  thema: z.array(z.string().refine(isThemaCode)).max(MAX_THEMA_CODES).default([]),
+  /** The work's Dewey number as `normalizeDewey` writes it: `843.914`, `FIC`. */
+  dewey: z.string().nullable().default(null),
+  /** Class and number of the work's Library of Congress call number: `PQ2603`. */
+  lcc: z.string().nullable().default(null),
 });
 
 export type BookDoc = z.infer<typeof BookDocSchema>;
