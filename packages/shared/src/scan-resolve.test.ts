@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { CatalogueHit } from './scan-matching.ts';
+import type { CatalogueHit, MatchResult } from './scan-matching.ts';
 import {
+  applyResolveChoice,
   buildResolvePrompt,
+  candidateFromHit,
   nearbyText,
   parseQueryAnswer,
   parseResolveAnswer,
@@ -98,6 +100,40 @@ describe('answers', () => {
       '{"books":[{"book":1,"queries":["Eclipse totale Nesbø","x","Nesbø Eclipse","third one"]},{"book":7,"queries":["x y"]}]}';
     expect(parseQueryAnswer(answer, [1])).toEqual(
       new Map([[1, ['Eclipse totale Nesbø', 'Nesbø Eclipse']]]),
+    );
+  });
+});
+
+describe('applyResolveChoice', () => {
+  const book = { title: 'Le Fléau', author: 'Stephen King' };
+  const hits = [
+    hit('OL1W', 'The Stand', ['Stephen King'], 40),
+    hit('OL2W', 'Le Fléau', ['Albert Camus']),
+  ];
+  const ambiguous: MatchResult = {
+    status: 'ambiguous',
+    workId: null,
+    candidates: [candidateFromHit(book, hits[1]!)],
+    reason: 'close titles',
+  };
+
+  it('matches a sure pick, offers an unsure one first', () => {
+    const sure = applyResolveChoice(book, ambiguous, hits, { workId: 'OL1W', sure: true });
+    expect(sure).toMatchObject({ status: 'matched', workId: 'OL1W' });
+    expect(sure.candidates.map((c) => c.work_id)).toEqual(['OL1W', 'OL2W']);
+    expect(sure.candidates[0]).toMatchObject({ author_match: true, title: 'The Stand' });
+    const unsure = applyResolveChoice(book, ambiguous, hits, { workId: 'OL1W', sure: false });
+    expect(unsure).toMatchObject({ status: 'ambiguous', workId: null });
+    expect(unsure.candidates[0]?.work_id).toBe('OL1W');
+  });
+
+  it('marks a book as not found when no work is it, keeping the candidates', () => {
+    const none = applyResolveChoice(book, ambiguous, hits, { workId: null, sure: false });
+    expect(none).toMatchObject({ status: 'not_found', workId: null });
+    expect(none.candidates).toEqual(ambiguous.candidates);
+    // An id the hits do not hold counts as none.
+    expect(applyResolveChoice(book, ambiguous, hits, { workId: 'OL9W', sure: true }).status).toBe(
+      'not_found',
     );
   });
 });

@@ -105,7 +105,7 @@ async function rewrite(instructions: string, report: Report): Promise<string> {
         {
           role: 'system',
           content:
-            'You improve the instructions of a model that identifies books on a shelf photo by picking, for each book read on a spine, the right Open Library work among search results (or none). Wrong picks are much worse than no pick. Keep the instructions general (no titles from the examples), short, and in English. Keep the answer format the user prompt asks for out of them: it is added separately.',
+            'You improve the instructions of a model that identifies books on a shelf photo by picking, for each book read on a spine, the right catalogue work (Open Library or the BnF) among search results (or none). Wrong picks are much worse than no pick. Keep the instructions general (no titles from the examples), short, and in English. Keep the answer format the user prompt asks for out of them: it is added separately.',
         },
         {
           role: 'user',

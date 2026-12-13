@@ -165,3 +165,10 @@ catalogue hits fetched once: first the `matched` thresholds (keeps the settings 
 ≥ 95 %, picks the one matching the most books right), then the `ambiguous` thresholds on top of it
 (picks the best recall). Ties go to the setting closest to the current defaults. The chosen
 thresholds go into `packages/shared/src/scan-matching.ts` only after the held-out check.
+
+## Measuring a catalogue before it is online
+
+`EVAL_EXTRA_MEILI_URL` and `EVAL_EXTRA_MEILI_KEY` (environment) add the works only the BnF
+describes (`BNF…W`) from a second catalogue, the local one for instance, to the production
+results, ranked together by ranking score. It measures the scan as it will be once
+`pnpm ingest bnf-push` has sent them online.

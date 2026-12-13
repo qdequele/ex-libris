@@ -1,5 +1,7 @@
 import {
   OcrLinesSchema,
+  classifyMatch,
+  type MatchResult,
   SCANS_BUCKET,
   ScanShelfRequestSchema,
   ocrForTile,
@@ -11,7 +13,7 @@ import { HttpError } from '../_shared/errors.ts';
 import { json, readBody, type Handler } from '../_shared/http.ts';
 import {
   detectBooks,
-  matchBooks,
+  searchBooks,
   toScanItems,
   type CatalogueSearch,
   type PipelineImage,
@@ -25,6 +27,7 @@ import {
   rpc,
   type SupabaseConfig,
 } from '../_shared/supabase.ts';
+import { gatewayChat, resolveMatches, type ResolveUsage } from '../_shared/scan/resolve.ts';
 import { VisionError, type VisionProvider } from '../_shared/vision/types.ts';
 
 /** A photo stuck in `processing` for longer than this can be claimed again. */
@@ -34,6 +37,8 @@ export interface ScanShelfDeps {
   supabase: SupabaseConfig & { serviceRoleKey: string };
   vision: VisionProvider;
   catalogue: CatalogueSearch;
+  /** The model in the loop for the books the matching leaves unsettled; null: off. */
+  resolve: { model: string; apiKey: string; baseUrl?: string; fetch: typeof fetch } | null;
   /** Keeps the worker alive for the background processing (`EdgeRuntime.waitUntil`). */
   waitUntil: (promise: Promise<unknown>) => void;
 }
@@ -122,7 +127,8 @@ function publicMessage(error: unknown): string {
 
 /** Downloads, analyses and matches a claimed photo, then completes or fails it. Never throws. */
 export async function processPhoto(
-  deps: Pick<ScanShelfDeps, 'supabase' | 'vision' | 'catalogue'>,
+  deps: Pick<ScanShelfDeps, 'supabase' | 'vision' | 'catalogue'> &
+    Partial<Pick<ScanShelfDeps, 'resolve'>>,
   photo: ClaimedPhoto,
   runId: string,
 ): Promise<void> {
@@ -144,8 +150,10 @@ export async function processPhoto(
     const images = await downloadImages(deps.supabase, photo, ocr);
     const detected = await detectBooks(deps.vision, images, 'shelf');
     stats = detected.stats;
-    const matches = await matchBooks(detected.detections, deps.catalogue);
-    const items = toScanItems(detected.detections, matches);
+    const hits = await searchBooks(detected.detections, deps.catalogue);
+    const matched = detected.detections.map((book, index) => classifyMatch(book, hits[index]!));
+    const resolved = await resolveBooks(deps, photo.id, detected.detections, hits, matched, ocr);
+    const items = toScanItems(detected.detections, resolved.matches);
     const result = await rpc<{ applied: boolean; items: number }>(
       deps.supabase,
       'scan_photo_complete',
@@ -156,7 +164,8 @@ export async function processPhoto(
       `[scan-shelf] photo ${photo.id} run ${runId}: ${result.applied ? 'done' : 'superseded'}, ` +
         `${items.length} items, ${images.length} images, ${ocr?.length ?? 0} text lines, ` +
         `${stats.visionCalls} vision calls, ` +
-        `${stats.usage.inputTokens}+${stats.usage.outputTokens} tokens, ${Date.now() - started} ms`,
+        `${stats.usage.inputTokens}+${stats.usage.outputTokens} tokens, ${resolved.summary}, ` +
+        `${Date.now() - started} ms`,
     );
   } catch (error) {
     if (error && typeof error === 'object' && 'stats' in error) {
@@ -179,6 +188,46 @@ export async function processPhoto(
         `[scan-shelf] could not mark photo ${photo.id} as failed: ${String(failError)}`,
       );
     }
+  }
+}
+
+/**
+ * The model in the loop on the books the matching left ambiguous or not found. A failure (the
+ * Gateway down, a timeout) keeps the matching as it was: the photo is never failed for it.
+ */
+async function resolveBooks(
+  deps: Partial<Pick<ScanShelfDeps, 'resolve' | 'catalogue'>>,
+  photoId: string,
+  books: Parameters<typeof resolveMatches>[0]['books'],
+  hits: Parameters<typeof resolveMatches>[0]['hits'],
+  matches: MatchResult[],
+  ocr: OcrLine[] | null,
+): Promise<{ matches: MatchResult[]; summary: string }> {
+  const config = deps.resolve;
+  if (!config || !deps.catalogue) return { matches, summary: 'no model in the loop' };
+  const usage: ResolveUsage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+  try {
+    const result = await resolveMatches({
+      books,
+      hits,
+      matches,
+      lines: ocr ?? [],
+      catalogue: deps.catalogue,
+      chat: gatewayChat({ ...config, usage }),
+    });
+    const picks = [...result.choices.values()];
+    return {
+      matches: result.matches,
+      summary:
+        `${config.model}: ${result.asked} asked, ${picks.filter((p) => p.sure).length} sure, ` +
+        `${picks.filter((p) => !p.workId).length} none, ` +
+        `${usage.inputTokens}+${usage.outputTokens} tokens`,
+    };
+  } catch (error) {
+    console.warn(
+      `[scan-shelf] photo ${photoId}: model in the loop skipped: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return { matches, summary: 'model in the loop failed' };
   }
 }
 

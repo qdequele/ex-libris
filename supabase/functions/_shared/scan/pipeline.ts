@@ -200,20 +200,28 @@ export function meiliCatalogue(meili: MeiliClient): CatalogueSearch {
   };
 }
 
-/** Matches each read book against the catalogue (unreadable ones need no query). */
+/** Catalogue hits of each read book (unreadable ones need no query), in one multi-search. */
+export async function searchBooks(
+  books: readonly { title: string | null; author: string | null }[],
+  catalogue: CatalogueSearch,
+): Promise<CatalogueHit[][]> {
+  const queriesPerBook = books.map((book) => buildMatchQueries(book));
+  const hits = await catalogue.search(queriesPerBook.flat());
+  let offset = 0;
+  return queriesPerBook.map((queries) => {
+    const bookHits = hits.slice(offset, offset + queries.length).flat();
+    offset += queries.length;
+    return bookHits;
+  });
+}
+
+/** Matches each read book against the catalogue. */
 export async function matchBooks(
   books: readonly { title: string | null; author: string | null }[],
   catalogue: CatalogueSearch,
 ): Promise<MatchResult[]> {
-  const queriesPerBook = books.map((book) => buildMatchQueries(book));
-  const hits = await catalogue.search(queriesPerBook.flat());
-  let offset = 0;
-  return books.map((book, index) => {
-    const count = queriesPerBook[index]!.length;
-    const bookHits = hits.slice(offset, offset + count).flat();
-    offset += count;
-    return classifyMatch(book, bookHits);
-  });
+  const hits = await searchBooks(books, catalogue);
+  return books.map((book, index) => classifyMatch(book, hits[index]!));
 }
 
 /** A `scan_items` row as `scan_photo_complete` takes it (`p_items`). */

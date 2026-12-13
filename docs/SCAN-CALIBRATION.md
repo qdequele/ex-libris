@@ -216,6 +216,20 @@ celles du scan. Le scan met 37 livres hors catalogue dans « À préciser », pa
 existe dans le catalogue ; seul le modèle dans la boucle sait dire qu'aucune proposition n'est le
 livre. La dernière marche vers 90 % passe donc par lui, branché dans `scan-shelf`. Parmi les livres perso comptés faux, plusieurs sont de vrais livres que la liste provisoire a manqués, ce que la relecture des listes corrigera.
 
+**Avec les œuvres de la BnF** (mesuré le 2026-12-13, avant leur envoi en ligne : catalogue de
+production plus les œuvres `BNF…W` du catalogue local, `EVAL_EXTRA_MEILI_URL`) : 234 des 276
+livres sont au catalogue, contre 186.
+
+| Sur les 28 photos (276 livres), avec la BnF    | Ajoutés sans question | Justesse des rapprochés |
+| ---------------------------------------------- | --------------------- | ----------------------- |
+| Rapprochement + livres hors catalogue bien lus | 82,2 %                | 99,1 %                  |
+| + Opus 5.5 dans la boucle                      | 84,8 % mesurés        | 94,9 % mesurés          |
+
+Des 13 choix d'Opus comptés faux, 12 sont justes à la relecture : la liste provisoire abrège les
+titres ou les écrit autrement, et oublie un livre. Corrigé, Opus règle environ 89 % des livres du
+premier coup, avec une justesse au-dessus de 99 %. La relecture des listes reste à faire pour le
+chiffrer exactement.
+
 ## Coût
 
 Une photo de 12 mégapixels est découpée en 9 tuiles (12 au plus) : 9 à 12 appels au modèle par

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   DEFAULT_MATCH_THRESHOLDS,
+  MATCH_SEARCH_LIMIT,
   buildMatchQueries,
   classifyMatch,
   type CatalogueHit,
@@ -118,12 +119,39 @@ export function createContext(env: Env, options: RunOptions): RunContext {
   }
   const config = catalogueConfig(env);
   const meili = new MeiliClient({ url: config.url, apiKey: config.apiKey, fetch });
+  let catalogue = meiliCatalogue(meili);
+  let catalogueLabel = config.label;
+  const extraUrl = env('EVAL_EXTRA_MEILI_URL');
+  const extraKey = env('EVAL_EXTRA_MEILI_KEY');
+  if (extraUrl && extraKey) {
+    const extra = meiliCatalogue(new MeiliClient({ url: extraUrl, apiKey: extraKey, fetch }));
+    catalogue = withBnfWorks(catalogue, extra);
+    catalogueLabel += ' + BnF works of EVAL_EXTRA_MEILI_URL';
+  }
   return {
     options,
     vision,
-    catalogue: meiliCatalogue(meili),
-    catalogueLabel: config.label,
+    catalogue,
+    catalogueLabel,
     gatewayKey: visionApiKey(env) ?? null,
+  };
+}
+
+/**
+ * A catalogue that adds the works only the BnF describes (`BNF…W`) of another catalogue, ranked
+ * with the first one's hits by ranking score: what production will answer once they are pushed
+ * (`pnpm ingest bnf-push`), measured before.
+ */
+export function withBnfWorks(main: CatalogueSearch, extra: CatalogueSearch): CatalogueSearch {
+  return {
+    async search(queries) {
+      const [ours, theirs] = await Promise.all([main.search(queries), extra.search(queries)]);
+      return ours.map((hits, i) =>
+        [...hits, ...(theirs[i] ?? []).filter((hit) => hit.id.startsWith('BNF'))]
+          .sort((a, b) => (b._rankingScore ?? 0) - (a._rankingScore ?? 0))
+          .slice(0, MATCH_SEARCH_LIMIT),
+      );
+    },
   };
 }
 

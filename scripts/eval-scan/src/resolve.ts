@@ -1,20 +1,13 @@
 import {
   DEFAULT_MATCH_THRESHOLDS,
-  RESOLVE_INSTRUCTIONS,
-  buildQueryPrompt,
-  buildResolvePrompt,
   classifyMatch,
-  nearbyText,
-  parseQueryAnswer,
-  parseResolveAnswer,
-  resolveCandidates,
   type MatchThresholds,
   type OcrLine,
-  type ResolveItem,
 } from '@exlibris/shared';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { resolveMatches } from '../../../supabase/functions/_shared/scan/resolve.ts';
 import { DEFAULT_VISION_BASE_URL } from '../../../supabase/functions/_shared/vision/openai-compatible.ts';
 import type { PreparedPhoto, RunContext } from './run.ts';
 import { modelSlug } from './vision-cache.ts';
@@ -125,79 +118,24 @@ export async function resolvePhoto(
   stats: ResolveStats,
 ): Promise<Resolutions> {
   const thresholds = options.thresholds ?? DEFAULT_MATCH_THRESHOLDS;
-  const open: number[] = [];
-  photo.detections.forEach((detection, index) => {
-    if (!detection.title) return;
-    const match = classifyMatch(detection, photo.hits[index]!, thresholds);
-    if (match.status !== 'matched') open.push(index);
+  const result = await resolveMatches({
+    books: photo.detections,
+    hits: photo.hits,
+    matches: photo.detections.map((book, index) =>
+      classifyMatch(book, photo.hits[index]!, thresholds),
+    ),
+    lines: options.lines,
+    catalogue: context.catalogue,
+    queries: options.queries,
+    ...(options.instructions ? { instructions: options.instructions } : {}),
+    chat: (prompt, stage) =>
+      chat(context, options.model, prompt, options.cacheDir, `${stage}-${photo.name}`, stats),
   });
-  const resolutions: Resolutions = new Map();
-  if (open.length === 0) return resolutions;
-  stats.asked += open.length;
-
-  const item = (index: number, ref: number): ResolveItem => {
-    const detection = photo.detections[index]!;
-    return {
-      ref,
-      title: detection.title,
-      author: detection.author,
-      nearby: nearbyText(options.lines, detection.bbox),
-      candidates: resolveCandidates(detection, photo.hits[index]!),
-    };
-  };
-
-  if (options.queries) {
-    const items = open.map((index, i) => ({
-      ...item(index, i + 1),
-      tried: queriesTried(photo, index),
-    }));
-    const answer = await chat(
-      context,
-      options.model,
-      buildQueryPrompt(items),
-      options.cacheDir,
-      `queries-${photo.name}`,
-      stats,
-    );
-    const extra = parseQueryAnswer(
-      answer,
-      items.map((entry) => entry.ref),
-    );
-    const asked = [...extra.entries()];
-    if (asked.length > 0) {
-      const hits = await context.catalogue.search(asked.flatMap(([, queries]) => queries));
-      let offset = 0;
-      for (const [ref, queries] of asked) {
-        const index = open[ref - 1]!;
-        photo.hits[index] = [
-          ...photo.hits[index]!,
-          ...hits.slice(offset, offset + queries.length).flat(),
-        ];
-        offset += queries.length;
-      }
-    }
-  }
-
-  const items = open.map((index, i) => item(index, i + 1));
-  const answer = await chat(
-    context,
-    options.model,
-    buildResolvePrompt(items, options.instructions ?? RESOLVE_INSTRUCTIONS),
-    options.cacheDir,
-    `choose-${photo.name}`,
-    stats,
-  );
-  for (const choice of parseResolveAnswer(answer, items)) {
-    const index = open[choice.ref - 1]!;
-    resolutions.set(index, { workId: choice.workId, sure: choice.sure });
+  photo.hits.splice(0, photo.hits.length, ...result.hits);
+  stats.asked += result.asked;
+  for (const choice of result.choices.values()) {
     if (choice.workId) stats.picked++;
     if (choice.sure) stats.sure++;
   }
-  return resolutions;
-}
-
-function queriesTried(photo: PreparedPhoto, index: number): string[] {
-  const detection = photo.detections[index]!;
-  const title = detection.title ?? '';
-  return detection.author ? [`${title} ${detection.author}`, title] : [title];
+  return result.choices;
 }

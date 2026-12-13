@@ -1,7 +1,13 @@
 import type { Bbox } from './scan-geometry.ts';
-import type { CatalogueHit, ReadBook } from './scan-matching.ts';
+import {
+  MATCH_MAX_CANDIDATES,
+  type CatalogueHit,
+  type MatchResult,
+  type ReadBook,
+} from './scan-matching.ts';
 import type { OcrLine } from './scan-ocr.ts';
 import { authorConsistent, compareTitles } from './scan-text.ts';
+import type { ScanCandidate } from './scan.ts';
 
 /**
  * A model in the loop for the books the matching could not settle (ambiguous or not found): it
@@ -96,7 +102,7 @@ export function nearbyText(
 
 /** The default instructions; an evaluation may try others (`--resolve-prompt`). */
 export const RESOLVE_INSTRUCTIONS = `You identify books photographed on a home bookshelf, mostly French editions.
-For each numbered book you get: what a first reading of the spine gave (title, author, either may contain reading errors or be incomplete), the raw text the phone read around that spine, and catalogue works (Open Library) found by searching.
+For each numbered book you get: what a first reading of the spine gave (title, author, either may contain reading errors or be incomplete), the raw text the phone read around that spine, and catalogue works (Open Library and the BnF) found by searching.
 Pick the catalogue work that is this book. Rules:
 - The same title by another author is another book: never pick it.
 - A work whose author is missing or written in another script (e.g. Japanese) can be the book when the title, volume number and context fit.
@@ -105,7 +111,7 @@ Pick the catalogue work that is this book. Rules:
 - When no work is this book, answer null. A wrong pick is worse than null.
 - "sure": true only if you would add this exact work to the owner's library without asking them.`;
 
-const QUERY_INSTRUCTIONS = `You help find books photographed on a home bookshelf, mostly French editions, in a catalogue (Open Library, searched by title and author words).
+const QUERY_INSTRUCTIONS = `You help find books photographed on a home bookshelf, mostly French editions, in a catalogue (Open Library and the BnF, searched by title and author words).
 For each numbered book you get what a first reading of the spine gave, the raw text the phone read around it, and the best works the first searches found (maybe none of them is the book).
 Propose at most ${RESOLVE_MAX_QUERIES} other search queries per book that are more likely to find it: the corrected title, the title with the author's surname, the original title of a translation you know, the series name with the volume number. Do not repeat a query already tried. Propose nothing when the first works already hold the book or when you cannot do better.`;
 
@@ -139,7 +145,7 @@ export function buildResolvePrompt(
     system: instructions,
     user:
       items.map((item) => describeItem(item, true)).join('\n\n') +
-      '\n\nAnswer with JSON only: {"books":[{"book":<number>,"work":"<OL…W id>"|null,"sure":true|false}]}, one entry per book.',
+      '\n\nAnswer with JSON only: {"books":[{"book":<number>,"work":"<work id>"|null,"sure":true|false}]}, one entry per book.',
   };
 }
 
@@ -206,4 +212,46 @@ export function parseQueryAnswer(text: string, refs: readonly number[]): Map<num
     if (list.length > 0) queries.set(entry.book, list);
   }
   return queries;
+}
+
+/** A catalogue hit as an item candidate, compared with what was read on the spine. */
+export function candidateFromHit(book: ReadBook, hit: CatalogueHit): ScanCandidate {
+  const similarity = book.title ? compareTitles(book.title, hit.title, hit.subtitle).similarity : 0;
+  return {
+    work_id: hit.id,
+    title: hit.title,
+    subtitle: hit.subtitle,
+    authors: hit.authors,
+    cover_id: hit.cover_id,
+    first_publish_year: hit.first_publish_year,
+    editions_count: hit.editions_count,
+    score: Math.min(1, Math.max(0, hit._rankingScore ?? 0)),
+    title_similarity: Math.round(similarity * 1000) / 1000,
+    author_match: authorConsistent(book.author, hit.authors),
+  };
+}
+
+/**
+ * The match of a book once the model answered:
+ * - a sure pick is `matched` (added without asking), the pick proposed;
+ * - an unsure pick stays `ambiguous`, the pick offered first;
+ * - no pick means no catalogue work is this book: `not_found`, the candidates kept so the owner can
+ *   still choose one. Read clearly, it is added as a personal book (`readWellOutsideCatalogue`).
+ */
+export function applyResolveChoice(
+  book: ReadBook,
+  match: MatchResult,
+  hits: readonly CatalogueHit[],
+  choice: { workId: string | null; sure: boolean },
+): MatchResult {
+  const hit = choice.workId ? hits.find((candidate) => candidate.id === choice.workId) : undefined;
+  if (!hit) {
+    return { ...match, status: 'not_found', workId: null, reason: 'model: none of the works' };
+  }
+  const picked = candidateFromHit(book, hit);
+  const others = match.candidates.filter((candidate) => candidate.work_id !== hit.id);
+  const candidates = [picked, ...others].slice(0, MATCH_MAX_CANDIDATES);
+  return choice.sure
+    ? { status: 'matched', workId: hit.id, candidates, reason: 'model: sure' }
+    : { status: 'ambiguous', workId: null, candidates, reason: 'model: not sure' };
 }

@@ -412,6 +412,12 @@ décisions prises en route et les points à trancher.
   revue, cochée par défaut. 73,2 % des livres réglés sans question avec le rapprochement seul ; 83 %
   si le modèle dans la boucle (Opus 5.5) est branché et que ses « aucun » bien lus deviennent aussi
   des livres personnels. Côté app seulement : rien à déployer pour cette partie.
+- Le modèle dans la boucle est branché dans `scan-shelf` (2026-12-13, `RESOLVE_MODEL`, Opus 5.5 par
+  défaut) : ses « aucun » deviennent des livres non trouvés, ajoutés comme livres personnels s'ils
+  sont bien lus (83 % mesurés). Pas encore déployé.
+- Avec les œuvres de la BnF (mesuré avant leur envoi, `EVAL_EXTRA_MEILI_URL`) : 234 livres sur 276
+  au catalogue au lieu de 186 ; 82,2 % réglés sans question avec le rapprochement seul, environ
+  89 % avec Opus dans la boucle une fois corrigées les erreurs de la liste provisoire.
 
 ## Éditions de la BnF (demandé le 2026-12-13)
 
