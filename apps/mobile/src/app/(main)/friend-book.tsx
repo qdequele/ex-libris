@@ -1,13 +1,20 @@
+import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookCover } from '@/components/book-cover';
+import { Button } from '@/components/button';
 import { ReviewsSection } from '@/components/reviews-section';
 import { AvailabilityBadge, FriendCopyActions } from '@/components/who-has';
+import { afterReadingListsChanged, useReadingLists } from '@/hooks/use-reading-lists';
 import { useFriendsWithWork } from '@/hooks/use-social';
+import { errorMessage } from '@/lib/error-message';
 import { parseAuthors } from '@/lib/friend-book-params';
+import type { ListBook } from '@/lib/reading-list-params';
+import { addToReadingList, ensureWishlist } from '@/lib/reading-lists';
+import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
 
@@ -64,6 +71,8 @@ export default function FriendBookSheet() {
 
       {copy ? <FriendCopyActions copy={copy} /> : null}
 
+      <WishlistButton book={{ workKey: params.workKey, title: params.title, authors, coverUrl }} />
+
       <Section title={strings.reviews.section}>
         <ReviewsSection
           workKey={params.workKey}
@@ -71,6 +80,34 @@ export default function FriendBookSheet() {
         />
       </Section>
     </ScrollView>
+  );
+}
+
+/** "Ajouter à mes envies": the book goes into my library's wishlist. */
+function WishlistButton({ book }: { book: ListBook }) {
+  const { household } = useHousehold();
+  const lists = useReadingLists();
+  const inWishlist = (lists.data ?? []).some(
+    (list) => list.kind === 'wishlist' && list.items.some((item) => item.workKey === book.workKey),
+  );
+  const add = useMutation({
+    mutationFn: async () => {
+      const wishlistId = await ensureWishlist(household.id);
+      await addToReadingList(wishlistId, [book]);
+    },
+    onSettled: () => afterReadingListsChanged(household.id),
+    onError: (error) => Alert.alert(errorMessage(error)),
+  });
+  if (lists.isPending) return null;
+  return (
+    <Button
+      label={inWishlist ? strings.wishlist.added : strings.wishlist.addMine}
+      icon={inWishlist ? 'heart.fill' : 'heart'}
+      variant="secondary"
+      disabled={inWishlist}
+      loading={add.isPending}
+      onPress={() => add.mutate()}
+    />
   );
 }
 

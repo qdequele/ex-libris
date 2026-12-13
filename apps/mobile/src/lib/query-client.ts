@@ -49,4 +49,7 @@ export const queryKeys = {
     ['social', 'friend-library', householdId, query ?? ''] as const,
   workReviews: (workKey: string) => ['social', 'reviews', workKey] as const,
   friendsWithWork: (workKey: string) => ['social', 'who-has', workKey] as const,
+  // Reading lists (issue #9), under `library` so a library write refreshes them too.
+  readingLists: (householdId: string) => ['library', householdId, 'reading-lists'] as const,
+  readingList: (listId: string) => ['reading-list', listId] as const,
 };

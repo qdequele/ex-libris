@@ -633,6 +633,87 @@ export type Database = {
         };
         Relationships: [];
       };
+      reading_list_items: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          authors_snapshot: string[];
+          cover_url_snapshot: string | null;
+          list_id: string;
+          title_snapshot: string;
+          work_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_at?: string;
+          added_by?: string | null;
+          authors_snapshot?: string[];
+          cover_url_snapshot?: string | null;
+          list_id: string;
+          title_snapshot: string;
+          work_key: string;
+        };
+        Update: {
+          added_at?: string;
+          added_by?: string | null;
+          authors_snapshot?: string[];
+          cover_url_snapshot?: string | null;
+          list_id?: string;
+          title_snapshot?: string;
+          work_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reading_list_items_list_id_fkey';
+            columns: ['list_id'];
+            isOneToOne: false;
+            referencedRelation: 'reading_lists';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      reading_lists: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          household_id: string;
+          id: string;
+          kind: string;
+          name: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          household_id: string;
+          id?: string;
+          kind?: string;
+          name: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          household_id?: string;
+          id?: string;
+          kind?: string;
+          name?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reading_lists_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       reads: {
         Row: {
           created_at: string;
@@ -1064,6 +1145,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      add_reading_list_items: { Args: { p_items: Json; p_list_id: string }; Returns: number };
       borrowed_copy: { Args: { p_copy_id: string }; Returns: Json };
       cancel_friend_request: { Args: { p_user_id: string }; Returns: boolean };
       cancel_loan: { Args: { p_loan_id: string }; Returns: Json };
@@ -1159,12 +1241,14 @@ export type Database = {
       delete_managed_profile: { Args: { p_member_id: string }; Returns: undefined };
       delete_review: { Args: { p_member_id: string; p_work_key: string }; Returns: boolean };
       dismiss_catalogue_suggestion: { Args: { p_copy_id: string }; Returns: undefined };
+      ensure_wishlist: { Args: { p_household_id: string }; Returns: string };
       friend_libraries: { Args: { p_user_id: string }; Returns: Json };
       friend_library_copies: {
         Args: { p_household_id: string; p_limit?: number; p_offset?: number; p_query?: string };
         Returns: Json;
       };
       friend_profile: { Args: { p_user_id: string }; Returns: Json };
+      friend_wishlist: { Args: { p_household_id: string }; Returns: Json };
       friends_with_work: { Args: { p_work_key: string }; Returns: Json };
       get_my_context: { Args: Record<PropertyKey, never>; Returns: Json };
       leave_household: { Args: { p_household_id: string }; Returns: Json };
@@ -1338,6 +1422,10 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      set_read_status_many: {
+        Args: { p_member_id: string; p_status?: string; p_work_keys: string[] };
+        Returns: number;
       };
       sync_library_ack: { Args: { p_claim_id: string }; Returns: number };
       sync_library_claim: {

@@ -20,6 +20,7 @@ import { TextField } from '@/components/text-field';
 import { WhoHasSection } from '@/components/who-has';
 import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writes';
 import { useMyContext } from '@/hooks/use-my-context';
+import { useReadingLists } from '@/hooks/use-reading-lists';
 import {
   deleteCopy,
   fetchCopy,
@@ -31,6 +32,8 @@ import { appErrorKind } from '@/lib/errors';
 import { errorMessage } from '@/lib/error-message';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { applyReadStatus, localIsoDate, withReadStatus, type ReadRow } from '@/lib/read-status';
+import { encodeListBooks } from '@/lib/reading-list-params';
+import { listsWith } from '@/lib/reading-list-state';
 import { useHousehold } from '@/providers/household';
 import { formatDate, strings } from '@/strings';
 import { hairline, spacing, typography, useColors } from '@/theme';
@@ -58,6 +61,7 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
   const copyKey = queryKeys.copy(copyId);
   const { data: context } = useMyContext();
   const libraryCount = context?.households.length ?? 1;
+  const readingLists = useReadingLists();
 
   const detail = useQuery({
     queryKey: copyKey,
@@ -203,6 +207,38 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
           onChange={(status) => workKey && readMutation.mutate({ workKey, status })}
         />
       </Section>
+
+      {workKey ? (
+        <Section title={strings.lists.title}>
+          {listsWith(readingLists.data ?? [], workKey).length > 0 ? (
+            <Text style={[typography.body, { color: colors.textMuted }]}>
+              {strings.lists.inLists(
+                listsWith(readingLists.data ?? [], workKey).map((list) => list.name),
+              )}
+            </Text>
+          ) : null}
+          <Button
+            label={strings.lists.addToList}
+            variant="secondary"
+            icon="text.badge.plus"
+            onPress={() =>
+              router.push({
+                pathname: '/list-add',
+                params: {
+                  books: encodeListBooks([
+                    {
+                      workKey,
+                      title: copy.title_snapshot,
+                      authors: copy.authors_snapshot,
+                      coverUrl: copy.cover_url_snapshot,
+                    },
+                  ]),
+                },
+              })
+            }
+          />
+        </Section>
+      ) : null}
 
       {/* Lending is the book page's main action after reading: no Prêts tab any more. */}
       <Section title={strings.loan.section}>

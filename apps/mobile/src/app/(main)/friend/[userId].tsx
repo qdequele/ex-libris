@@ -184,7 +184,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function LibraryRow({ library }: { library: FriendLibrary }) {
   const colors = useColors();
-  const line = strings.friend.libraryLine(library.copies_count, library.available_count);
+  const line = [
+    strings.friend.libraryLine(library.copies_count, library.available_count),
+    library.wishlist_count > 0 ? strings.wishlist.count(library.wishlist_count) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Pressable
       onPress={() =>
