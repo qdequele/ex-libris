@@ -70,8 +70,7 @@ décisions prises en route et les points à trancher.
   par œuvre (`distinct: id`) ; `edition_score` (français, couverture, éditeur connu, année) vient
   juste après la popularité, sinon « 1984 orwell » montrait une auto-édition intitulée
   « 1984 - George Orwell ». L'ajout enregistre l'édition, son ISBN, son titre et sa couverture.
-  `exlibris_books` reste pour les builds de l'app d'avant (le jeton autorise les deux index et
-  garde `indexes.books = exlibris_books`). Mesuré en local sur 2 M fiches : 1,4 Go utilisés et
+  Mesuré en local sur 2 M fiches : 1,4 Go utilisés et
   2,1 Go de base par million, soit environ 75 Go utilisés et 110 Go de base pour tout le
   catalogue : il faut une instance plus grosse que l'actuelle (32 Go de disque).
 - Envoi en ligne (2026-12-12/13, instance agrandie par l'utilisateur) : 51 603 279 fiches,
@@ -85,8 +84,11 @@ décisions prises en route et les points à trancher.
   En ligne : base 152,2 Go et 92,5 Go utilisés avant ; 77,1 Go utilisés après les réglages
   (1 h 42 de réindexation) ; base 86,9 Go après la compaction (43 min). Recherches vérifiées :
   « harry potter », « 1984 orwell », « le petit prince » et le filtre ISBN (5 ms). Fonctions
-  search-token, isbn-lookup, scan-shelf et photo-search redéployées le 2026-12-13. Reste à
-  faire : publier un build de l'app, puis supprimer `exlibris_books`.
+  search-token, isbn-lookup, scan-shelf et photo-search redéployées le 2026-12-13.
+- Ancien index retiré (2026-12-13, l'utilisateur est le seul testeur) : build 6 envoyé sur
+  TestFlight, le jeton ne couvre plus que `exlibris_editions` (désormais `indexes.books`) et
+  `exlibris_library`, `exlibris_books` (4,56 M œuvres) est supprimé : base 75,7 Go, 69,4 Go
+  utilisés. Les builds 5 et antérieurs ne cherchent plus.
   Le scan n'enregistre pas encore l'édition. « dune herbert » montre d'abord un guide d'étude
   plus populaire que le roman.
 
