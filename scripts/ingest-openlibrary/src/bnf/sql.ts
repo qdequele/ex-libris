@@ -195,12 +195,14 @@ FROM bnf_keys k JOIN ol_keys o USING (t, a) GROUP BY k.ark`,
       countSql: 'SELECT count(*) FROM bnf_matches',
     },
     {
-      // What every document of an Open Library work shares, and the cover of its best edition.
+      // What every document of an Open Library work shares (categories included), and the cover
+      // of its best edition.
       name: 'ol_works',
       sql: `CREATE OR REPLACE TABLE ol_works AS
 SELECT
   id, any_value(authors) AS authors, any_value(first_publish_year) AS first_publish_year,
   any_value(editions_count) AS editions_count, any_value(popularity) AS popularity,
+  any_value(thema) AS thema, any_value(dewey) AS dewey, any_value(lcc) AS lcc,
   arg_max(cover_id, (edition_score, cover_id)) FILTER (cover_id IS NOT NULL) AS cover_id
 FROM ${catalogue} SEMI JOIN (SELECT DISTINCT id FROM bnf_matches) m USING (id) GROUP BY id`,
       countSql: 'SELECT count(*) FROM ol_works',
@@ -235,8 +237,9 @@ FROM bnf_unmatched GROUP BY id`,
     },
     {
       // Same columns as editions.parquet. A BnF edition has no cover of its own: in an Open
-      // Library work it ranks after the editions that have one, in the same language. A BnF work
-      // has the popularity an Open Library work with as many editions has.
+      // Library work it ranks after the editions that have one, in the same language, and takes
+      // the work's categories. A BnF work has the popularity an Open Library work with as many
+      // editions has, and no category: the dumps carry no Dewey, only RAMEAU subjects.
       name: 'export',
       sql: `COPY (
 SELECT * FROM (
@@ -247,7 +250,7 @@ SELECT * FROM (
     n.publisher[1:200] AS publisher, w.editions_count, w.cover_id,
     CAST(CAST(list_contains(n.languages, '${PREFERRED_COVER_LANGUAGE}') AS INTEGER) * 1000000
     + coalesce(n.year, 0) AS INTEGER) AS edition_score,
-    w.popularity
+    w.popularity, coalesce(w.thema, []::VARCHAR[]) AS thema, w.dewey, w.lcc
   FROM bnf_new n JOIN bnf_matches m USING (ark) JOIN ol_works w ON w.id = m.id
   UNION ALL
   SELECT
@@ -257,7 +260,8 @@ SELECT * FROM (
     n.languages, n.isbns, n.publisher[1:200], w.editions_count, NULL,
     CAST(CAST(list_contains(n.languages, '${PREFERRED_COVER_LANGUAGE}') AS INTEGER) * 1000000
     + coalesce(n.year, 0) AS INTEGER),
-    round(ln(1 + w.editions_count) / ln(1 + (SELECT max(editions_count) FROM ${catalogue})), 4)
+    round(ln(1 + w.editions_count) / ln(1 + (SELECT max(editions_count) FROM ${catalogue})), 4),
+    []::VARCHAR[], NULL, NULL
   FROM bnf_unmatched n JOIN bnf_works w USING (id))
 ORDER BY editions_count DESC, id, key
 ) TO ${sqlString(`${files.parquet}.tmp`)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)`,

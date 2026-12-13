@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { BOOKS_INDEX } from '@exlibris/shared';
+import { BOOKS_INDEX, BOOKS_PRIMARY_KEY, BookDocSchema } from '@exlibris/shared';
 
 export const COMMANDS = [
   'download',
@@ -11,6 +11,7 @@ export const COMMANDS = [
   'bnf-build',
   'bnf-authors',
   'bnf-push',
+  'refresh',
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -24,6 +25,17 @@ export interface Options {
   batchSize: number;
   /** Batches kept waiting in Meilisearch's queue, merged into its next indexing batch. */
   maxPending: number;
+  /**
+   * Push only these document fields (and `key`), as a partial update, for the documents where
+   * one of them has a value: refreshes derived fields without resending whole documents.
+   */
+  fields: string[] | null;
+  /** `refresh`: see `RefreshOptions`. */
+  skipDownload: boolean;
+  dryRun: boolean;
+  baseline: boolean;
+  full: boolean;
+  allowDeletes: boolean;
   force: boolean;
   dataDir: string | null;
   memoryLimit: string | null;
@@ -55,6 +67,10 @@ Commands:
                 run bnf-build again to use them)
   bnf-push      Send bnf-editions.parquet to Meilisearch (same options as push)
 
+  refresh       Bring an index up to date in one go: download the new dumps (Open Library,
+                BnF), rebuild, ask for the missing author names, then send only the new and
+                changed documents and delete those that are gone (resumable)
+
 Options:
   --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
   --index <uid>               Target index (setup, push; default: exlibris_editions)
@@ -63,7 +79,14 @@ Options:
                               e.g. fre (push; combines with --limit)
   --batch-size <n>            Documents per batch (push; default: 10000)
   --max-pending <n>           Batches kept waiting in Meilisearch's queue (push; default: 64)
+  --fields <a,b,…>            Send only these fields (and key) as a partial update, for the
+                              documents where one of them has a value, e.g. thema,dewey,lcc (push)
   --force                     Rebuild every build step (build)
+  --skip-download             Use the dumps on disk (refresh)
+  --dry-run                   Plan and report, send nothing (refresh)
+  --baseline                  Record the current documents as what the index holds (refresh)
+  --full                      Send every document, ignoring what was sent before (refresh)
+  --allow-deletes             Allow deleting more than 2% of the index (refresh)
   --data-dir <path>           Data directory (default: <repo>/data)
   --memory-limit <size>       DuckDB memory_limit, e.g. 12GB (build; default: half the RAM)
   --threads <n>               DuckDB threads (build; default: all cores)
@@ -79,6 +102,16 @@ function positiveInt(name: string, value: string | undefined): number | null {
   return Number(value);
 }
 
+/** `--fields`: document fields of `BookDocSchema`, `key` excluded (always sent). */
+function parseFields(value: string): string[] {
+  const known = Object.keys(BookDocSchema.shape).filter((name) => name !== BOOKS_PRIMARY_KEY);
+  const fields = [...new Set(value.split(',').map((name) => name.trim()))];
+  const unknown = fields.filter((name) => !known.includes(name));
+  if (fields.length === 0 || unknown.length > 0)
+    throw new Error(`Invalid --fields "${value}": expected some of ${known.join(', ')}`);
+  return fields;
+}
+
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const { values, positionals } = parseArgs({
     args: [...argv],
@@ -91,6 +124,12 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       language: { type: 'string' },
       'batch-size': { type: 'string' },
       'max-pending': { type: 'string' },
+      fields: { type: 'string' },
+      'skip-download': { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      baseline: { type: 'boolean' },
+      full: { type: 'boolean' },
+      'allow-deletes': { type: 'boolean' },
       force: { type: 'boolean' },
       'data-dir': { type: 'string' },
       'memory-limit': { type: 'string' },
@@ -113,6 +152,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const language = values.language ?? null;
   if (language !== null && !/^[a-z]{3}$/.test(language))
     throw new Error(`Invalid --language "${language}": expected a MARC code such as fre`);
+  const fields = values.fields === undefined ? null : parseFields(values.fields);
+  if ([values.baseline, values.full, values['dry-run']].filter(Boolean).length > 1)
+    throw new Error('--baseline, --full and --dry-run exclude each other');
 
   return {
     command: command as Command,
@@ -123,6 +165,12 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       language,
       batchSize: positiveInt('batch-size', values['batch-size']) ?? 10_000,
       maxPending: positiveInt('max-pending', values['max-pending']) ?? DEFAULT_MAX_PENDING,
+      fields,
+      skipDownload: values['skip-download'] ?? false,
+      dryRun: values['dry-run'] ?? false,
+      baseline: values.baseline ?? false,
+      full: values.full ?? false,
+      allowDeletes: values['allow-deletes'] ?? false,
       force: values.force ?? false,
       dataDir: values['data-dir'] ?? null,
       memoryLimit: values['memory-limit'] ?? null,

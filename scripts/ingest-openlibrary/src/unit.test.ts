@@ -3,6 +3,7 @@ import { parseCliArgs } from './args.ts';
 import { shouldRunStep, stepSignature } from './build.ts';
 import { checkpointKey, pushRange } from './checkpoint.ts';
 import { pickDumpDate } from './paths.ts';
+import { validateDocument } from './push.ts';
 import { UNKNOWN_PUBLISHER_PATTERN } from './sql.ts';
 import {
   BOOKS_SETTINGS,
@@ -30,6 +31,12 @@ describe('parseCliArgs', () => {
         language: null,
         batchSize: 10_000,
         maxPending: 64,
+        fields: null,
+        skipDownload: false,
+        dryRun: false,
+        baseline: false,
+        full: false,
+        allowDeletes: false,
         force: false,
         dataDir: null,
         memoryLimit: null,
@@ -52,6 +59,8 @@ describe('parseCliArgs', () => {
       '/tmp/x',
       '--language',
       'fre',
+      '--fields',
+      'thema, dewey,lcc,thema',
     ]);
     expect(parsed).toMatchObject({
       command: 'push',
@@ -62,6 +71,7 @@ describe('parseCliArgs', () => {
         maxPending: 128,
         dataDir: '/tmp/x',
         language: 'fre',
+        fields: ['thema', 'dewey', 'lcc'],
       },
     });
     expect(
@@ -90,6 +100,9 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['push', '--index', 'a/b'])).toThrow(/Invalid --index/);
     expect(() => parseCliArgs(['push', '--language', 'fr'])).toThrow(/Invalid --language/);
     expect(() => parseCliArgs(['push', '--language', "fre'"])).toThrow(/Invalid --language/);
+    expect(() => parseCliArgs(['push', '--fields', 'thema,nope'])).toThrow(/Invalid --fields/);
+    expect(() => parseCliArgs(['push', '--fields', 'key'])).toThrow(/Invalid --fields/);
+    expect(() => parseCliArgs(['refresh', '--baseline', '--full'])).toThrow(/exclude each other/);
   });
 });
 
@@ -162,6 +175,18 @@ describe('push checkpoint', () => {
     // Unfiltered keys keep their old form, so existing checkpoints stay valid.
     expect(checkpointKey('http://localhost:7711', 'books', parquet, null)).toBe(key);
     expect(checkpointKey('http://localhost:7711', 'books', parquet, 'fre')).toBe(`${key}|lang:fre`);
+    expect(checkpointKey('http://localhost:7711', 'books', parquet, null, ['thema', 'lcc'])).toBe(
+      `${key}|fields:thema,lcc`,
+    );
+  });
+
+  it('validates a partial document against the fields it carries', () => {
+    const partial = { key: 'OL1M', thema: ['FB'], dewey: '843.8', lcc: null };
+    expect(validateDocument(partial, ['thema', 'dewey', 'lcc'])).toEqual(partial);
+    expect(() => validateDocument(partial)).toThrow(/does not match/);
+    expect(() => validateDocument({ key: 'OL1M', thema: ['not a code'] }, ['thema'])).toThrow(
+      /does not match/,
+    );
   });
 
   it('resumes after the confirmed documents, within the limit', () => {

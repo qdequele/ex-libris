@@ -388,11 +388,11 @@ describe('bnfBuild', () => {
     // The catalogue: the columns of editions.parquet the build reads.
     await connection.run(macros(2027));
     await connection.run(`COPY (SELECT * FROM (VALUES
-      ('OL1M', 'OL1W', 'Germinal', ['Emile Zola'], 1885, 40, 11, 1000, 0.9, ['9782070360024']),
-      ('OL2M', 'OL1W', 'Germinal', ['Emile Zola'], 1885, 40, 22, 1101999, 0.9, []::VARCHAR[]),
-      ('OL3M', 'OL2W', 'Poesies', ['Arthur Rimbaud'], 1895, 3, NULL, 0, 0.3, []::VARCHAR[]),
-      ('OL4M', 'OL3W', 'Poésies', ['Arthur Rimbaud'], 1891, 12, NULL, 0, 0.6, []::VARCHAR[])
-    ) AS t(key, id, title, authors, first_publish_year, editions_count, cover_id, edition_score, popularity, isbns)
+      ('OL1M', 'OL1W', 'Germinal', ['Emile Zola'], 1885, 40, 11, 1000, 0.9, ['9782070360024'], ['FB'], '843.8', 'PQ2504'),
+      ('OL2M', 'OL1W', 'Germinal', ['Emile Zola'], 1885, 40, 22, 1101999, 0.9, []::VARCHAR[], ['FB'], '843.8', 'PQ2504'),
+      ('OL3M', 'OL2W', 'Poesies', ['Arthur Rimbaud'], 1895, 3, NULL, 0, 0.3, []::VARCHAR[], ['DC'], NULL, NULL),
+      ('OL4M', 'OL3W', 'Poésies', ['Arthur Rimbaud'], 1891, 12, NULL, 0, 0.6, []::VARCHAR[], []::VARCHAR[], NULL, NULL)
+    ) AS t(key, id, title, authors, first_publish_year, editions_count, cover_id, edition_score, popularity, isbns, thema, dewey, lcc)
     ) TO ${sqlString(paths.parquet)} (FORMAT parquet)`);
 
     stats = await bnfBuild(paths, { memoryLimit: '1GB', threads: 2 });
@@ -418,6 +418,9 @@ describe('bnfBuild', () => {
     publisher: null,
     cover_id: null,
     edition_score: 0,
+    thema: [] as string[],
+    dewey: null,
+    lcc: null,
   };
   /** Popularity of a work with this many editions, the catalogue's most-edited work having 40. */
   const popularity = (count: number) =>
@@ -442,6 +445,10 @@ describe('bnfBuild', () => {
         cover_id: 22,
         edition_score: 1_001_983,
         popularity: 0.9,
+        // The work's categories.
+        thema: ['FB'],
+        dewey: '843.8',
+        lcc: 'PQ2504',
       },
       {
         ...edition,
