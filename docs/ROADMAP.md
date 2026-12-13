@@ -84,8 +84,9 @@ décisions prises en route et les points à trancher.
   filtre inutiles, `facetSearch` désactivé, proximité par attribut. Puis compaction de l'index.
   En ligne : base 152,2 Go et 92,5 Go utilisés avant ; 77,1 Go utilisés après les réglages
   (1 h 42 de réindexation) ; base 86,9 Go après la compaction (43 min). Recherches vérifiées :
-  « harry potter », « 1984 orwell », « le petit prince » et le filtre ISBN (5 ms). Reste à
-  faire : redéployer les fonctions, publier un build de l'app, puis supprimer `exlibris_books`.
+  « harry potter », « 1984 orwell », « le petit prince » et le filtre ISBN (5 ms). Fonctions
+  search-token, isbn-lookup, scan-shelf et photo-search redéployées le 2026-12-13. Reste à
+  faire : publier un build de l'app, puis supprimer `exlibris_books`.
   Le scan n'enregistre pas encore l'édition. « dune herbert » montre d'abord un guide d'étude
   plus populaire que le roman.
 
