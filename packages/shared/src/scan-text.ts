@@ -63,10 +63,36 @@ export function normalizeText(value: string): string {
 const VOLUME_PATTERN =
   /(^|\s)(?:tome|t|vol|volume|book|livre|band|tomo|n|no|nr)\s?(\d{1,3})(?=\s|$)/g;
 
+// "tome IV", "t. II", "vol. III", "livre V": the same markers with a Roman numeral (not "n°").
+const ROMAN_VOLUME_PATTERN =
+  /(^|\s)(?:tome|t|vol|volume|book|livre|band|tomo)\s([ivx]{1,6})(?=\s|$)/g;
+
+/** The value of a Roman numeral from 1 to 39 (lower case: "iv", "xii"), else null. */
+export function romanNumeral(value: string): number | null {
+  const match = /^(x{0,3})(ix|iv|v?i{0,3})$/.exec(value);
+  if (!match || value === '') return null;
+  const units: Record<string, number> = {
+    '': 0,
+    i: 1,
+    ii: 2,
+    iii: 3,
+    iv: 4,
+    v: 5,
+    vi: 6,
+    vii: 7,
+    viii: 8,
+    ix: 9,
+  };
+  return (match[1] ?? '').length * 10 + (units[match[2] ?? ''] ?? 0);
+}
+
 export interface NormalizedTitle {
   /** Normalised tokens, without leading article and volume marker. */
   tokens: string[];
-  /** Volume number found in the title ("T.1", "tome 2", "vol. 3", "#4", "Vagabond 22"), else null. */
+  /**
+   * Volume number found in the title ("T.1", "tome 2", "vol. 3", "#4", "Vagabond 22", "tome IV",
+   * "Le Sorceleur IV"), else null.
+   */
   volume: number | null;
 }
 
@@ -84,12 +110,22 @@ export function normalizeTitle(value: string): NormalizedTitle {
       return space;
     },
   );
-  let tokens = text.split(' ').filter((token) => token !== '');
-  // A bare number closing a longer title is a volume too: "Vagabond 22", "Ma revue 34".
-  // Both sides are read the same way, so "Fahrenheit 451" still equals "Fahrenheit 451".
+  const withRoman = text.replace(ROMAN_VOLUME_PATTERN, (match, space: string, numeral: string) => {
+    const number = romanNumeral(numeral);
+    if (number === null) return match;
+    volume ??= number;
+    return space;
+  });
+  let tokens = withRoman.split(' ').filter((token) => token !== '');
+  // A bare number closing a longer title is a volume too: "Vagabond 22", "Ma revue 34", and so is
+  // a Roman one: "Le Sorceleur IV". Both sides are read the same way, so "Fahrenheit 451" still
+  // equals "Fahrenheit 451" and "Henri IV" equals "Henri IV" (while "Louis XIV" and "Louis XV"
+  // now differ, as they should).
   const last = tokens[tokens.length - 1];
-  if (volume === null && tokens.length > 1 && last !== undefined && /^\d{1,3}$/.test(last)) {
-    volume = Number(last);
+  const closing =
+    last === undefined ? null : /^\d{1,3}$/.test(last) ? Number(last) : romanNumeral(last);
+  if (volume === null && tokens.length > 1 && closing !== null) {
+    volume = closing;
     tokens = tokens.slice(0, -1);
   }
   if (tokens.length > 1 && LEADING_ARTICLES.has(tokens[0] ?? '')) tokens = tokens.slice(1);
