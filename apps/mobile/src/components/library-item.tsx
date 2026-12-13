@@ -89,7 +89,7 @@ export const LibraryRow = memo(function LibraryRow({
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
-      <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} />
+      <BookCover uri={doc.cover_url} isbn={doc.isbn} title={doc.title} authors={doc.authors} />
       <View style={styles.text}>
         <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {doc.title}
@@ -143,7 +143,13 @@ export const LibraryGridItem = memo(function LibraryGridItem({
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
       <View style={selecting && !selected ? styles.dimmed : undefined}>
-        <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} width={width} />
+        <BookCover
+          uri={doc.cover_url}
+          isbn={doc.isbn}
+          title={doc.title}
+          authors={doc.authors}
+          width={width}
+        />
         {selecting ? <SelectionMark selected={selected} overlay /> : null}
       </View>
       <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>

@@ -1,4 +1,10 @@
-import { COVERS_BUCKET, coverUrl } from '@exlibris/shared';
+import {
+  cachedCoverUrl,
+  coverFillUrl,
+  coverRef,
+  COVERS_BUCKET,
+  type CachedCoverSize,
+} from '@exlibris/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useState } from 'react';
@@ -6,6 +12,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { GeneratedCover } from '@/components/generated-cover';
 
+import { env } from '@/lib/env';
 import { queryKeys } from '@/lib/query-client';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -22,6 +29,8 @@ type Props = {
   coverId?: number | null;
   /** Full cover URL (copies keep a snapshot of it). */
   uri?: string | null;
+  /** ISBN of the edition: its cover is looked for when there is no cover id. */
+  isbn?: string | null;
   width?: number;
 };
 
@@ -51,15 +60,39 @@ function useCoverUrl(path: string | null) {
   });
 }
 
-export function BookCover({ title, authors, coverId, uri, width = COVER_WIDTH }: Props) {
+/**
+ * Where to look for a catalogue cover, in order: the cover cache (Storage, no function call once
+ * cached), then the `cover` function, which fetches it, caches it and returns it. Another URL is
+ * used as it is.
+ */
+function coverSources(
+  coverId: number | null | undefined,
+  uri: string | null | undefined,
+  isbn: string | null | undefined,
+  size: CachedCoverSize,
+): string[] {
+  const ref = coverRef({ coverId, uri, isbn });
+  if (ref) {
+    return [
+      cachedCoverUrl(env.EXPO_PUBLIC_SUPABASE_URL, ref, size),
+      coverFillUrl(env.EXPO_PUBLIC_SUPABASE_URL, ref, size),
+    ];
+  }
+  return uri ? [uri] : [];
+}
+
+export function BookCover({ title, authors, coverId, uri, isbn, width = COVER_WIDTH }: Props) {
   const colors = useColors();
   const path = storagePathOf(uri);
   const signed = useCoverUrl(path);
-  const source = path
-    ? (signed.data ?? null)
-    : (uri ?? coverUrl(coverId ?? null, width > 120 ? 'L' : 'M'));
-  // The source that failed to load, if any: a broken link gets the generated cover too.
-  const [failed, setFailed] = useState<string | null>(null);
+  // The sources that failed to load: the next one is tried, then the generated cover.
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const candidates = path
+    ? signed.data
+      ? [signed.data]
+      : []
+    : coverSources(coverId, uri, isbn, width > 120 ? 'L' : 'M');
+  const source = candidates.find((candidate) => !failed.includes(candidate)) ?? null;
   const height = width * RATIO;
   const frame = [
     styles.frame,
@@ -71,7 +104,7 @@ export function BookCover({ title, authors, coverId, uri, width = COVER_WIDTH }:
     return <View style={frame} accessible={false} />;
   }
 
-  if (!source || failed === source) {
+  if (!source) {
     return (
       <View style={[styles.lift, { backgroundColor: colors.inset }]} accessible={false}>
         <View style={frame}>
@@ -89,7 +122,7 @@ export function BookCover({ title, authors, coverId, uri, width = COVER_WIDTH }:
         contentFit="cover"
         transition={150}
         recyclingKey={path ?? source}
-        onError={() => setFailed(source)}
+        onError={() => setFailed((previous) => [...previous, source])}
         accessibilityLabel={strings.book.coverLabel(title)}
       />
     </View>

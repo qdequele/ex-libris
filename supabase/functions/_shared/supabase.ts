@@ -163,3 +163,33 @@ export async function deleteObject(
   await response.body?.cancel();
   return response.ok;
 }
+
+/** Uploads (or replaces) a Storage object. Returns whether Storage accepted it. */
+export async function uploadObject(
+  config: SupabaseConfig,
+  bucket: string,
+  path: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  contentType: string,
+  auth: RpcAuth,
+): Promise<boolean> {
+  const response = await fetchWithTimeout(
+    config.fetch,
+    objectUrl(config, bucket, path),
+    {
+      method: 'POST',
+      headers: { ...authHeaders(config, auth), 'Content-Type': contentType, 'x-upsert': 'true' },
+      body: bytes,
+    },
+    STORAGE_TIMEOUT_MS,
+    'Storage',
+  );
+  if (!response.ok) {
+    console.error(
+      `upload ${bucket}/${path} failed (${response.status}): ${(await response.text()).slice(0, 300)}`,
+    );
+    return false;
+  }
+  await response.body?.cancel();
+  return true;
+}

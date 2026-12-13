@@ -473,6 +473,9 @@
     },
     "notify": {
       "verify_jwt": false
+    },
+    "cover": {
+      "verify_jwt": false
     }
   },
 
