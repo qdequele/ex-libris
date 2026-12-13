@@ -118,13 +118,22 @@ export function createContext(env: Env, options: RunOptions): RunContext {
     }
   }
   const config = catalogueConfig(env);
-  const meili = new MeiliClient({ url: config.url, apiKey: config.apiKey, fetch });
+  // A photo's searches go out as one multi-search; a busy catalogue can take longer than the
+  // app's 10 s for it, which only matters for the app.
+  const meili = new MeiliClient({
+    url: config.url,
+    apiKey: config.apiKey,
+    fetch,
+    timeoutMs: 60_000,
+  });
   let catalogue = meiliCatalogue(meili);
   let catalogueLabel = config.label;
   const extraUrl = env('EVAL_EXTRA_MEILI_URL');
   const extraKey = env('EVAL_EXTRA_MEILI_KEY');
   if (extraUrl && extraKey) {
-    const extra = meiliCatalogue(new MeiliClient({ url: extraUrl, apiKey: extraKey, fetch }));
+    const extra = meiliCatalogue(
+      new MeiliClient({ url: extraUrl, apiKey: extraKey, fetch, timeoutMs: 60_000 }),
+    );
     catalogue = withBnfWorks(catalogue, extra);
     catalogueLabel += ' + BnF works of EVAL_EXTRA_MEILI_URL';
   }
