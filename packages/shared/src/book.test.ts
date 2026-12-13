@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BookDocSchema, BookHitSchema, coverUrl } from './book.ts';
+import { BookDocSchema, BookHitSchema, coverUrl, WORK_ID_REGEX } from './book.ts';
 
 const doc = {
   key: 'OL24382006M',
@@ -38,7 +38,34 @@ describe('BookDocSchema', () => {
     expect(BookDocSchema.safeParse(work).success).toBe(true);
   });
 
-  it('rejects ids that are not Open Library work ids', () => {
+  it('accepts a BnF edition attached to an Open Library work, keyed by its ARK name', () => {
+    const bnf = { ...doc, key: 'BNFcb34567890x', edition_id: null, cover_id: null };
+    expect(BookDocSchema.safeParse(bnf).success).toBe(true);
+    expect(BookDocSchema.safeParse({ ...bnf, key: 'BNF34567890' }).success).toBe(false);
+    expect(BookDocSchema.safeParse({ ...bnf, id: 'BNFcb34567890x' }).success).toBe(false);
+  });
+
+  it('accepts a BnF edition of a work only the BnF describes', () => {
+    const bnf = {
+      ...doc,
+      key: 'BNFcb45293987g',
+      id: 'BNFc9fa3d05037c9d7aW',
+      edition_id: null,
+      cover_id: null,
+    };
+    expect(BookDocSchema.safeParse(bnf).success).toBe(true);
+    expect(BookHitSchema.parse(bnf).id).toBe('BNFc9fa3d05037c9d7aW');
+    expect(WORK_ID_REGEX.test('OL45883W')).toBe(true);
+    for (const id of [
+      'BNFc9fa3d05037c9d7a',
+      'BNFC9FA3D05037C9D7AW',
+      'BNFc9fa3d05W',
+      'BNFcb45293987gW',
+    ])
+      expect(BookDocSchema.safeParse({ ...bnf, id }).success).toBe(false);
+  });
+
+  it('rejects ids that are not work ids', () => {
     expect(BookDocSchema.safeParse({ ...doc, id: 'OL45883M' }).success).toBe(false);
     expect(BookDocSchema.safeParse({ ...doc, id: '/works/OL45883W' }).success).toBe(false);
     expect(BookDocSchema.safeParse({ ...doc, edition_id: 'OL45883W' }).success).toBe(false);

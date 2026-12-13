@@ -1,4 +1,7 @@
 import path from 'node:path';
+import { bnfAuthors } from './bnf/authors.ts';
+import { bnfBuild } from './bnf/build.ts';
+import { bnfDownload } from './bnf/download.ts';
 import { build } from './build.ts';
 import { download } from './download.ts';
 import { parseCliArgs, USAGE } from './args.ts';
@@ -26,7 +29,9 @@ async function main(argv: readonly string[]): Promise<void> {
     dataDir ? path.resolve(process.env.INIT_CWD ?? process.cwd(), dataDir) : null,
   );
   // Checked before a multi-hour download or build, not after.
-  const meili = ['setup', 'push', 'all'].includes(command) ? meiliConfigFromEnv() : null;
+  const meili = ['setup', 'push', 'all', 'bnf-push'].includes(command)
+    ? meiliConfigFromEnv()
+    : null;
 
   if (command === 'download' || command === 'all') await download(paths, options.date);
   if (command === 'build' || command === 'all') {
@@ -39,8 +44,15 @@ async function main(argv: readonly string[]): Promise<void> {
     });
   }
   if (meili && (command === 'setup' || command === 'all')) await setup(meili, options.index);
-  if (meili && (command === 'push' || command === 'all')) {
-    await push(meili, paths, {
+  if (command === 'bnf-download') await bnfDownload(paths);
+  if (command === 'bnf-authors') await bnfAuthors(paths);
+  if (command === 'bnf-build') {
+    await bnfBuild(paths, { memoryLimit: options.memoryLimit, threads: options.threads });
+  }
+  if (meili && (command === 'push' || command === 'all' || command === 'bnf-push')) {
+    // The BnF documents have the catalogue's shape: same push, same checkpoint file.
+    const source = command === 'bnf-push' ? { ...paths, parquet: paths.bnfParquet } : paths;
+    await push(meili, source, {
       index: options.index,
       limit: options.limit,
       language: options.language,

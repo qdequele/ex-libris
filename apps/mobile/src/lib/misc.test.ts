@@ -108,6 +108,9 @@ describe('add-confirm params', () => {
       coverUrl: null,
     };
     expect(decodeConfirmBook(encodeConfirmBook(book))).toEqual(book);
+    // A work only the BnF describes: no Open Library edition, no cover.
+    const bnf = { ...book, olWorkId: 'BNFc9fa3d05037c9d7aW', olEditionId: null };
+    expect(decodeConfirmBook(encodeConfirmBook(bnf))).toEqual(bnf);
     expect(decodeConfirmBook('{')).toBeNull();
     expect(decodeConfirmBook(JSON.stringify({ ...book, olWorkId: 'nope' }))).toBeNull();
     expect(decodeConfirmBook(undefined)).toBeNull();

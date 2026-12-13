@@ -381,7 +381,8 @@ async function fromGoogleBooks(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * 1. The catalogue index (`isbns = "<isbn>"`): the edition itself.
+ * 1. The catalogue index (`isbns = "<isbn>"`): the edition itself, of an Open Library work or of
+ *    a work only the BnF describes.
  * 2. Otherwise Open Library: edition, work, authors; the edition is added to the index (or the
  *    ISBN to the existing edition) so the next lookup is served by the index.
  * 3. Otherwise Google Books: metadata only. Without an Open Library work id the book cannot enter

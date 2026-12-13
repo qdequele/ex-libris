@@ -391,6 +391,47 @@ décisions prises en route et les points à trancher.
 - Build 7 (couvertures générées, carte de suggestion) envoyé sur TestFlight le 2026-12-13.
 - Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue.
 
+## Éditions de la BnF (demandé le 2026-12-13)
+
+- Source : dumps RDF de data.bnf.fr (Licence Ouverte, mention de la source obligatoire), fichiers
+  du 2026-12-07. Commandes `pnpm ingest bnf-download`, `bnf-build`, `bnf-authors`, `bnf-push`
+  (voir le README de `scripts/ingest-openlibrary`).
+- Mesuré : 4 053 430 notices BnF ont un ISBN valide ; 2 117 526 sont déjà dans le catalogue ;
+  1 905 889 éditions sont nouvelles, dont 1,46 M en français et 1,38 M parues depuis 2000.
+- Leur fiche a la clé `BNF` + nom ARK de la notice (`BNFcb485575832`) et pas d'`edition_id`.
+- **Rattachées à une œuvre Open Library** quand le titre et un auteur sont les mêmes (sans casse,
+  accents ni ponctuation) : 198 018 éditions, 133 988 œuvres, 203 388 ISBN. La fiche prend les
+  auteurs, la popularité et la meilleure couverture de l'œuvre.
+- **Œuvres que seule la BnF décrit** (décidé le 2026-12-13, « envoie tout ») : 1 707 871 éditions,
+  1 530 209 œuvres, 1 754 796 ISBN. Les éditions de même titre et de même auteur partagent une
+  œuvre, dont l'identifiant est `BNF` + 16 chiffres hexadécimaux + `W`, calculé à partir du titre
+  et de la notice de l'auteur : le même livre garde son identifiant d'une construction à l'autre.
+  Pas de couverture (l'app en dessine une). Cet identifiant va là où allait celui d'Open Library :
+  la colonne reste `ol_work_id` et la clé d'œuvre `ol:<id>`, qui veulent désormais dire « œuvre du
+  catalogue » (`WORK_ID_REGEX` côté TypeScript, `private.is_catalogue_work_id` côté base,
+  migration `20261213100000_bnf_works`).
+- **Noms d'auteurs** : data.bnf.fr ne publie que les auteurs qui ont une page ; 227 232 auteurs
+  des nouvelles éditions n'y sont pas (Mohamed Mbougar Sarr, par exemple). `bnf-authors` les
+  demande à l'API SRU du catalogue de la BnF : 227 114 noms trouvés en 50 minutes, 118 inconnus.
+  Avant, 614 598 éditions sortaient sans auteur ; il en reste 264 713, dont la notice ne cite
+  aucun auteur. 14 305 éditions de plus ont trouvé leur œuvre Open Library.
+- **En ligne** (2026-12-13) : les 198 018 éditions rattachées à une œuvre Open Library sont
+  dans l'index (51 801 297 fiches ; 183 713 envoyées en 20 min 46, puis 14 315 après les noms
+  d'auteurs). L'ISBN de l'édition Pocket 2025 de « Et si c'était vrai » y est trouvé en 3 ms, et
+  « La plus secrète mémoire des hommes » y a gagné trois éditions de poche.
+  La build 7 les lit telles quelles : leur `id` est celui d'Open Library. Les œuvres BnF ne sont
+  chargées qu'en local (3 905 889 fiches) : « La plus secrète mémoire des hommes » y sort une
+  fois, avec son auteur, et l'ISBN 9782889118076 (« Les régimes, c'est fini ! ») y est trouvé.
+- **Reste, dans cet ordre** : fusionner la branche (la migration et les fonctions partent en
+  ligne, la build 8 sur TestFlight) ; installer la build 8 ; envoyer les fiches des œuvres BnF
+  (`pnpm ingest bnf-push`, plusieurs heures d'indexation en ligne). Une build plus ancienne refuse
+  un identifiant `BNF…W` : si ces fiches arrivaient avant, la recherche, le code-barres et le scan
+  échoueraient dès qu'une œuvre BnF sort, et la vérification quotidienne, qui relie les livres
+  personnels au catalogue par leur ISBN, mettrait de tels identifiants dans la bibliothèque.
+- Limite : une œuvre BnF change d'identifiant le jour où Open Library la décrit (ses éditions
+  passent sous l'identifiant Open Library). Les exemplaires déjà ajoutés gardent l'ancien, avec
+  leur titre, leurs auteurs et leur couverture ; rien ne les redirige encore.
+
 ## Classification des œuvres : codes Thema dérivés (décidée le 2026-12-13)
 
 - L'index ne portait aucune classification. Les œuvres reçoivent des codes **Thema** (la
@@ -423,6 +464,8 @@ décisions prises en route et les points à trancher.
 
 ## Questions ouvertes
 
+- **Œuvres BnF reprises par Open Library** : faire suivre les exemplaires par la vérification
+  quotidienne du catalogue ?
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway
   fournie et outillage prêt le 2026-12-11 ; il manque les photos annotées.
 - **Popularité** : enrichir avec les dumps `ratings` et `reading-log` d'Open Library ?

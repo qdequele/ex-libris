@@ -1,4 +1,4 @@
-import { coverUrl, type BookHit, type IsbnLookupResponse } from '@exlibris/shared';
+import { WORK_ID_REGEX, coverUrl, type BookHit, type IsbnLookupResponse } from '@exlibris/shared';
 import { z } from 'zod';
 
 import type { CatalogueBookInput } from './copies';
@@ -8,7 +8,7 @@ import type { CatalogueBookInput } from './copies';
  * one JSON param, validated on arrival.
  */
 const ConfirmBookSchema = z.object({
-  olWorkId: z.string().regex(/^OL\d+W$/),
+  olWorkId: z.string().regex(WORK_ID_REGEX),
   olEditionId: z
     .string()
     .regex(/^OL\d+M$/)
