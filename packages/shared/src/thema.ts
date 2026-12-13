@@ -1,6 +1,6 @@
 /**
  * Categories of a work: Thema subject codes (EDItEUR's book-trade classification, version 1.7),
- * at most two characters deep. No source carries Thema, so the codes are derived from what the
+ * two characters deep, three for comics (European, American, manga). No source carries Thema, so the codes are derived from what the
  * sources do carry: a Dewey number, a Library of Congress call number, free-text subjects.
  *
  * The tables below are data: the ingestion turns them into SQL (`classification.ts` of
@@ -165,6 +165,10 @@ export const THEMA_HEADINGS = {
   WZ: 'Stationery and miscellaneous items',
   X: 'Graphic novels, Comic books, Manga, Cartoons',
   XA: 'Graphic novel / comic book / manga: styles / traditions',
+  XAB: 'Graphic novels',
+  XAD: 'European style / tradition comic books',
+  XAK: 'American style / tradition comic books',
+  XAM: 'Manga and other East Asian style / tradition comic books (manhwa, manhua, international manga, etc)',
   XQ: 'Comics (graphic novel / comic book / manga etc): genres',
   XR: 'Graphic novel / Comic book / Manga: Reference, guides and reviews',
   XY: 'Funny cartoons and comic strips',
@@ -228,7 +232,13 @@ const LITERATURE_FORMS: readonly ThemaCode[] = [
 ];
 
 const DEWEY_BASE: Record<string, ThemaCode> = {
-  // Longest prefix wins: 5 characters, then the 3-digit class, then the 2-digit division.
+  // Longest prefix wins: 8, 7 or 5 characters, then the 3-digit class, then the 2-digit division.
+  // 741.59 is followed by the country the comic comes from: 4 Europe, 51 China and Korea,
+  // 52 Japan, 7 North America.
+  '741.594': 'XAD',
+  '741.5951': 'XAM',
+  '741.5952': 'XAM',
+  '741.597': 'XAK',
   '398.2': 'FN',
   '741.5': 'XA',
   '930.1': 'NK',
@@ -375,7 +385,7 @@ const DEWEY_BASE: Record<string, ThemaCode> = {
   '99': 'NH',
 };
 
-/** Prefix of a normalised Dewey number → Thema code. Keys are 2, 3 or 5 characters, or a token. */
+/** Prefix of a normalised Dewey number → Thema code. Keys are 2, 3, 5, 7 or 8 characters, or a token. */
 export const DEWEY_TO_THEMA: Readonly<Record<string, ThemaCode>> = {
   ...DEWEY_BASE,
   ...Object.fromEntries(
@@ -386,7 +396,7 @@ export const DEWEY_TO_THEMA: Readonly<Record<string, ThemaCode>> = {
 };
 
 /** Lengths of the keys of `DEWEY_TO_THEMA`, longest first. */
-export const DEWEY_PREFIX_LENGTHS = [5, 3, 2] as const;
+export const DEWEY_PREFIX_LENGTHS = [8, 7, 5, 3, 2] as const;
 
 export function themaFromDewey(dewey: string | null | undefined): ThemaCode | null {
   if (!dewey) return null;
@@ -616,11 +626,16 @@ export const SUBJECT_TO_THEMA: Readonly<Record<string, ThemaCode>> = {
   // Comics
   'comic books, strips': 'XA',
   'comics & graphic novels': 'XA',
-  'graphic novels': 'XA',
+  'graphic novels': 'XAB',
+  'graphic novel': 'XAB',
+  'romans graphiques': 'XAB',
   'cartoons and comics': 'XA',
-  'bandes dessinées': 'XA',
-  'bande dessinée': 'XA',
-  manga: 'XA',
+  'bandes dessinées': 'XAD',
+  'bande dessinée': 'XAD',
+  manga: 'XAM',
+  mangas: 'XAM',
+  manhwa: 'XAM',
+  manhua: 'XAM',
   comics: 'XA',
   // Children's
   "children's fiction": 'YF',
@@ -777,6 +792,7 @@ export const SUBJECT_PATTERNS: readonly (readonly [pattern: string, ThemaCode])[
   ['^juvenile nonfiction', 'YN'],
   [', juvenile fiction$', 'YF'],
   [', juvenile literature$', 'YN'],
+  ['^comics & graphic novels, manga', 'XAM'],
   ['^comics & graphic novels', 'XA'],
   ['^fiction, ', 'FB'],
   [', fiction$', 'FB'],
@@ -805,6 +821,11 @@ function isNarrative(code: ThemaCode): boolean {
   return code.startsWith('F') || code.startsWith('X') || ['YB', 'YD', 'YF'].includes(code);
 }
 
+/** Drops a code another code of the list makes precise: `XA` next to `XAM`. */
+function withoutPrefixes(codes: readonly ThemaCode[]): ThemaCode[] {
+  return codes.filter((code) => !codes.some((other) => other !== code && other.startsWith(code)));
+}
+
 export interface ClassificationSignals {
   /** Normalised: see `normalizeDewey`. */
   dewey?: string | null;
@@ -817,9 +838,13 @@ export interface ClassificationSignals {
  * At most `MAX_THEMA_CODES` codes, most telling first:
  *
  * 1. the genres the subjects name (crime, science fiction, children's fiction, comics…), unless
- *    the subjects also say the book is criticism: a study of the crime novel is not a crime novel;
+ *    the subjects also say the book is criticism: a study of the crime novel is not a crime novel.
+ *    Comics only when the class is comics too, or unknown: Open Library groups adaptations with
+ *    the work they adapt, so one manga edition of _The Scarlet Letter_ puts « Manga » among the
+ *    novel's subjects;
  * 2. the class of the Dewey number, else of the call number: one of the two, they say the same
  *    thing. Dropped when it only says "fiction" or "literature" and step 1 was more precise;
+ *    a code that only says less than another one (`XA` next to `XAM`) is dropped too;
  * 3. without any of the above, what the remaining subjects name.
  *
  * Within a step the codes are in alphabetical order, so the result does not depend on the order
@@ -834,16 +859,19 @@ export function themaCategories(signals: ClassificationSignals): ThemaCode[] {
     ),
   ].sort();
   const criticism = fromSubjects.includes('DS');
+  const classCode = themaFromDewey(signals.dewey) ?? themaFromLcc(signals.lcc);
   let genres = criticism ? [] : fromSubjects.filter(isNarrative);
+  if (classCode && !classCode.startsWith('X'))
+    genres = genres.filter((code) => !code.startsWith('X'));
   if (genres.some((code) => code !== 'FB')) genres = genres.filter((code) => code !== 'FB');
-  genres = genres.slice(0, MAX_THEMA_CODES - 1);
+  genres = withoutPrefixes(genres).slice(0, MAX_THEMA_CODES - 1);
 
-  let fromClass = themaFromDewey(signals.dewey) ?? themaFromLcc(signals.lcc);
+  let fromClass = classCode;
   if (fromClass === LITERATURE && criticism) fromClass = 'DS';
   if ((fromClass === LITERATURE || fromClass === 'FB') && genres.length > 0) fromClass = null;
 
   const codes = [...genres];
   if (fromClass && !codes.includes(fromClass)) codes.push(fromClass);
   if (codes.length === 0) codes.push(...fromSubjects);
-  return codes.slice(0, MAX_THEMA_CODES);
+  return withoutPrefixes(codes).slice(0, MAX_THEMA_CODES);
 }

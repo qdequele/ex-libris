@@ -2,7 +2,7 @@
  * SQL of the build. Pure strings, so the macros can be unit-tested against an
  * in-memory DuckDB and compared with their TypeScript references.
  */
-import { classificationMacros } from './classification.ts';
+import { classificationMacros, themaSql } from './classification.ts';
 
 /** Maximum number of ISBNs kept per work (a handful of works have tens of thousands). */
 export const MAX_ISBNS_PER_WORK = 3000;
@@ -385,8 +385,8 @@ signals AS (
   FROM works w
   LEFT JOIN deweys d ON d.work_id = w.id
   LEFT JOIN lccs l ON l.work_id = w.id)
-SELECT id, dewey, lcc, thema_pick(dewey, lcc, codes) AS thema
-FROM signals WHERE dewey IS NOT NULL OR lcc IS NOT NULL OR len(codes) > 0`,
+SELECT id, dewey, lcc, thema FROM (
+${themaSql('(SELECT * FROM signals WHERE dewey IS NOT NULL OR lcc IS NOT NULL OR len(codes) > 0)')})`,
       countSql: 'SELECT count(*) FROM work_classes',
     },
     {

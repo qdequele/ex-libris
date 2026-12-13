@@ -30,9 +30,10 @@ function lookup(expression: string, table: Readonly<Record<string, string>>): st
  * - `thema_dewey(dewey)`, `thema_lcc(lcc)`, `thema_subject(subject)`: one code or NULL. The subject
  *   is expected lowercased and trimmed.
  * - `thema_subject_codes(subjects)`: the distinct codes of a list of raw subjects, sorted.
- * - `thema_pick(dewey, lcc, codes)`: `themaCategories`, from the result of `thema_subject_codes`.
- *   Two macros, so a query computes the codes of the subjects once (in a subquery).
- * - `thema_categories(dewey, lcc, subjects)`: both at once.
+ * - `thema_narrative(codes)`, `thema_without_prefixes(codes)`: helpers of `themaSql`.
+ *
+ * Macros are expanded in place: one that uses its argument twice doubles the expression it is
+ * given. Called on columns only, they stay small; `themaSql` chains them through subqueries.
  */
 export function classificationMacros(): string {
   const deweyText = `lower(replace(raw, '/', ''))`;
@@ -45,7 +46,6 @@ export function classificationMacros(): string {
   const patterns = SUBJECT_PATTERNS.map(
     ([pattern, code]) => `WHEN regexp_matches(subject, ${quote(pattern)}) THEN '${code}'`,
   );
-  const genres = `thema_genres(codes)`;
   return `
 CREATE OR REPLACE TEMP MACRO ol_dewey(raw) AS CASE
   WHEN regexp_matches(${deweyText}, ${quote(DEWEY_TOKEN_PATTERN)})
@@ -71,21 +71,39 @@ CREATE OR REPLACE TEMP MACRO thema_narrative(codes) AS CASE
   WHEN list_contains(codes, 'DS') THEN []::VARCHAR[]
   ELSE list_filter(codes, lambda c: substr(c, 1, 1) IN ('F', 'X') OR c IN ('YB', 'YD', 'YF'))
 END;
-CREATE OR REPLACE TEMP MACRO thema_genres(codes) AS list_filter(
-  thema_narrative(codes),
-  lambda c: c <> 'FB' OR len(list_filter(thema_narrative(codes), lambda x: x <> 'FB')) = 0
-)[1:${MAX_THEMA_CODES - 1}];
-CREATE OR REPLACE TEMP MACRO thema_class(dewey, lcc, codes) AS CASE
-  WHEN coalesce(thema_dewey(dewey), thema_lcc(lcc)) = 'D' AND list_contains(codes, 'DS') THEN 'DS'
-  WHEN coalesce(thema_dewey(dewey), thema_lcc(lcc)) IN ('D', 'FB') AND len(${genres}) > 0 THEN NULL
-  ELSE coalesce(thema_dewey(dewey), thema_lcc(lcc))
-END;
-CREATE OR REPLACE TEMP MACRO thema_pick(dewey, lcc, codes) AS (CASE
-  WHEN thema_class(dewey, lcc, codes) IS NULL AND len(${genres}) = 0 THEN codes
-  WHEN thema_class(dewey, lcc, codes) IS NULL OR list_contains(${genres}, thema_class(dewey, lcc, codes)) THEN ${genres}
-  ELSE list_append(${genres}, thema_class(dewey, lcc, codes))
-END)[1:${MAX_THEMA_CODES}];
-CREATE OR REPLACE TEMP MACRO thema_categories(dewey, lcc, subjects) AS
-  thema_pick(dewey, lcc, thema_subject_codes(subjects));
+CREATE OR REPLACE TEMP MACRO thema_without_prefixes(codes) AS list_filter(
+  codes, lambda c: len(list_filter(codes, lambda other: other <> c AND starts_with(other, c))) = 0);
 `;
+}
+
+/**
+ * `themaCategories` as a query: `source` (a table name or a parenthesised query) has the columns
+ * `dewey`, `lcc` and `codes` (from `thema_subject_codes`); the result has all of its columns plus
+ * `thema`. One subquery per step, so each value is computed once.
+ */
+export function themaSql(source: string): string {
+  const steps = [
+    `coalesce(thema_dewey(dewey), thema_lcc(lcc)) AS t_class0, thema_narrative(codes) AS t_narrative`,
+    `CASE
+    WHEN t_class0 IS NOT NULL AND NOT starts_with(t_class0, 'X')
+      THEN list_filter(t_narrative, lambda c: NOT starts_with(c, 'X'))
+    ELSE t_narrative
+  END AS t_stories`,
+    `list_filter(t_stories, lambda c: c <> 'FB' OR len(list_filter(t_stories, lambda x: x <> 'FB')) = 0) AS t_genres0`,
+    `thema_without_prefixes(t_genres0)[1:${MAX_THEMA_CODES - 1}] AS t_genres`,
+    `CASE
+    WHEN t_class0 = 'D' AND list_contains(codes, 'DS') THEN 'DS'
+    WHEN t_class0 IN ('D', 'FB') AND len(t_genres) > 0 THEN NULL
+    ELSE t_class0
+  END AS t_class`,
+    `CASE
+    WHEN t_class IS NULL AND len(t_genres) = 0 THEN codes
+    WHEN t_class IS NULL OR list_contains(t_genres, t_class) THEN t_genres
+    ELSE list_append(t_genres, t_class)
+  END AS t_codes`,
+  ];
+  const chained = steps.reduce((from, step) => `(SELECT *, ${step} FROM ${from})`, source);
+  return `SELECT * EXCLUDE (t_class0, t_narrative, t_stories, t_genres0, t_genres, t_class, t_codes),
+  thema_without_prefixes(t_codes)[1:${MAX_THEMA_CODES}] AS thema
+FROM ${chained}`;
 }

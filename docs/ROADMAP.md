@@ -395,7 +395,9 @@ décisions prises en route et les points à trancher.
 
 - L'index ne portait aucune classification. Les œuvres reçoivent des codes **Thema** (la
   classification internationale de la librairie, EDItEUR, version 1.7), sur un ou deux caractères
-  (`FF` policier, `NH` histoire, `YF` fiction jeunesse). Dewey range les savoirs et met tout le
+  (`FF` policier, `NH` histoire, `YF` fiction jeunesse), trois pour les bandes dessinées : `XAD`
+  BD européenne, `XAK` comics américains, `XAM` manga, `XAB` roman graphique. Le pays qui suit
+  741.59 dans la Dewey donne la tradition (741.5952 Japon, 741.5944 France). Dewey range les savoirs et met tout le
   roman français en 843 ; Thema range les rayons.
 - Aucune source ne fournit Thema : les codes sont dérivés à l'ingestion de la Dewey, de la cote
   Library of Congress (LCC) et des sujets Open Library. La table de correspondance est dans
@@ -408,6 +410,11 @@ décisions prises en route et les points à trancher.
   39 % une LCC. Après dérivation, 45 % des œuvres ont un code Thema, 53 % de celles qui ont une
   édition française, 77 % des œuvres de popularité ≥ 0,2 et 96 % des œuvres françaises de
   popularité ≥ 0,4. Le build complet passe de 4 min 25 s à 8 min 38 s.
+- Open Library range les adaptations avec l'œuvre adaptée : le sujet « Manga » d'une seule édition
+  manga de _La Lettre écarlate_ se retrouve sur le roman. Un sujet BD ne compte donc que si la
+  Dewey ou la cote ne disent pas autre chose (avant ce garde-fou, _Du côté de chez Swann_ et des
+  Agatha Christie sortaient en BD). Les adaptations qui sont des œuvres à part restent des BD, à
+  juste titre.
 - Limites connues : les genres viennent des sujets Open Library, parfois faux (_Marelle_ classé
   thriller, _L'Attrape-cœurs_ fiction jeunesse) ; les sujets des éditions ne sont pas lus.
 - Reste : reconstruire et recharger l'index en ligne, récupérer les classifications de la BnF,

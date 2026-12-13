@@ -14,7 +14,7 @@ import {
   themaFromSubject,
 } from '@exlibris/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { classificationMacros } from './classification.ts';
+import { classificationMacros, themaSql } from './classification.ts';
 import { sqlString } from './sql.ts';
 
 let instance: DuckDBInstance;
@@ -88,6 +88,8 @@ const SUBJECTS = [
   'fiction, historical, general',
   'fiction, war & military',
   'fiction, general',
+  'comics & graphic novels, manga, general',
+  'comics & graphic novels, general',
   'france, fiction',
   'american fiction',
   'juvenile fiction, animals',
@@ -137,6 +139,10 @@ describe('classification macros', () => {
       '398.21',
       '741.5944',
       '741.6',
+      '741.5952',
+      '741.59493',
+      '741.5973',
+      '741.59',
       '930.1',
       'FIC',
       'E',
@@ -148,7 +154,10 @@ describe('classification macros', () => {
     expect(expected.slice(0, 1000).filter((code) => code === null)).toEqual([]);
     expect(themaFromDewey('843.914')).toBe('FB');
     expect(themaFromDewey('841')).toBe('DC');
-    expect(themaFromDewey('741.5944')).toBe('XA');
+    expect(themaFromDewey('741.5944')).toBe('XAD');
+    expect(themaFromDewey('741.5952')).toBe('XAM');
+    expect(themaFromDewey('741.5973')).toBe('XAK');
+    expect(themaFromDewey('741.5')).toBe('XA');
     expect(themaFromDewey('944.04')).toBe('NH');
   });
 
@@ -182,7 +191,7 @@ describe('classification macros', () => {
     expect(themaFromSubject('Large type books')).toBeNull();
   });
 
-  it('thema_categories is themaCategories', async () => {
+  it('themaSql is themaCategories', async () => {
     const cases: { dewey: string | null; lcc: string | null; subjects: string[] | null }[] = [
       // A crime novel: the genre replaces the Dewey's plain "fiction".
       { dewey: '843.914', lcc: 'PQ2603', subjects: ['Fiction', 'Detective and mystery stories'] },
@@ -220,7 +229,16 @@ describe('classification macros', () => {
       { dewey: null, lcc: null, subjects: ['  FICTION ', 'Large type books'] },
       { dewey: null, lcc: null, subjects: ['In library'] },
       { dewey: null, lcc: null, subjects: null },
+      // Comics: the most precise code only, whichever signal gives it.
       { dewey: '741.5944', lcc: null, subjects: ['Comic books, strips', 'Humor'] },
+      { dewey: '741.5', lcc: 'PN6790', subjects: ['Manga', 'Comic books, strips', 'Fantasy'] },
+      { dewey: null, lcc: 'PN6747', subjects: ['Graphic novels'] },
+      { dewey: '741.5952', lcc: null, subjects: null },
+      { dewey: null, lcc: null, subjects: ['Comics & graphic novels, manga, general', 'Comics'] },
+      // A novel whose work groups a comic or manga adaptation stays a novel.
+      { dewey: '843.912', lcc: 'PQ2631', subjects: ['Comic books, strips', 'Fiction'] },
+      { dewey: '823.912', lcc: null, subjects: ['Manga', 'Detective and mystery stories'] },
+      { dewey: '813.3', lcc: 'PS1868', subjects: ['Manga'] },
     ];
     const values = cases.map(
       (c, i) =>
@@ -229,7 +247,10 @@ describe('classification macros', () => {
         }::VARCHAR[], ${i})`,
     );
     const reader = await connection.runAndReadAll(
-      `SELECT thema_categories(d, l, s) FROM (VALUES ${values.join(', ')}) AS t(d, l, s, i) ORDER BY i`,
+      `SELECT thema FROM (${themaSql(
+        `(SELECT i, d AS dewey, l AS lcc, thema_subject_codes(s) AS codes
+          FROM (VALUES ${values.join(', ')}) AS t(d, l, s, i))`,
+      )}) ORDER BY i`,
     );
     const expected = cases.map((c) => themaCategories(c));
     expect(reader.getRowsJS().map((row) => row[0])).toEqual(expected);
@@ -247,7 +268,14 @@ describe('classification macros', () => {
       ['FB'],
       [],
       [],
-      ['XA'],
+      ['XAD'],
+      ['FM', 'XAM'],
+      ['XAB'],
+      ['XAM'],
+      ['XAM'],
+      ['FB'],
+      ['FF'],
+      ['FB'],
     ]);
   });
 });
