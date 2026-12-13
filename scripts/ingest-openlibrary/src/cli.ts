@@ -8,6 +8,7 @@ import { parseCliArgs, USAGE } from './args.ts';
 import { meiliConfigFromEnv } from './meili.ts';
 import { resolvePaths } from './paths.ts';
 import { push } from './push.ts';
+import { refresh } from './refresh.ts';
 import { setup } from './setup.ts';
 
 async function main(argv: readonly string[]): Promise<void> {
@@ -29,7 +30,7 @@ async function main(argv: readonly string[]): Promise<void> {
     dataDir ? path.resolve(process.env.INIT_CWD ?? process.cwd(), dataDir) : null,
   );
   // Checked before a multi-hour download or build, not after.
-  const meili = ['setup', 'push', 'all', 'bnf-push'].includes(command)
+  const meili = ['setup', 'push', 'all', 'bnf-push', 'refresh'].includes(command)
     ? meiliConfigFromEnv()
     : null;
 
@@ -58,6 +59,21 @@ async function main(argv: readonly string[]): Promise<void> {
       language: options.language,
       batchSize: options.batchSize,
       maxPending: options.maxPending,
+      fields: options.fields,
+    });
+  }
+  if (meili && command === 'refresh') {
+    await refresh(meili, paths, {
+      index: options.index,
+      skipDownload: options.skipDownload,
+      dryRun: options.dryRun,
+      baseline: options.baseline,
+      full: options.full,
+      allowDeletes: options.allowDeletes,
+      batchSize: options.batchSize,
+      maxPending: options.maxPending,
+      memoryLimit: options.memoryLimit,
+      threads: options.threads,
     });
   }
 }

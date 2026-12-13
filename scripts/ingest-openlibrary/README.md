@@ -24,6 +24,7 @@ and `MEILI_ADMIN_KEY` come from the root `.env`.
 | `setup [--index exlibris_editions]`                                                    | Creates the catalogue index and `exlibris_library` (primary key `id`) if missing, applies `BOOKS_SETTINGS` and `LIBRARY_SETTINGS` (only what differs), creates or reuses the backend key and the tenant-token parent key, deletes the Phase 0 app search key, prints the URL and the key values.                                                                                                                                                                                                              | Idempotent.                                                                                                                          |
 | `push [--index exlibris_editions] [--limit N] [--batch-size 10000] [--max-pending 64]` | Streams the parquet file in order and adds the documents in batches (also cut at 20 MB, below Meilisearch Cloud's request size limit). While Meilisearch indexes, the command keeps up to `--max-pending` batches waiting in its queue, so its auto-batching merges them into one large indexing batch each time; every task must end `succeeded`, otherwise the command stops with Meilisearch's error. The first batch is validated document by document against `BookDocSchema`, then one document in 500. | Checkpoint below.                                                                                                                    |
 | `all`                                                                                  | `download`, `build`, `setup`, `push` (all options apply).                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Each part does.                                                                                                                      |
+| `refresh [--dry-run\|--baseline\|--full] [--skip-download] [--allow-deletes]`          | Everything a monthly update needs, then sends only the new and changed documents and deletes those that are gone (see Monthly refresh).                                                                                                                                                                                                                                                                                                                                                                       | Each step does; the push has its own checkpoint.                                                                                     |
 
 `--data-dir <path>` (or `OL_DATA_DIR`) replaces `<repo>/data` everywhere, e.g. to build from samples.
 
@@ -82,6 +83,12 @@ parquet or another instance or index starts from zero. Documents are keyed by wo
 additions replace, so resending a batch that was enqueued but not confirmed is harmless.
 `--limit N` pushes the first N rows of the file, i.e. the N most-edited works, and can be raised
 later to continue.
+
+`--fields thema,dewey,lcc` refreshes derived fields without resending whole documents: each line
+holds `key` and those fields, sent as a partial update (`PUT /documents`, the other fields stay),
+and only the rows where one of them has a value are sent. A partial update creates a document
+whose key is missing, with only these fields: use it on an index that already holds the same
+keys. It has its own checkpoint (the field list is part of the key).
 
 ## Durations and disk use
 
@@ -164,8 +171,10 @@ pnpm ingest bnf-push       # same options as push
   `bnf-build` must run again to use the names.
 - Output: `data/build/bnf-editions.parquet`, documents shaped like the catalogue's: key `BNF` +
   ARK name of the record, `edition_id` null. In an Open Library work, the work's authors,
-  popularity and best cover; in a BnF work, the work's fullest list of authors, no cover, and the
-  popularity of an Open Library work with as many editions.
+  popularity, best cover and categories (`thema`, `dewey`, `lcc`); in a BnF work, the work's
+  fullest list of authors, no cover, the popularity of an Open Library work with as many editions,
+  and no category: the editions dump has no Dewey, only RAMEAU subjects (French headings the
+  Thema tables do not read).
 - `bnf-push` sends `bnf-editions.parquet` with the same checkpoint file as `push`. A rebuilt file
   is sent whole again: documents are replaced by key.
 
@@ -187,6 +196,39 @@ instance 21 min.
 | in an Open Library work             | 198,018 (133,988 works, 203,388 ISBNs)       |
 | in a work only the BnF describes    | 1,707,871 (1,530,209 works, 1,754,796 ISBNs) |
 | of which without an author name     | 264,713 (the record names no author)         |
+
+## Monthly refresh
+
+```sh
+pnpm ingest:cloud refresh --dry-run   # what would change, nothing sent
+pnpm ingest:cloud refresh             # download, rebuild, send the difference
+```
+
+`refresh` chains everything a new month needs: `download` (Open Library), `bnf-download`,
+`build`, `bnf-build`, `bnf-authors` (only the authors not asked yet) and a second `bnf-build` when
+it found names. Every step skips what is already up to date, so a rerun after a failure is cheap.
+
+It then compares the documents (`editions.parquet` then `bnf-editions.parquet`) with the
+**reference** of the target, `data/build/refresh-<hash of URL and index>.parquet`: the key and an
+MD5 of every document last sent there. New and changed documents are sent whole (`push`, its own
+checkpoint `refresh-<…>-push.json`), keys that disappeared are deleted, and only then is the
+reference replaced. A rerun with the same documents reuses the plan and resumes the push: the plan
+is keyed by a fingerprint of the content, not by file dates.
+
+Guards, all before anything is sent:
+
+- duplicate keys, or a key or work id that `BOOK_KEY_REGEX` / `WORK_ID_REGEX` reject, stop the
+  run. A new id form needs an app build first, installed before the documents go online;
+- deleting more than 2% of the reference stops the run unless `--allow-deletes`;
+- without a reference the run stops: `--baseline` records the current documents as what the index
+  already holds (nothing sent), `--full` sends everything.
+
+Other options: `--skip-download` (rebuild from the dumps on disk), `--index`, `--batch-size`,
+`--max-pending`, `--memory-limit`, `--threads`. Old dumps stay in `data/openlibrary/` (17.6 GB a
+month): delete the previous month's files once a refresh has succeeded.
+
+Measured on 2026-12-13 against a throwaway local index, with the real data: hashing the
+53,509,168 documents and planning take about a minute and a half when the dumps have not changed.
 
 ## Tests
 

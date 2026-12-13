@@ -24,6 +24,9 @@ export const BOOKS_DISTINCT = 'id';
  */
 export const WORK_ID_REGEX = /^(OL\d+W|BNF[0-9a-f]{16}W)$/;
 
+/** Key of a catalogue document: see `BookDocSchema.key`. */
+export const BOOK_KEY_REGEX = /^(OL\d+[MW]|BNFcb[0-9a-z]+)$/;
+
 /**
  * An edition in the catalogue index. This is the contract between the ingestion script, the
  * Edge Functions and the app: change it here first.
@@ -33,7 +36,7 @@ export const BookDocSchema = z.object({
    * Document key: the edition id (`OL123M`), the work id for a work without editions, or `BNF` +
    * the ARK name of a BnF record (`BNFcb34567890x`) for an edition Open Library does not have.
    */
-  key: z.string().regex(/^(OL\d+[MW]|BNFcb[0-9a-z]+)$/),
+  key: z.string().regex(BOOK_KEY_REGEX),
   /** The work (`WORK_ID_REGEX`), e.g. `OL45883W`. Reads and reviews attach to it. */
   id: z.string().regex(WORK_ID_REGEX),
   edition_id: z

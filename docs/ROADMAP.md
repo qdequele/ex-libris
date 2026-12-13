@@ -488,9 +488,36 @@ décisions prises en route et les points à trancher.
   juste titre.
 - Limites connues : les genres viennent des sujets Open Library, parfois faux (_Marelle_ classé
   thriller, _L'Attrape-cœurs_ fiction jeunesse) ; les sujets des éditions ne sont pas lus.
-- Reste : reconstruire et recharger l'index en ligne, récupérer les classifications de la BnF,
-  porter la catégorie dans la bibliothèque (`exlibris_library`, base Supabase) et l'afficher dans
-  l'app avec ses libellés français.
+- Reconstruit le 2026-12-13 (8 min 09, mêmes 51 603 279 fiches) : 25 345 113 fiches ont un code
+  Thema, 25 352 649 ont une catégorie, une Dewey ou une cote. « Le Petit Prince » : `FM`, `FN`,
+  Dewey 843.912.
+- Fiches BnF : une édition rattachée à une œuvre Open Library prend les catégories de l'œuvre
+  (130 660 éditions sur 198 018). Les œuvres que seule la BnF décrit n'en ont pas : le dump des
+  éditions ne porte aucune Dewey, seulement des sujets RAMEAU (vedettes françaises que les tables
+  Thema ne lisent pas). Pistes : la Dewey des notices (zone 676) par l'API SRU du catalogue,
+  environ 6 h pour 1,7 M notices au rythme de `bnf-authors`, ou une table RAMEAU → Thema.
+- Rechargement en ligne sans renvoyer les fiches entières : `push --fields thema,dewey,lcc` envoie
+  la clé et ces trois champs en mise à jour partielle, pour les seules fiches qui en ont un.
+  @@ONLINE@@
+- Reste : porter la catégorie dans la bibliothèque (`exlibris_library`, base Supabase) et
+  l'afficher dans l'app avec ses libellés français.
+
+## Mise à jour du catalogue (demandée le 2026-12-13)
+
+- `pnpm ingest:cloud refresh` enchaîne tout ce qu'un mois demande : dumps Open Library et BnF,
+  reconstruction, noms d'auteurs manquants. Il compare ensuite les fiches avec la « référence » de
+  l'index (clé + empreinte de chaque fiche envoyée), n'envoie que les nouvelles et les modifiées,
+  supprime les disparues, puis remplace la référence. Il reprend où il s'est arrêté.
+- Garde-fous avant tout envoi : clés en double, clé ou identifiant d'œuvre refusé par l'app (une
+  nouvelle forme d'identifiant exige d'abord une build installée), plus de 2 % de suppressions.
+  `--dry-run` montre ce qui changerait.
+- Testé le 2026-12-13 sur un index local jetable avec les vraies données : plan exact (500
+  nouvelles, 1 000 modifiées, 30 disparues simulées), envoi, suppressions, puis plus rien à
+  envoyer au second passage. Calcul des empreintes et plan : 1 min 30 environ.
+- Reste : poser la référence de l'index en ligne (après l'envoi des catégories, en vérifiant un
+  échantillon de fiches), puis lancer `refresh` chaque mois (tâche planifiée sur le Mac, à
+  décider) ; ajouter les autres sources gratuites (plan du 2026-12-13 : Dewey BnF par SRU, DNB,
+  Bibliothèque nationale suisse, Library of Congress selon licence, SUDOC à la demande).
 
 ## Questions ouvertes
 

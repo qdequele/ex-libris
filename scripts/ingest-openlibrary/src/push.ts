@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DuckDBInstance } from '@duckdb/node-api';
+import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 import { BOOKS_PRIMARY_KEY, BookDocSchema, type BookDoc } from '@exlibris/shared';
 import type { Meilisearch } from 'meilisearch';
 import { fileIdentity } from './build.ts';
@@ -25,6 +25,8 @@ export interface PushOptions {
   batchSize: number;
   /** Batches kept waiting in Meilisearch's queue while it indexes. */
   maxPending: number;
+  /** Only these fields (and the key), as a partial update, for the documents where one has a value. */
+  fields: string[] | null;
 }
 
 /** After the first batch, one document in this many is validated against `BookDocSchema`. */
@@ -35,33 +37,40 @@ const VALIDATION_SAMPLE_EVERY = 500;
  */
 const MAX_BATCH_BYTES = 20 * 1024 * 1024;
 
-export function validateDocument(row: unknown): BookDoc {
-  const result = BookDocSchema.safeParse(row);
+export function validateDocument(row: unknown, fields: readonly string[] | null = null): BookDoc {
+  const mask = Object.fromEntries([BOOKS_PRIMARY_KEY, ...(fields ?? [])].map((f) => [f, true]));
+  const schema = fields
+    ? BookDocSchema.pick(mask as { [K in keyof BookDoc]?: true })
+    : BookDocSchema;
+  const result = schema.safeParse(row);
   if (!result.success) {
     const id = (row as { key?: unknown }).key;
     throw new Error(
       `Document ${String(id)} does not match BookDocSchema:\n${JSON.stringify(result.error.issues, null, 2)}`,
     );
   }
-  return result.data;
+  return result.data as BookDoc;
 }
 
 /**
- * Enqueues documents (NDJSON lines) and returns the tasks created, in order. Meilisearch Cloud
- * sometimes answers 413 even below its size limit: the batch is then split in two halves.
+ * Enqueues documents (NDJSON lines) and returns the tasks created, in order. A partial update
+ * keeps the fields a line leaves out. Meilisearch Cloud sometimes answers 413 even below its size
+ * limit: the batch is then split in two halves.
  */
 async function enqueue(
   client: Meilisearch,
   index: string,
   lines: string[],
+  partial: boolean,
 ): Promise<{ taskUid: number; count: number }[]> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const task = await client
-        .index(index)
-        .addDocumentsFromString(lines.join('\n'), 'application/x-ndjson', {
-          primaryKey: BOOKS_PRIMARY_KEY,
-        });
+      const documents = client.index(index);
+      const body = lines.join('\n');
+      const settings = { primaryKey: BOOKS_PRIMARY_KEY };
+      const task = partial
+        ? await documents.updateDocumentsFromString(body, 'application/x-ndjson', settings)
+        : await documents.addDocumentsFromString(body, 'application/x-ndjson', settings);
       return [{ taskUid: task.taskUid, count: lines.length }];
     } catch (error) {
       if (isPayloadTooLarge(error) && lines.length > 1) {
@@ -69,8 +78,8 @@ async function enqueue(
         await sleep(10_000);
         const half = Math.ceil(lines.length / 2);
         return [
-          ...(await enqueue(client, index, lines.slice(0, half))),
-          ...(await enqueue(client, index, lines.slice(half))),
+          ...(await enqueue(client, index, lines.slice(0, half), partial)),
+          ...(await enqueue(client, index, lines.slice(half), partial)),
         ];
       }
       if (!isTransient(error) || attempt >= 10) throw error;
@@ -110,6 +119,25 @@ async function isFinished(client: Meilisearch, taskUid: number): Promise<boolean
   }
 }
 
+/** SQL condition: one of these columns has a value (a non-empty list, a non-null scalar). */
+async function hasValueSql(
+  connection: DuckDBConnection,
+  parquet: string,
+  fields: readonly string[],
+): Promise<string> {
+  const types = new Map(
+    (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${parquet}`))
+      .getRowObjectsJS()
+      .map((row) => [String(row.column_name), String(row.column_type)]),
+  );
+  const tests = fields.map((name) => {
+    const type = types.get(name);
+    if (type === undefined) throw new Error(`Column "${name}" is not in ${parquet}`);
+    return type.endsWith('[]') ? `len("${name}") > 0` : `"${name}" IS NOT NULL`;
+  });
+  return `(${tests.join(' OR ')})`;
+}
+
 export async function push(config: MeiliConfig, paths: Paths, options: PushOptions): Promise<void> {
   if (!existsSync(paths.parquet))
     throw new Error(`${paths.parquet} not found: run \`pnpm ingest build\` first`);
@@ -129,15 +157,21 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     options.index,
     fileIdentity(paths.parquet),
     options.language,
+    options.fields,
   );
   const state = readPushState(paths.pushState);
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
   try {
     const parquet = `read_parquet(${sqlString(paths.parquet)})`;
-    const where = options.language
-      ? `WHERE list_contains(languages, ${sqlString(options.language)})`
-      : '';
+    const conditions = [
+      ...(options.language ? [`list_contains(languages, ${sqlString(options.language)})`] : []),
+      ...(options.fields ? [await hasValueSql(connection, parquet, options.fields)] : []),
+    ];
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const columns = options.fields
+      ? [BOOKS_PRIMARY_KEY, ...options.fields].map((name) => `"${name}"`).join(', ')
+      : '*';
     const total = Number(
       (
         await connection.runAndReadAll(`SELECT count(*) FROM ${parquet} ${where}`)
@@ -149,7 +183,7 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
       limit: options.limit,
     });
     console.log(
-      `Pushing to ${config.url}, index "${options.index}"${options.language ? `, language ${options.language}` : ''}: documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
+      `Pushing to ${config.url}, index "${options.index}"${options.language ? `, language ${options.language}` : ''}${options.fields ? `, fields ${options.fields.join(', ')} (partial update)` : ''}: documents ${formatCount(start)}..${formatCount(end)} of ${formatCount(total)}`,
     );
     if (start >= end) {
       console.log('Nothing to push: every requested document is already confirmed.');
@@ -182,7 +216,7 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
 
     const send = async () => {
       if (batch.length === 0) return;
-      for (const task of await enqueue(client, options.index, batch)) {
+      for (const task of await enqueue(client, options.index, batch, options.fields !== null)) {
         offset += task.count;
         pending.push({ taskUid: task.taskUid, end: offset });
       }
@@ -209,12 +243,13 @@ export async function push(config: MeiliConfig, paths: Paths, options: PushOptio
     // The parquet file is sorted by editions_count DESC, id: OFFSET/LIMIT select the same
     // documents on every run (insertion order is preserved by default, a filter keeps it).
     const result = await connection.stream(
-      `SELECT * FROM ${parquet} ${where} LIMIT ${end - start} OFFSET ${start}`,
+      `SELECT ${columns} FROM ${parquet} ${where} LIMIT ${end - start} OFFSET ${start}`,
     );
     let seen = 0;
     for await (const rows of result.yieldRowObjectJs()) {
       for (const row of rows) {
-        if (firstBatch || seen % VALIDATION_SAMPLE_EVERY === 0) validateDocument(row);
+        if (firstBatch || seen % VALIDATION_SAMPLE_EVERY === 0)
+          validateDocument(row, options.fields);
         seen++;
         const json = JSON.stringify(row);
         batch.push(json);

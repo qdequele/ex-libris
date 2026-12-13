@@ -11,17 +11,19 @@ export interface PushCheckpoint {
 export type PushState = Record<string, PushCheckpoint>;
 
 /**
- * A rebuilt parquet (new size or mtime), another instance/index or another language filter
- * starts from zero: a filtered push counts its own rows.
+ * A rebuilt parquet (new size or mtime), another instance/index, another language filter or
+ * another set of fields starts from zero: a filtered push counts its own rows.
  */
 export function checkpointKey(
   url: string,
   index: string,
   parquet: FileIdentity,
   language: string | null = null,
+  fields: readonly string[] | null = null,
 ): string {
   const base = `${url.replace(/\/+$/, '')}|${index}|parquet:${parquet.size}:${parquet.mtimeMs}`;
-  return language ? `${base}|lang:${language}` : base;
+  const withLanguage = language ? `${base}|lang:${language}` : base;
+  return fields ? `${withLanguage}|fields:${fields.join(',')}` : withLanguage;
 }
 
 export function readPushState(file: string): PushState {
