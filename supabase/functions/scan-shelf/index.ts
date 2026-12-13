@@ -4,6 +4,7 @@ import { requireEnv } from '../_shared/env.ts';
 import { serveFunction } from '../_shared/http.ts';
 import { MeiliClient } from '../_shared/meili.ts';
 import { meiliCatalogue } from '../_shared/scan/pipeline.ts';
+import { resolveModelFromEnv } from '../_shared/scan/resolve.ts';
 import { createVisionProvider } from '../_shared/vision/index.ts';
 import { createScanShelfHandler } from './handler.ts';
 
@@ -32,6 +33,10 @@ Deno.serve(
       catalogue: meiliCatalogue(
         new MeiliClient({ url: env.MEILI_URL, apiKey: env.MEILI_TENANT_PARENT_KEY, fetch }),
       ),
+      resolve: (() => {
+        const config = resolveModelFromEnv((name) => Deno.env.get(name));
+        return config ? { ...config, fetch } : null;
+      })(),
       waitUntil: (promise) => {
         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(promise);
         else void promise;

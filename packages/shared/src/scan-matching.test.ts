@@ -3,6 +3,7 @@ import {
   DEFAULT_MATCH_THRESHOLDS,
   buildMatchQueries,
   classifyMatch,
+  readWellOutsideCatalogue,
   type CatalogueHit,
 } from './scan-matching.ts';
 
@@ -98,6 +99,31 @@ describe('classifyMatch', () => {
     expect(result).toMatchObject({ status: 'matched', workId: main.id });
   });
 
+  it('matches a work whose catalogue author is in another script or missing', () => {
+    const right = hit('Vagabond 22', ['井上雄彦'], 1);
+    const result = classifyMatch({ title: 'VAGABOND 22', author: 'TAKEHIKO INOUE' }, [
+      hit('Vagabond 2', ['井上雄彦'], 1),
+      right,
+      hit('Vagabond 23', ['井上雄彦'], 1),
+    ]);
+    expect(result).toMatchObject({ status: 'matched', workId: right.id });
+    const alone = hit("L'Université de Rebibbia", [], 1);
+    expect(
+      classifyMatch({ title: "L'Université de Rebibbia", author: 'Goliarda Sapienza' }, [alone]),
+    ).toMatchObject({ status: 'matched', workId: alone.id });
+  });
+
+  it('takes an entry without author as a duplicate of the same title', () => {
+    const main = hit('Méditer, jour après jour', ['Christophe André'], 1, { editions_count: 12 });
+    const bare = hit('MEDITER JOUR APRES JOUR', [], 1, { editions_count: 1 });
+    expect(
+      classifyMatch({ title: 'Méditer, jour après jour', author: 'Christophe André' }, [
+        bare,
+        main,
+      ]),
+    ).toMatchObject({ status: 'matched', workId: main.id });
+  });
+
   it('is ambiguous for a generic title without author', () => {
     const result = classifyMatch({ title: 'Poèmes', author: null }, [
       hit('Poèmes', ['Jean Genet'], 1),
@@ -143,5 +169,33 @@ describe('classifyMatch', () => {
     expect(
       classifyMatch(book, [work], { ...DEFAULT_MATCH_THRESHOLDS, minRankingScore: 0.7 }),
     ).toMatchObject({ status: 'ambiguous', reason: 'ranking score' });
+  });
+});
+
+describe('readWellOutsideCatalogue', () => {
+  const item = (
+    raw_title: string | null,
+    confidence: number | null,
+    match_status = 'not_found',
+  ) => ({
+    match_status: match_status as 'not_found' | 'matched' | 'ambiguous',
+    raw_title,
+    confidence,
+    unreadable: false,
+  });
+
+  it('keeps complete titles read confidently, only when not found', () => {
+    expect(readWellOutsideCatalogue(item("L'Attrape-cœurs", 0.95))).toBe(true);
+    expect(readWellOutsideCatalogue(item("L'Attrape-cœurs", 0.95, 'ambiguous'))).toBe(false);
+    expect(readWellOutsideCatalogue(item("L'Attrape-cœurs", 0.6))).toBe(false);
+    expect(readWellOutsideCatalogue(item("L'Attrape-cœurs", null))).toBe(false);
+  });
+
+  it('leaves out cut and tiny titles', () => {
+    expect(readWellOutsideCatalogue(item('...ande Ro...', 0.9))).toBe(false);
+    expect(readWellOutsideCatalogue(item('Dans Berlin en…', 0.9))).toBe(false);
+    expect(readWellOutsideCatalogue(item('SE', 0.9))).toBe(false);
+    expect(readWellOutsideCatalogue(item(null, 0.9))).toBe(false);
+    expect(readWellOutsideCatalogue({ ...item('Rouages', 0.9), unreadable: true })).toBe(false);
   });
 });

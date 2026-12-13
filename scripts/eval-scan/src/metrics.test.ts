@@ -47,6 +47,16 @@ describe('isSameBook', () => {
       true,
     );
   });
+
+  it('accepts another title of the book (original, translation)', () => {
+    const book = {
+      title: "L'Attrape-cœurs",
+      author: 'J. D. Salinger',
+      otherTitles: ['The Catcher in the Rye'],
+    };
+    expect(isSameBook(book, work('The Catcher in the Rye', ['J. D. Salinger']))).toBe(true);
+    expect(isSameBook(book, work('The Catcher in the Rye', ['Someone Else']))).toBe(false);
+  });
 });
 
 describe('scorePhoto', () => {
@@ -71,7 +81,7 @@ describe('scorePhoto', () => {
       found: 2,
     });
     expect(metrics.missed).toEqual(["L'Étranger", 'Carnets de famille']);
-    expect(metrics.wrong).toEqual([{ read: 'x', matched: 'La Peste' }]);
+    expect(metrics.wrong).toMatchObject([{ read: 'x', matched: 'La Peste' }]);
   });
 
   it('sums photos into recall and precision', () => {
@@ -98,5 +108,30 @@ describe('scorePhoto', () => {
     expect(total.recall).toBeCloseTo(1 / 4);
     expect(total.recallInCatalogue).toBeCloseTo(1 / 3);
     expect(total.autoMatched).toBeCloseTo(1 / 4);
+  });
+});
+
+describe('personal books read outside the catalogue', () => {
+  const reading = (rawTitle: string, confidence: number): PredictedBook => ({
+    rawTitle,
+    rawAuthor: null,
+    status: 'not_found',
+    unreadable: false,
+    confidence,
+    candidates: [],
+  });
+
+  it('credits a clear reading of a book the catalogue lacks, not a vague or foreign one', () => {
+    const metrics = scorePhoto(
+      [{ title: "L'Attrape-cœurs" }, { title: 'La Nuit des temps' }],
+      [reading("L'Attrape-cœurs", 0.95), reading('GRAND FORMAT', 0.8), reading('La Nuit des', 0.4)],
+      [false, false],
+    );
+    expect(metrics).toMatchObject({ personal: 2, personalCorrect: 1, found: 1 });
+    expect(metrics.wrongPersonal).toEqual(['GRAND FORMAT']);
+    const total = totals([metrics]);
+    expect(total.settled).toBe(0.5);
+    expect(total.personalPrecision).toBe(0.5);
+    expect(total.autoMatched).toBe(0);
   });
 });

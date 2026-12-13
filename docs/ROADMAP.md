@@ -391,6 +391,34 @@ décisions prises en route et les points à trancher.
 - Build 7 (couvertures générées, carte de suggestion) envoyé sur TestFlight le 2026-12-13.
 - Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue.
 
+## Scans rejoués pour mesurer le scan (demandé le 2026-12-13)
+
+- Chaque scan de bibliothèque est gardé pour être rejoué : `pnpm eval:scan --pull-scans` copie les
+  scans du projet distant (photos, texte lu par l'iPhone, lectures, candidats, choix de
+  l'utilisateur) dans `eval/scans/`, hors de git (le dépôt est public). Rien ne supprime les photos
+  du bucket `scans`.
+- Objectif de l'utilisateur : 90 à 95 % des livres réglés du premier coup. Le scan de toute sa
+  bibliothèque (28 photos, 276 livres) en réglait 38 %.
+- Rapprochement corrigé (auteurs absents ou dans une autre écriture, numéros de tome, doublons sans
+  auteur, mentions entre parenthèses) : 62,7 % ajoutés sans question, justesse 98,3 %, mesurés sur
+  des listes provisoires d'Opus 5.5 à relire. Déployé le 2026-12-13 (`scan-shelf` et
+  `refresh-catalogue` l'utilisent).
+- Un modèle dans la boucle pour les livres incertains (`--resolve`) monte à 65 % avec Sonnet 5.5,
+  68,5 % avec Opus 5.5. Pas encore branché dans `scan-shelf`.
+- Le plafond est le catalogue : un tiers des livres de l'utilisateur n'est pas dans Open Library.
+  Détail et chiffres dans `docs/SCAN-CALIBRATION.md`.
+- Décidé le 2026-12-13 : une tranche absente du catalogue mais bien lue (confiance ≥ 0,8, titre
+  complet) est ajoutée d'office comme livre personnel, dans la section « Hors catalogue » de la
+  revue, cochée par défaut. 73,2 % des livres réglés sans question avec le rapprochement seul ; 83 %
+  si le modèle dans la boucle (Opus 5.5) est branché et que ses « aucun » bien lus deviennent aussi
+  des livres personnels. Côté app seulement : rien à déployer pour cette partie.
+- Le modèle dans la boucle est branché dans `scan-shelf` (2026-12-13, `RESOLVE_MODEL`, Opus 5.5 par
+  défaut) : ses « aucun » deviennent des livres non trouvés, ajoutés comme livres personnels s'ils
+  sont bien lus (83 % mesurés). Déployé le 2026-12-13 (`scan-shelf` version 6, Opus 5.5 par défaut).
+- Avec les œuvres de la BnF (mesuré avant leur envoi, `EVAL_EXTRA_MEILI_URL`) : 234 livres sur 276
+  au catalogue au lieu de 186 ; 82,2 % réglés sans question avec le rapprochement seul, environ
+  89 % avec Opus dans la boucle une fois corrigées les erreurs de la liste provisoire.
+
 ## Éditions de la BnF (demandé le 2026-12-13)
 
 - Source : dumps RDF de data.bnf.fr (Licence Ouverte, mention de la source obligatoire), fichiers

@@ -159,6 +159,15 @@ export default function ScanReviewScreen() {
       });
       add(sections.toClarify, 'open');
     }
+    if (sections.outsideCatalogue.length > 0) {
+      list.push({
+        kind: 'section',
+        key: 'outside-catalogue',
+        title: strings.review.outsideCatalogue,
+        hint: strings.review.outsideCatalogueHint,
+      });
+      add(sections.outsideCatalogue, 'check');
+    }
     if (sections.notFound.length > 0) {
       const titles = sections.notFound
         .map((entry) => entry.item.raw_title)

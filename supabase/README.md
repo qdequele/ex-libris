@@ -374,6 +374,13 @@ the fallback model is tried. Prompt: `_shared/vision/prompt.ts`.
 | `VISION_MODEL`          | `anthropic/claude-sonnet-5-5`           |
 | `VISION_FALLBACK_MODEL` | `openai/gpt-5.5`                        |
 | `VISION_TIMEOUT_MS`     | `60000` (per call)                      |
+| `RESOLVE_MODEL`         | `anthropic/claude-opus-5-5` (`off`)     |
+
+After the matching, `scan-shelf` sends the books it left ambiguous or not found to a text model
+(the model in the loop, `_shared/scan/resolve.ts`, same key and base URL): it may run other
+searches, then picks the work, or none. Sure picks are added without a question; "none" makes the
+book not found, and a clearly read one is then added as a personal book by the app. A failure of
+that step keeps the matching as it was. Off with the fixture provider, or `RESOLVE_MODEL=off`.
 
 The functions search the catalogue with `MEILI_TENANT_PARENT_KEY` (the backend key has no
 `search` action). Changing `functions/.env` needs `supabase stop && supabase start`.

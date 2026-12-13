@@ -33,6 +33,9 @@ export function photoLine(photo: PreparedPhoto, m: PhotoMetrics): string[] {
   for (const wrong of m.wrong) {
     lines.push(`  WRONG match: read "${wrong.read}" -> "${wrong.matched}"`);
   }
+  for (const title of m.wrongPersonal) {
+    lines.push(`  personal book that is no book of the photo: "${title}"`);
+  }
   return lines;
 }
 
@@ -46,7 +49,9 @@ export function totalsLines(total: Totals, photos: readonly PreparedPhoto[]): st
       `(target ${pct(TARGET_RECALL)}: ${mark(total.recall >= TARGET_RECALL)})`,
     `precision of matched ${pct(total.precision)} (target ${pct(TARGET_PRECISION)}: ` +
       `${mark(total.precision >= TARGET_PRECISION)})`,
-    `added with no choice to make: ${pct(total.autoMatched)} of the books`,
+    `added with no choice to make: ${pct(total.autoMatched)} of the books from the catalogue, ` +
+      `${pct(total.settled)} with the ${total.personal} personal books read outside it ` +
+      `(${pct(total.personalPrecision)} of them real books of the photo)`,
     `${total.annotated} books annotated (${total.annotatedInCatalogue} in the catalogue), ` +
       `${total.detected} detected, ${total.matched} matched, ${total.ambiguous} ambiguous, ` +
       `${total.notFound} not found, ${total.unreadable} unreadable`,

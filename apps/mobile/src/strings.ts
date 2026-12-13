@@ -423,6 +423,9 @@ export const strings = {
     ownedHint: 'Décochés par défaut : coche-les si tu as un autre exemplaire.',
     toClarify: 'À préciser',
     toClarifyHint: 'Choisis le bon livre, corrige le texte ou ignore-le.',
+    outsideCatalogue: 'Hors catalogue',
+    outsideCatalogueHint:
+      'Bien lus mais absents du catalogue : ajoutés comme livres personnels. Décoche ceux qui n’en sont pas.',
     notFound: 'Non trouvés',
     notFoundMessage: (titles: string) => `Je n’ai pas trouvé : ${titles}.`,
     notFoundHint: 'Enregistre-les hors catalogue, corrige-les ou ignore-les.',

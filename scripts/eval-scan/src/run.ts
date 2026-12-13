@@ -1,10 +1,14 @@
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import {
   DEFAULT_MATCH_THRESHOLDS,
+  MATCH_SEARCH_LIMIT,
   buildMatchQueries,
   classifyMatch,
   type CatalogueHit,
   type DetectedBook,
   type MatchThresholds,
+  type OcrLine,
   type ScanCandidate,
 } from '@exlibris/shared';
 import { MeiliClient } from '../../../supabase/functions/_shared/meili.ts';
@@ -24,7 +28,10 @@ import { splitOf, type AnnotatedBook, type ShelfPhoto, type Split } from './anno
 import { catalogueConfig, visionApiKey, type Env } from './env.ts';
 import { appleOcr, ocrForTile } from './apple-ocr.ts';
 import { photoImages, wholePhotoImage } from './images.ts';
+import { mistralOcr } from './mistral-ocr.ts';
 import { isSameBook, scorePhoto, type PhotoMetrics, type PredictedBook } from './metrics.ts';
+import type { ScanPhotoRecord } from './pull.ts';
+import type { Resolutions } from './resolve.ts';
 import { RecordingVision, ReplayVision, fileSha256 } from './vision-cache.ts';
 
 export type CacheMode = 'off' | 'save' | 'replay';
@@ -39,15 +46,24 @@ export interface RunOptions {
   cacheMode: CacheMode;
   /** `tiles`: cut as the app does; `whole`: the whole photo, reduced, in one call. */
   layout: 'tiles' | 'whole';
-  /** `apple`: Apple Vision's text given to the model with each image (macOS). */
-  ocr: 'none' | 'apple';
+  /**
+   * `apple`: Apple Vision's text, read on this Mac, given to the model with each image. `phone`:
+   * the text the phone read during the real scan (`<name>.scan.json` of `--pull-scans`).
+   * `mistral`: Mistral's OCR through the AI Gateway.
+   */
+  ocr: 'none' | 'apple' | 'phone' | 'mistral';
   /** Where Apple Vision's text and its compiled tool are kept. */
   ocrCacheDir: string;
+  /**
+   * `vision`: read the photo with the model. `scan`: take what the app's scan read
+   * (`<name>.scan.json` of `--pull-scans`): only the matching runs again.
+   */
+  source?: 'vision' | 'scan';
 }
 
 /** How the photo is sent, as named in the cache and the report: `tiles`, `whole+apple-ocr`… */
 export function runVariant(options: Pick<RunOptions, 'layout' | 'ocr'>): string {
-  return `${options.layout}${options.ocr === 'apple' ? '+apple-ocr' : ''}`;
+  return `${options.layout}${options.ocr === 'none' ? '' : `+${options.ocr}-ocr`}`;
 }
 
 export interface RunContext {
@@ -56,6 +72,8 @@ export interface RunContext {
   vision: VisionProvider | null;
   catalogue: CatalogueSearch;
   catalogueLabel: string;
+  /** The AI Gateway key, for Mistral's OCR (null: none set). */
+  gatewayKey: string | null;
 }
 
 /** Resolves the model and its fallback from the options and the environment. */
@@ -79,7 +97,7 @@ export function resolveModels(
 
 export function createContext(env: Env, options: RunOptions): RunContext {
   let vision: VisionProvider | null = null;
-  if (options.cacheMode !== 'replay') {
+  if (options.cacheMode !== 'replay' && options.source !== 'scan') {
     if (options.provider === 'fixture') vision = new FixtureVision();
     else {
       const apiKey = visionApiKey(env);
@@ -101,11 +119,39 @@ export function createContext(env: Env, options: RunOptions): RunContext {
   }
   const config = catalogueConfig(env);
   const meili = new MeiliClient({ url: config.url, apiKey: config.apiKey, fetch });
+  let catalogue = meiliCatalogue(meili);
+  let catalogueLabel = config.label;
+  const extraUrl = env('EVAL_EXTRA_MEILI_URL');
+  const extraKey = env('EVAL_EXTRA_MEILI_KEY');
+  if (extraUrl && extraKey) {
+    const extra = meiliCatalogue(new MeiliClient({ url: extraUrl, apiKey: extraKey, fetch }));
+    catalogue = withBnfWorks(catalogue, extra);
+    catalogueLabel += ' + BnF works of EVAL_EXTRA_MEILI_URL';
+  }
   return {
     options,
     vision,
-    catalogue: meiliCatalogue(meili),
-    catalogueLabel: config.label,
+    catalogue,
+    catalogueLabel,
+    gatewayKey: visionApiKey(env) ?? null,
+  };
+}
+
+/**
+ * A catalogue that adds the works only the BnF describes (`BNF…W`) of another catalogue, ranked
+ * with the first one's hits by ranking score: what production will answer once they are pushed
+ * (`pnpm ingest bnf-push`), measured before.
+ */
+export function withBnfWorks(main: CatalogueSearch, extra: CatalogueSearch): CatalogueSearch {
+  return {
+    async search(queries) {
+      const [ours, theirs] = await Promise.all([main.search(queries), extra.search(queries)]);
+      return ours.map((hits, i) =>
+        [...hits, ...(theirs[i] ?? []).filter((hit) => hit.id.startsWith('BNF'))]
+          .sort((a, b) => (b._rankingScore ?? 0) - (a._rankingScore ?? 0))
+          .slice(0, MATCH_SEARCH_LIMIT),
+      );
+    },
   };
 }
 
@@ -141,10 +187,56 @@ export interface VisionRun {
   error: string | null;
 }
 
+/** The text the phone read on a photo during the real scan (`--pull-scans`). */
+export async function phoneOcr(photo: ShelfPhoto): Promise<OcrLine[]> {
+  const record = await readScanRecord(photo);
+  return Array.isArray(record.ocr_lines) ? (record.ocr_lines as OcrLine[]) : [];
+}
+
+async function readScanRecord(photo: ShelfPhoto): Promise<ScanPhotoRecord> {
+  const path = join(dirname(photo.imagePath), `${photo.name}.scan.json`);
+  try {
+    return JSON.parse(await readFile(path, 'utf8')) as ScanPhotoRecord;
+  } catch {
+    throw new Error(`${photo.name}: no ${photo.name}.scan.json (pull the scan with --pull-scans)`);
+  }
+}
+
+/** The books the app's scan read on a photo (`--pull-scans`). */
+export async function scanReadings(photo: ShelfPhoto): Promise<VisionRun> {
+  const record = await readScanRecord(photo);
+  // Every book read on this photo, the ones also seen on a neighbouring photo included: the
+  // annotation lists every book on the photo.
+  const detections: DetectedBook[] = record.items.map((item) => ({
+    title: item.unreadable ? null : item.raw_title,
+    author: item.raw_author,
+    confidence: item.confidence ?? 0,
+    bbox: (item.bbox as DetectedBook['bbox']) ?? null,
+    notes: item.notes,
+    partial: false,
+    detections: 1,
+  }));
+  const ocrLines = Array.isArray(record.ocr_lines) ? record.ocr_lines.length : 0;
+  return {
+    tiles: 1,
+    ocrLines,
+    model: record.model,
+    fallbackUsed: false,
+    visionCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    visionLatencyMs: 0,
+    wallMs: 0,
+    detections,
+    error: null,
+  };
+}
+
 /** Tiling, vision on each tile and merge: the books read on a photo. */
 export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promise<VisionRun> {
   const started = Date.now();
   const { options } = context;
+  if (options.source === 'scan') return scanReadings(photo);
   const [images, sha] = await Promise.all([
     options.layout === 'whole'
       ? wholePhotoImage(photo.imagePath).then((image) => [image])
@@ -154,8 +246,19 @@ export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promi
   let ocrLines = 0;
   try {
     // Replayed answers need no text: the prompt is not sent again.
-    if (options.ocr === 'apple' && options.cacheMode !== 'replay') {
-      const lines = await appleOcr(photo.imagePath, photo.name, sha, options.ocrCacheDir);
+    if (options.ocr !== 'none' && options.cacheMode !== 'replay') {
+      const lines =
+        options.ocr === 'apple'
+          ? await appleOcr(photo.imagePath, photo.name, sha, options.ocrCacheDir)
+          : options.ocr === 'mistral'
+            ? await mistralOcr({
+                photoPath: photo.imagePath,
+                photo: photo.name,
+                photoSha256: sha,
+                cacheDir: options.ocrCacheDir,
+                apiKey: context.gatewayKey ?? undefined,
+              })
+            : await phoneOcr(photo);
       ocrLines = lines.length;
       for (const image of images) image.ocr = ocrForTile(lines, image.tile);
     }
@@ -268,14 +371,41 @@ export async function preparePhoto(
 export function scorePrepared(
   photo: PreparedPhoto,
   thresholds: Readonly<MatchThresholds> = DEFAULT_MATCH_THRESHOLDS,
+  /** The model in the loop's picks (`--resolve`), per detection. */
+  resolutions?: Resolutions,
 ): PhotoMetrics {
   const predicted: PredictedBook[] = photo.detections.map((detection, index) => {
     const match = classifyMatch(detection, photo.hits[index]!, thresholds);
+    const pick = resolutions?.get(index);
+    const picked = pick?.workId ? photo.hits[index]!.find((hit) => hit.id === pick.workId) : null;
+    if (pick && !pick.workId) {
+      // The model found no catalogue work that is this book: outside the catalogue.
+      return {
+        rawTitle: detection.title,
+        rawAuthor: detection.author,
+        status: 'not_found' as const,
+        unreadable: !detection.title,
+        confidence: detection.confidence,
+        candidates: [],
+      };
+    }
+    if (pick && picked) {
+      // Sure: added without asking. Not sure: asked, the pick offered first.
+      const others = match.candidates.filter((candidate) => candidate.work_id !== picked.id);
+      return {
+        rawTitle: detection.title,
+        rawAuthor: detection.author,
+        status: pick.sure ? ('matched' as const) : ('ambiguous' as const),
+        unreadable: false,
+        candidates: [asCandidate(picked), ...(pick.sure ? [] : others)].slice(0, 3),
+      };
+    }
     return {
       rawTitle: detection.title,
       rawAuthor: detection.author,
       status: match.status,
       unreadable: !detection.title,
+      confidence: detection.confidence,
       candidates: match.candidates,
     };
   });

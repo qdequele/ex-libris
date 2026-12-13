@@ -42,6 +42,32 @@ export const VOLUME_MISSING_PENALTY = 0.1;
 export const VOLUME_UNEXPECTED_PENALTY = 0.15;
 
 /**
+ * A spine the catalogue does not hold is added as a personal book without asking when the model
+ * read it with at least this confidence. Measured on a full home library (2026-12-13, 46 spines not
+ * found): 31 of the 35 read at 0.8 or more were real books, the rest a CD box set, a poster and a
+ * misread magazine; below 0.8, mostly spines cut at the photo's edge.
+ */
+export const OUTSIDE_CATALOGUE_MIN_CONFIDENCE = 0.8;
+
+/**
+ * Whether a spine the catalogue does not hold was read well enough to be added as a personal book
+ * without asking: a complete title (no "…" where the text was cut), of a few letters at least, read
+ * confidently. The daily catalogue check suggests a link if the catalogue gains it (author read).
+ */
+export function readWellOutsideCatalogue(item: {
+  match_status: MatchStatus | null;
+  raw_title: string | null;
+  confidence: number | null;
+  unreadable: boolean;
+}): boolean {
+  if (item.match_status !== 'not_found' || item.unreadable) return false;
+  const title = item.raw_title?.trim() ?? '';
+  if (title === '' || /\.\.\.|…/.test(title)) return false;
+  if (normalizeTitle(title).tokens.join('').length < 3) return false;
+  return (item.confidence ?? 0) >= OUTSIDE_CATALOGUE_MIN_CONFIDENCE;
+}
+
+/**
  * The thresholds of `classifyMatch` that decide between matched, ambiguous and not found. The
  * evaluation harness (`scripts/eval-scan`, `--sweep`) tries other values; the app always uses
  * `DEFAULT_MATCH_THRESHOLDS`.
@@ -162,7 +188,8 @@ function toCandidate(scored: Scored): ScanCandidate {
 /**
  * Duplicate Open Library works of one book ("Madame Bovary" / "Madame Bovary - Illustrated
  * Edition", "Notre-Dame de Paris" / "Notre-Dame de Paris. 1482"): same volume, titles at least
- * this similar, and authors that agree (allowing a misspelt name: "Stendhal" / "Stenghal").
+ * this similar, and authors that agree (allowing a misspelt name: "Stendhal" / "Stenghal") or
+ * cannot be compared (no author, another script).
  */
 export const SAME_BOOK_MIN_TITLE_SIMILARITY = 0.85;
 
@@ -173,13 +200,16 @@ function sameBook(a: Scored, b: Scored): boolean {
     compareTitles(a.hit.title, b.hit.title).similarity,
   );
   if (titles < SAME_BOOK_MIN_TITLE_SIMILARITY) return false;
-  const first = a.hit.authors[0];
-  if (!first || b.hit.authors.length === 0) return !first && b.hit.authors.length === 0;
-  return authorConsistent(first, b.hit.authors) === true;
+  // A work without author, or with its author in another script, is taken as a duplicate entry of
+  // the same title: nothing says it is another book.
+  if (a.hit.authors.length === 0) return true;
+  return a.hit.authors.some((author) => authorConsistent(author, b.hit.authors) !== false);
 }
 
+/** Letters of a title, its volume number included ("Vagabond 22" is more than "Vagabond"). */
 function letters(title: string): number {
-  return normalizeTitle(title).tokens.join('').length;
+  const { tokens, volume } = normalizeTitle(title);
+  return tokens.join('').length + (volume === null ? 0 : String(volume).length);
 }
 
 /**

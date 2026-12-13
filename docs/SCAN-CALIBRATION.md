@@ -147,6 +147,89 @@ rapproché sur Cinemax.
    `VISION_PROVIDER=openai-compatible`), un import de 150 livres chronométré depuis le simulateur
    (photothèque) puis, avec TestFlight, depuis ton iPhone avec la caméra.
 
+## Le scan de toute la bibliothèque (2026-12-13, 28 photos, 276 livres)
+
+Tes scans sont gardés pour être rejoués : `pnpm eval:scan --pull-scans` les copie depuis Supabase
+dans `eval/scans/` (ignoré par git), photos, texte lu par l'iPhone, lectures du modèle, candidats et
+tes choix. `--from-scan` rejoue ce que l'app a lu sans rappeler de modèle : un changement du
+rapprochement se mesure gratuitement sur de vrais scans.
+
+La vérité est encore **provisoire** : listes écrites par Opus 5.5 (photo entière + texte de
+l'iPhone), non relues, où Opus a ajouté les autres titres d'un livre (original, traduction) quand
+un choix contesté était le bon. Elle oublie quelques livres et en tronque d'autres : les chiffres
+bougeront d'un ou deux points après ta relecture.
+
+| Variante (même lecture : Sonnet 5.5, photo entière + texte de l'iPhone) | Ajoutés sans question | Justesse |
+| ----------------------------------------------------------------------- | --------------------- | -------- |
+| Scan tel qu'il a tourné (ancien rapprochement)                          | 38 %                  | 94,6 %   |
+| Rapprochement corrigé                                                   | 62,7 %                | 98,3 %   |
+| + Sonnet 5.5 dans la boucle, avec ses propres recherches                | 65,2 %                | 97,3 %   |
+| + Opus 5.5 dans la boucle, avec ses propres recherches                  | 68,5 %                | 96,9 %   |
+
+Corrections du rapprochement (`packages/shared/src/scan-text.ts`, `scan-matching.ts`) :
+
+- Un auteur absent du catalogue, ou écrit dans une autre écriture (井上雄彦 pour « KENTARO
+  INOUE »), n'est plus un auteur différent : inconnu. C'était la première cause d'incertitude (78
+  livres, dont une longue série de mangas).
+- Un nombre seul en fin de titre est un numéro de tome (« Vagabond 22 » n'est pas « Vagabond 2 »).
+- Une entrée du catalogue sans auteur et du même titre est un doublon du livre, pas un autre livre.
+- Les mentions entre parenthèses ne comptent plus dans la comparaison des titres (« (French
+  Edition) »).
+
+Le modèle dans la boucle (`packages/shared/src/scan-resolve.ts`, `--resolve`) ne regarde que les
+livres incertains : un appel texte par photo, quelques centimes. Ses choix comptés faux sont pour
+la plupart des traductions justes (« L'Attrape-cœurs » est l'œuvre « The Catcher in the Rye ») : il fait
+mieux que le score ne le dit.
+
+L'OCR de Mistral (`mistral/mistral-ocr-4-1` sur le Gateway, `--mistral-ocr`) ne fait pas mieux
+que la reconnaissance de l'iPhone : Sonnet 5.5 relisant les 28 photos avec le texte de Mistral règle
+63,4 % des livres, contre 64,1 % avec celui de l'iPhone, à justesse égale (98,3 %). Mistral lit
+2,5 fois moins de texte sur des tranches verticales, en tableaux, avec des numéros de tome faux, et
+tourner la photo n'y change rien. On garde l'iPhone : gratuit, sur l'appareil, et meilleur ici.
+
+Le prompt du modèle dans la boucle a été réécrit automatiquement (`src/optimize-prompt.ts`, deux
+tours, Opus 5.5 réécrit d'après les erreurs, Sonnet 5.5 juge) : mieux sur les photos de réglage,
+identique sur les photos mises de côté (93,8 % trouvés, 96,8 % justes, comme le prompt d'origine).
+Le prompt d'origine reste. À refaire quand la vérité sera relue : les erreurs de la liste
+provisoire faussent ce que la réécriture apprend.
+
+**Le plafond est le catalogue** : 98 à 99 % des livres présents dans Open Library sont trouvés, mais
+un tiers de tes livres n'y sont pas (BD et mangas récents, petits éditeurs, livres pratiques).
+
+**Livres hors catalogue ajoutés d'office** (décidé le 2026-12-13) : une tranche que le catalogue
+n'a pas, lue avec une confiance d'au moins 0,8 et un titre complet (sans « … »), est ajoutée comme
+livre personnel sans question, dans une section « Hors catalogue » de la revue, cochée par défaut
+(`readWellOutsideCatalogue`, `OUTSIDE_CATALOGUE_MIN_CONFIDENCE`). Si le catalogue l'accueille plus
+tard, la vérification quotidienne propose de l'y relier (quand un auteur a été lu). Sur les 46 tranches non trouvées, 35 passent ce seuil, dont
+31 sont des livres de la photo ; les autres sont un coffret de CD, une affiche, une revue mal lue.
+
+| Sur les 28 photos (276 livres)                      | Ajoutés sans question | Livres perso justes |
+| --------------------------------------------------- | --------------------- | ------------------- |
+| Rapprochement corrigé                               | 62,7 %                | —                   |
+| + livres hors catalogue bien lus                    | 73,2 %                | 85,3 % (34)         |
+| + Opus 5.5 dans la boucle                           | 74,6 %                | 76,2 % (21)         |
+| + Opus 5.5, « aucun » bien lu devient livre perso   | 83,0 %                | 86,3 % (51)         |
+| + Sonnet 5.5, « aucun » bien lu devient livre perso | 80,4 %                | 85,7 % (49)         |
+
+L'estimation de 89 % faite avant était trop haute : elle partait des lectures des brouillons, pas de
+celles du scan. Le scan met 37 livres hors catalogue dans « À préciser », parce qu'un titre voisin
+existe dans le catalogue ; seul le modèle dans la boucle sait dire qu'aucune proposition n'est le
+livre. La dernière marche vers 90 % passe donc par lui, branché dans `scan-shelf`. Parmi les livres perso comptés faux, plusieurs sont de vrais livres que la liste provisoire a manqués, ce que la relecture des listes corrigera.
+
+**Avec les œuvres de la BnF** (mesuré le 2026-12-13, avant leur envoi en ligne : catalogue de
+production plus les œuvres `BNF…W` du catalogue local, `EVAL_EXTRA_MEILI_URL`) : 234 des 276
+livres sont au catalogue, contre 186.
+
+| Sur les 28 photos (276 livres), avec la BnF    | Ajoutés sans question | Justesse des rapprochés |
+| ---------------------------------------------- | --------------------- | ----------------------- |
+| Rapprochement + livres hors catalogue bien lus | 82,2 %                | 99,1 %                  |
+| + Opus 5.5 dans la boucle                      | 84,8 % mesurés        | 94,9 % mesurés          |
+
+Des 13 choix d'Opus comptés faux, 12 sont justes à la relecture : la liste provisoire abrège les
+titres ou les écrit autrement, et oublie un livre. Corrigé, Opus règle environ 89 % des livres du
+premier coup, avec une justesse au-dessus de 99 %. La relecture des listes reste à faire pour le
+chiffrer exactement.
+
 ## Coût
 
 Une photo de 12 mégapixels est découpée en 9 tuiles (12 au plus) : 9 à 12 appels au modèle par

@@ -66,7 +66,7 @@ const VOLUME_PATTERN =
 export interface NormalizedTitle {
   /** Normalised tokens, without leading article and volume marker. */
   tokens: string[];
-  /** Volume number found in the title ("T.1", "tome 2", "vol. 3", "#4"), else null. */
+  /** Volume number found in the title ("T.1", "tome 2", "vol. 3", "#4", "Vagabond 22"), else null. */
   volume: number | null;
 }
 
@@ -85,6 +85,13 @@ export function normalizeTitle(value: string): NormalizedTitle {
     },
   );
   let tokens = text.split(' ').filter((token) => token !== '');
+  // A bare number closing a longer title is a volume too: "Vagabond 22", "Ma revue 34".
+  // Both sides are read the same way, so "Fahrenheit 451" still equals "Fahrenheit 451".
+  const last = tokens[tokens.length - 1];
+  if (volume === null && tokens.length > 1 && last !== undefined && /^\d{1,3}$/.test(last)) {
+    volume = Number(last);
+    tokens = tokens.slice(0, -1);
+  }
   if (tokens.length > 1 && LEADING_ARTICLES.has(tokens[0] ?? '')) tokens = tokens.slice(1);
   return { tokens, volume };
 }
@@ -167,9 +174,14 @@ export interface TitleComparison {
   candidateVolume: number | null;
 }
 
-/** Main title, before a subtitle separator (":", " - "). */
+/**
+ * Main title: before a subtitle separator (":", " - "), without parenthesised notes ("(French
+ * Edition)", "(le)", "(DICTIONNAIRE ET LEXIQUES)").
+ */
 function mainTitle(value: string): string {
-  return value.split(/\s*:\s*|\s+[-–—]\s+/)[0] ?? value;
+  const main = value.split(/\s*:\s*|\s+[-–—]\s+/)[0] ?? value;
+  const bare = main.replace(/\s*\([^)]*\)/g, ' ').trim();
+  return bare || main;
 }
 
 /** A main title too short to be compared on its own ("Dr", "Les"). */
@@ -224,7 +236,8 @@ function nameTokens(name: string): string[] {
  * Whether an author read on a spine is consistent with one of the catalogue authors: a full name
  * token (≥ 3 letters, e.g. the surname) matches, allowing reading errors; initials are ignored
  * ("J.K. Rowling" ~ "J. K. Rowling", "A. de Saint-Exupéry" ~ "Antoine de Saint-Exupéry").
- * Returns null when nothing usable was read.
+ * Returns null when nothing usable was read, or when no catalogue author can be compared (none
+ * listed, or written in another script).
  */
 export function authorConsistent(
   read: string | null,
@@ -233,8 +246,15 @@ export function authorConsistent(
   if (!read) return null;
   const readTokens = nameTokens(read).filter((token) => token.length >= 3);
   if (readTokens.length === 0) return null;
+  // Only names written in the same script can be compared: "TAKEHIKO INOUE" read on a spine says
+  // nothing against "井上雄彦" in the catalogue. No comparable name: unknown, not a mismatch.
+  const readScript = latinScript(read);
+  let compared = 0;
   for (const author of candidates) {
+    if (latinScript(author) !== readScript) continue;
     const tokens = nameTokens(author).filter((token) => token.length >= 3);
+    if (tokens.length === 0) continue;
+    compared++;
     if (readTokens.some((token) => tokens.some((other) => tokensMatch(token, other)))) return true;
     // Names glued on a narrow spine: "saintexupery" vs "Antoine de Saint-Exupéry".
     for (let start = 0; start < tokens.length - 1; start++) {
@@ -242,7 +262,15 @@ export function authorConsistent(
       if (readTokens.some((token) => token.length >= 6 && tokensMatch(token, glued))) return true;
     }
   }
-  return false;
+  return compared > 0 ? false : null;
+}
+
+/** Whether a name is mostly written in Latin letters (accents included). */
+function latinScript(name: string): boolean {
+  const letters = name.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return true;
+  const latin = letters.filter((letter) => /\p{Script=Latin}/u.test(letter)).length;
+  return latin * 2 >= letters.length;
 }
 
 /** Last significant token of an author name (surname), for grouping duplicate works. */
