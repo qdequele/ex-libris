@@ -1,4 +1,11 @@
-import { BOOK_HIT_ATTRIBUTES, BOOKS_INDEX, BookHitSchema, type BookHit } from '@exlibris/shared';
+import {
+  BOOK_HIT_ATTRIBUTES,
+  BOOKS_DISTINCT,
+  BOOKS_INDEX,
+  BookHitSchema,
+  normalizeIsbn,
+  type BookHit,
+} from '@exlibris/shared';
 import { MeilisearchApiError, MeilisearchRequestError } from 'meilisearch';
 import { z } from 'zod';
 
@@ -17,15 +24,29 @@ export const SEARCH_PAGE_SIZE = 20;
  */
 export const CATALOGUE_SEARCH_SORT = ['popularity:desc'];
 
-/** Search the world catalogue. `signal` cancels the HTTP request when the query changes. */
+/**
+ * The search parameters for a typed query. ISBNs are not searchable text in the catalogue: a
+ * query that is a valid ISBN (10 or 13, hyphens allowed) becomes an exact filter on `isbns`.
+ */
+export function catalogueSearchParams(query: string): { q: string; filter?: string } {
+  const isbn = normalizeIsbn(query);
+  return isbn ? { q: '', filter: `isbns = ${JSON.stringify(isbn)}` } : { q: query };
+}
+
+/** Search the world catalogue, one edition per work. `signal` cancels the request when the query changes. */
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookHit[]> {
+  const { q, filter } = catalogueSearchParams(query);
   return withSearchClient(async (client) => {
     const response = await client.index(BOOKS_INDEX).search(
-      query,
+      q,
       {
         attributesToRetrieve: [...BOOK_HIT_ATTRIBUTES],
         limit: SEARCH_PAGE_SIZE,
         sort: CATALOGUE_SEARCH_SORT,
+        // One hit per work: the edition that matches best (« Harry Potter à l'école des
+        // sorciers » for a French query), French editions first when they tie.
+        distinct: BOOKS_DISTINCT,
+        ...(filter ? { filter } : {}),
       },
       { signal },
     );

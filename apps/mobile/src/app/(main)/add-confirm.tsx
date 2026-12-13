@@ -66,7 +66,7 @@ export default function AddConfirmSheet() {
   return (
     <Sheet title={added ? strings.confirm.added : strings.confirm.title} scroll>
       <View style={styles.book}>
-        <BookCover uri={book.coverUrl} title={book.title} width={72} />
+        <BookCover uri={book.coverUrl} title={book.title} authors={book.authors} width={72} />
         <View style={styles.bookText}>
           <Text style={[typography.title, { color: colors.text }]} numberOfLines={3}>
             {book.title}

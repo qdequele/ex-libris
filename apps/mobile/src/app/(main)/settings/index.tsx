@@ -1,14 +1,16 @@
 import type { LibraryVisibility } from '@exlibris/shared';
 import { useMutation } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
+import { ChoiceList } from '@/components/choice-list';
 import { SettingsRow, SettingsSection, SettingsSwitch } from '@/components/settings-list';
 import { useMyContext } from '@/hooks/use-my-context';
-import { useFriends, useMyLoans } from '@/hooks/use-phase3';
+import { switchLibrary, useFriends, useLibraryCounts, useMyLoans } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { errorMessage } from '@/lib/error-message';
 import { updateMyProfile } from '@/lib/household';
@@ -21,8 +23,9 @@ import { strings } from '@/strings';
 import { spacing, typography, useColors } from '@/theme';
 
 /**
- * "Profil", opened from the avatar in the library's top bar: who I am, my loans and friends,
- * then the library, privacy and account settings.
+ * "Profil", opened from the avatar next to "+" in the library's top bar: who I am, which library
+ * is active (switch, create or join one in place), my loans and friends, then the active
+ * library's settings, privacy and account.
  */
 export default function ProfileScreen() {
   const colors = useColors();
@@ -30,7 +33,8 @@ export default function ProfileScreen() {
   const { session, signOut } = useSession();
   const { profile, household, me, isOwner, actableMembers, activeMember } = useHousehold();
   const { data: context } = useMyContext();
-  const libraries = context?.households.length ?? 1;
+  const households = context?.households ?? [household];
+  const counts = useLibraryCounts(households.map((h) => h.id));
   const members = household.members.filter((member) => !member.is_managed).length;
 
   const friends = useFriends();
@@ -66,6 +70,27 @@ export default function ProfileScreen() {
       Alert.alert(errorMessage(error));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.context }),
+  });
+
+  // Switching happens here, in place: the rest of the profile follows the active library.
+  const change = useMutation({
+    mutationFn: switchLibrary,
+    onSuccess: () => void Haptics.selectionAsync(),
+    onError: (error) => Alert.alert(strings.libraries.switchError, errorMessage(error)),
+  });
+  const libraryChoices = households.map((h) => {
+    const people = h.members.filter((member) => !member.is_managed).length;
+    const books = counts.data?.[h.id];
+    return {
+      value: h.id,
+      label: h.name,
+      description: [
+        strings.libraries.members(people),
+        books === undefined ? null : strings.libraries.books(books),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    };
   });
 
   function confirmSignOut() {
@@ -104,6 +129,34 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      <SettingsSection title={strings.libraries.title} hint={strings.libraries.hint}>
+        <ChoiceList
+          choices={libraryChoices}
+          selected={change.isPending ? (change.variables ?? household.id) : household.id}
+          onSelect={(id) => {
+            if (id !== household.id && !change.isPending) change.mutate(id);
+          }}
+        />
+        <View style={styles.libraryActions}>
+          <Button
+            label={strings.libraries.createShort}
+            icon="plus"
+            variant="secondary"
+            style={styles.flex}
+            disabled={change.isPending}
+            onPress={() => router.push({ pathname: '/edit-name', params: { kind: 'new-library' } })}
+          />
+          <Button
+            label={strings.libraries.joinShort}
+            icon="ticket"
+            variant="secondary"
+            style={styles.flex}
+            disabled={change.isPending}
+            onPress={() => router.push('/join')}
+          />
+        </View>
+      </SettingsSection>
+
       <SettingsSection title={strings.loans.title}>
         <SettingsRow
           label={strings.loans.kicker}
@@ -119,7 +172,7 @@ export default function ProfileScreen() {
         />
       </SettingsSection>
 
-      <SettingsSection title={strings.settings.household}>
+      <SettingsSection title={strings.libraries.active}>
         {actableMembers.length > 1 ? (
           <SettingsRow
             label={strings.settings.reader}
@@ -150,11 +203,6 @@ export default function ProfileScreen() {
           label={strings.readings.title}
           value={strings.settings.readingsHint}
           onPress={() => router.push('/readings')}
-        />
-        <SettingsRow
-          label={strings.libraries.title}
-          value={strings.settings.librariesCount(libraries)}
-          onPress={() => router.push('/libraries')}
         />
       </SettingsSection>
 
@@ -214,6 +262,13 @@ const styles = StyleSheet.create({
   identityText: {
     flex: 1,
     gap: 2,
+  },
+  libraryActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  flex: {
+    flex: 1,
   },
   content: {
     gap: spacing.xl,

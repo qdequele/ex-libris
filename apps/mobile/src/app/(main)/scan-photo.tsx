@@ -71,7 +71,12 @@ export default function ScanPhotoScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.top}>
-        <IconButton icon="xmark" accessibilityLabel={strings.common.close} onPress={router.back} />
+        <IconButton
+          icon="xmark"
+          variant="overlay"
+          accessibilityLabel={strings.common.close}
+          onPress={() => router.back()}
+        />
         <Text style={[typography.label, styles.title]}>
           {index >= 0 ? strings.review.photoTitle(index + 1, photos.length) : ''}
         </Text>

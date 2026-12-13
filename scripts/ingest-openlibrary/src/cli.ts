@@ -43,7 +43,9 @@ async function main(argv: readonly string[]): Promise<void> {
     await push(meili, paths, {
       index: options.index,
       limit: options.limit,
+      language: options.language,
       batchSize: options.batchSize,
+      maxPending: options.maxPending,
     });
   }
 }

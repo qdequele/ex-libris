@@ -40,7 +40,8 @@ export const ScanItemRow = memo(function ScanItemRow({
   const work = workOf(item, decision);
   const custom = decision.action === 'saved_custom' ? decision : null;
   const title = work?.title ?? custom?.title ?? item.raw_title ?? fallbackTitle ?? '';
-  const authors = work?.authors.join(', ') || custom?.authors.join(', ') || item.raw_author || '';
+  const authorList = work?.authors ?? custom?.authors ?? (item.raw_author ? [item.raw_author] : []);
+  const authors = authorList.join(', ');
   const read = item.raw_title && work && work.title !== item.raw_title ? item.raw_title : null;
   const checked = addsCopy(decision);
   const showCover = work !== null && (mode === 'check' || decision.action === 'chose_candidate');
@@ -66,7 +67,12 @@ export const ScanItemRow = memo(function ScanItemRow({
       >
         <View style={styles.visual}>
           {showCover ? (
-            <BookCover title={title} coverId={work?.coverId ?? null} width={48} />
+            <BookCover
+              title={title}
+              authors={authorList}
+              coverId={work?.coverId ?? null}
+              width={48}
+            />
           ) : item.bbox ? (
             <SpineCrop
               uri={photoUri}
@@ -76,7 +82,7 @@ export const ScanItemRow = memo(function ScanItemRow({
               maxHeight={VISUAL_HEIGHT}
             />
           ) : (
-            <BookCover title={title || '?'} width={48} />
+            <BookCover title={title || '?'} authors={authorList} width={48} />
           )}
         </View>
         <View style={styles.text}>

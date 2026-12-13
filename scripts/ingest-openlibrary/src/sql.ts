@@ -6,6 +6,86 @@
 /** Maximum number of ISBNs kept per work (a handful of works have tens of thousands). */
 export const MAX_ISBNS_PER_WORK = 3000;
 
+/**
+ * The cover shown for a work is the one of its most recent edition with a cover, editions in
+ * this language first (MARC code). A work's own first cover is often its oldest one.
+ */
+export const PREFERRED_COVER_LANGUAGE = 'fre';
+
+/** ISBNs kept per edition (an edition rarely has more than its ISBN-10 and ISBN-13). */
+export const MAX_ISBNS_PER_EDITION = 20;
+export const MAX_TITLE_LENGTH = 500;
+
+/**
+ * Orders the editions of one work: the search keeps one edition per work (`distinct` on the work
+ * id) and this score breaks the tie between editions matching equally well. French editions
+ * first, then editions with a cover, then known publishers, then the most recent.
+ */
+export function editionScoreSql(alias: string): string {
+  return `(CAST(list_contains(${alias}.languages, '${PREFERRED_COVER_LANGUAGE}') AS INTEGER) * 1000000
+    + CAST(${alias}.cover_id IS NOT NULL AS INTEGER) * 100000
+    + CAST(${alias}.known_publisher AS INTEGER) * 10000
+    + coalesce(${alias}.publish_year, 0))`;
+}
+
+/** A publisher is "known" from this many editions in the dump (Gallimard, Folio, Penguin…). */
+export const KNOWN_PUBLISHER_MIN_EDITIONS = 500;
+
+/**
+ * Publishers never treated as known, though frequent: print-on-demand reprints, self-publishing
+ * platforms and placeholders. Their covers are often generic or poor scans. Matched against the
+ * lowercased publisher name.
+ */
+export const UNKNOWN_PUBLISHER_PATTERN = [
+  'independently published',
+  'createspace',
+  'lulu',
+  'books on demand',
+  '^bod\\b',
+  'kessinger',
+  'forgotten books',
+  'nabu',
+  'bibliolife',
+  'wentworth',
+  'hansebooks',
+  'legare street',
+  'creative media',
+  'alpha editions',
+  'outlook verlag',
+  'fb&c',
+  'gale',
+  'read books',
+  'pinnacle',
+  'sagwan',
+  'andesite',
+  'palala',
+  'franklin classics',
+  'not identified',
+  'unknown',
+  '^s\\.? ?n\\.?$',
+  '^\\[s\\.? ?n',
+  'hachette livre bnf',
+  'hachette bnf',
+  'generic',
+  "scholar's choice",
+  'trieste',
+  'ulan press',
+  'leopold classic',
+  'literary licensing',
+  'blurb',
+  'smashwords',
+  'edilivre',
+  'publibook',
+  'amazon',
+  'kindle',
+  'chapitre\\.com',
+  'thebookedition',
+  'librinova',
+  'fb editions',
+  'adamant media',
+  'a\\.n\\.r\\.t',
+].join('|');
+
 /** Some records are several MB long (huge tables of contents); the default limit is 2 MB. */
 export const MAX_LINE_SIZE = 64 * 1024 * 1024;
 /** DuckDB defaults the read buffer to 16 × max_line_size (1 GB here); 2 × is enough. */
@@ -84,12 +164,55 @@ SELECT
   coalesce(e.languages, []) AS languages,
   coalesce(e.isbns, []) AS isbns,
   coalesce(e.editions_count, 0) AS editions_count,
-  coalesce(w.cover_id, e.cover_id) AS cover_id,
-  coalesce(w.subjects, []) AS subjects
+  coalesce(e.cover_id, w.cover_id) AS cover_id
 FROM (SELECT * FROM works WHERE ${inSlice('id')}) w
 LEFT JOIN (SELECT * FROM work_editions WHERE ${inSlice('work_id')}) e ON e.work_id = w.id
 LEFT JOIN (SELECT * FROM author_names WHERE ${inSlice('id')}) n ON n.id = w.id
 WHERE w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W')`;
+}
+
+/**
+ * One catalogue document per edition with an ISBN, and one per work that has none: its best
+ * edition (`editionScoreSql`), or the work itself when it has no edition at all. Every document
+ * carries the work's authors, popularity and id, so the search can keep one hit per work.
+ */
+function editionDocumentsSliceSql(slice: number): string {
+  const inSlice = (column: string) => `hash(${column}) % ${DOCUMENT_SLICES} = ${slice}`;
+  return `${slice === 0 ? 'CREATE OR REPLACE TABLE edition_documents AS' : 'INSERT INTO edition_documents'}
+WITH
+w AS (
+  SELECT id, title, subtitle, authors, first_publish_year, editions_count, cover_id
+  FROM documents WHERE ${inSlice('id')}),
+e AS (
+  SELECT
+    editions.*,
+    list_sort(list_filter(list_distinct(list_transform(editions.isbns, lambda i: ol_isbn13(i))), lambda i: i IS NOT NULL))[1:${MAX_ISBNS_PER_EDITION}] AS isbn13s,
+    k.publisher IS NOT NULL AS known_publisher
+  FROM editions LEFT JOIN known_publishers k USING (publisher)
+  WHERE editions.work_id IS NOT NULL AND ${inSlice('editions.work_id')} AND regexp_full_match(editions.id, 'OL[0-9]+M')),
+scored AS (SELECT e.*, ${editionScoreSql('e')} AS edition_score FROM e),
+isbn_works AS (SELECT DISTINCT work_id FROM scored WHERE len(isbn13s) > 0),
+chosen AS (
+  SELECT * FROM scored WHERE len(isbn13s) > 0
+  UNION ALL BY NAME
+  SELECT * EXCLUDE (rn) FROM (
+    SELECT s.*, row_number() OVER (PARTITION BY s.work_id ORDER BY s.edition_score DESC, s.id) AS rn
+    FROM scored s ANTI JOIN isbn_works USING (work_id))
+  WHERE rn = 1)
+SELECT
+  c.id AS key, w.id, c.id AS edition_id,
+  coalesce(c.title, w.title)[1:${MAX_TITLE_LENGTH}] AS title,
+  CASE WHEN c.title IS NULL THEN w.subtitle ELSE c.subtitle[1:${MAX_TITLE_LENGTH}] END AS subtitle,
+  w.authors, w.first_publish_year, c.publish_year,
+  coalesce(c.languages, []) AS languages, c.isbn13s AS isbns, c.publisher_name AS publisher,
+  w.editions_count, coalesce(c.cover_id, w.cover_id) AS cover_id, c.edition_score
+FROM chosen c JOIN w ON w.id = c.work_id
+UNION ALL BY NAME
+SELECT
+  w.id AS key, w.id, NULL::VARCHAR AS edition_id, w.title, w.subtitle, w.authors, w.first_publish_year,
+  NULL::INTEGER AS publish_year, []::VARCHAR[] AS languages, []::VARCHAR[] AS isbns, NULL::VARCHAR AS publisher,
+  w.editions_count, w.cover_id, 0 AS edition_score
+FROM w ANTI JOIN (SELECT DISTINCT work_id FROM e) x ON x.work_id = w.id`;
 }
 
 export interface BuildFiles {
@@ -151,21 +274,36 @@ WHERE type = '/type/work' AND json_valid(json)`,
       // Raw ISBNs: normalising them here would slow down the single-threaded gzip scan.
       sql: `CREATE OR REPLACE TABLE editions AS
 SELECT
+  regexp_extract(key, '^/books/(.+)$', 1) AS id,
   nullif(regexp_extract(json_extract_string(json, '$.works[0].key'), '^/works/(.+)$', 1), '') AS work_id,
   list_concat(json_extract_string(json, '$.isbn_13[*]'), json_extract_string(json, '$.isbn_10[*]')) AS isbns,
   list_filter(list_distinct(list_transform(
     json_extract_string(json, '$.languages[*].key'), lambda l: regexp_extract(l, '^/languages/(.+)$', 1)
   )), lambda l: l <> '') AS languages,
   ol_year(json_extract_string(json, '$.publish_date'), ol_max_year()) AS publish_year,
-  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id
+  TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id,
+  nullif(regexp_replace(lower(trim(json_extract_string(json, '$.publishers[0]'))), '[[:punct:][:space:]]+$', ''), '') AS publisher,
+  nullif(trim(json_extract_string(json, '$.publishers[0]')), '')[1:200] AS publisher_name,
+  nullif(trim(json_extract_string(json, '$.title')), '') AS title,
+  nullif(trim(json_extract_string(json, '$.subtitle')), '') AS subtitle
 FROM ${dumpReader(files.editions, 'rejects_editions')}
 WHERE type = '/type/edition' AND json_valid(json)`,
       countSql: 'SELECT count(*) FROM editions',
     },
     {
-      name: 'work_editions',
+      name: 'known_publishers',
       reads: [],
       dependsOn: ['editions'],
+      sql: `CREATE OR REPLACE TABLE known_publishers AS
+SELECT publisher FROM (
+  SELECT publisher, count(*) AS n FROM editions WHERE publisher IS NOT NULL GROUP BY publisher)
+WHERE n >= ${KNOWN_PUBLISHER_MIN_EDITIONS} AND NOT regexp_matches(publisher, ${sqlString(UNKNOWN_PUBLISHER_PATTERN)})`,
+      countSql: 'SELECT count(*) FROM known_publishers',
+    },
+    {
+      name: 'work_editions',
+      reads: [],
+      dependsOn: ['editions', 'known_publishers'],
       sql: `CREATE OR REPLACE TABLE work_editions AS
 WITH
 attached AS (SELECT * FROM editions WHERE work_id IS NOT NULL),
@@ -181,9 +319,14 @@ language_counts AS (
   FROM (SELECT work_id, unnest(languages) AS language FROM attached) GROUP BY work_id, language),
 language_lists AS (
   SELECT work_id, list(language ORDER BY n DESC, language) AS languages FROM language_counts GROUP BY work_id),
-cover_counts AS (
-  SELECT work_id, cover_id, count(*) AS n FROM attached WHERE cover_id IS NOT NULL GROUP BY work_id, cover_id),
-covers AS (SELECT work_id, first(cover_id ORDER BY n DESC, cover_id) AS cover_id FROM cover_counts GROUP BY work_id)
+covers AS (
+  SELECT work_id, first(cover_id ORDER BY
+    list_contains(languages, '${PREFERRED_COVER_LANGUAGE}') DESC,
+    known_publishers.publisher IS NOT NULL DESC,
+    publish_year DESC NULLS LAST, cover_id DESC
+  ) AS cover_id
+  FROM attached LEFT JOIN known_publishers USING (publisher)
+  WHERE cover_id IS NOT NULL GROUP BY work_id)
 SELECT
   work_id, editions_count, publish_year,
   coalesce(isbn_lists.isbns[1:${MAX_ISBNS_PER_WORK}], []) AS isbns,
@@ -222,17 +365,26 @@ GROUP BY id`,
       countSql: 'SELECT count(*) FROM documents',
     },
     {
+      name: 'edition_documents',
+      reads: [],
+      dependsOn: ['documents', 'editions', 'known_publishers'],
+      sql: Array.from({ length: DOCUMENT_SLICES }, (_, slice) =>
+        editionDocumentsSliceSql(slice),
+      ).join(';\n'),
+      countSql: 'SELECT count(*) FROM edition_documents',
+    },
+    {
       name: 'export',
       reads: [],
-      dependsOn: ['documents'],
+      dependsOn: ['edition_documents'],
       // Written to a temporary file and renamed by the caller, so a crash never leaves a
-      // truncated books.parquet behind. The maximum is a scalar subquery: a window over the
+      // truncated editions.parquet behind. The maximum is a scalar subquery: a window over the
       // whole table would keep every row in memory.
       sql: `COPY (
 SELECT *, CASE WHEN (SELECT max(editions_count) FROM documents) = 0 THEN 0.0
   ELSE round(ln(1 + editions_count) / ln(1 + (SELECT max(editions_count) FROM documents)), 4) END AS popularity
-FROM documents
-ORDER BY editions_count DESC, id
+FROM edition_documents
+ORDER BY editions_count DESC, id, edition_score DESC, key
 ) TO ${sqlString(`${files.parquet}.tmp`)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)`,
       countSql: `SELECT count(*) FROM read_parquet(${sqlString(`${files.parquet}.tmp`)})`,
     },

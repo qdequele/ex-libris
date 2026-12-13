@@ -1,8 +1,9 @@
-import { scanPhotoPath, scanTilePath } from '@exlibris/shared';
+import { assessLegibility, scanPhotoPath, scanTilePath } from '@exlibris/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { recognizeText, type TextRecognition } from '../../modules/text-recognition';
 import { appErrorKind } from './errors';
 import { createScanSession, insertScanPhoto, startScanShelf, uploadScanFile } from './scan-api';
 import { deleteFile, prepareShelfPhoto, readBytes } from './scan-image';
@@ -19,10 +20,12 @@ import {
 
 /**
  * The device side of the shelf scan: every photo taken or picked is copied to the app's
- * documents, then resized, cut into tiles, uploaded and handed to `scan-shelf` in the
- * background, one photo at a time (memory), while the user keeps shooting. The queue survives a
- * restart of the app (AsyncStorage + the copied originals); a failed photo never blocks the
- * others and can be retried.
+ * documents, then read by Apple's text recognition, resized, uploaded and handed to
+ * `scan-shelf` in the background, one photo at a time (memory), while the user keeps shooting.
+ * A photo whose titles are big enough goes whole, with its text, to one vision call; otherwise
+ * (small text, no recognition in Expo Go or on Android) it is cut into tiles as before. The queue
+ * survives a restart of the app (AsyncStorage + the copied originals); a failed photo never
+ * blocks the others and can be retried.
  */
 
 const STORAGE_KEY = 'exlibris.scanQueue.v1';
@@ -35,6 +38,16 @@ let hydrated: Promise<void> | null = null;
 let running = false;
 /** Sessions known to exist on the server (created by this app run). */
 const createdSessions = new Set<string>();
+/** Text already read at capture (the legibility check), by photo id: not read twice. */
+const recognitions = new Map<string, TextRecognition | null>();
+
+/** Whole photo with its text when the titles are big enough; tiles otherwise. */
+export function sendWhole(recognition: TextRecognition | null): boolean {
+  return (
+    recognition !== null &&
+    assessLegibility(recognition.lines, recognition.width, recognition.height).verdict === 'ok'
+  );
+}
 
 function dispatch(action: QueueAction) {
   const next = queueReducer(state, action);
@@ -96,7 +109,11 @@ async function runJob(job: PhotoJob) {
       createdSessions.add(job.sessionId);
     }
     if (!new File(job.uri).exists) throw new Error('The photo file is missing');
-    prepared = await prepareShelfPhoto(job.uri);
+    const recognition = recognitions.has(job.photoId)
+      ? (recognitions.get(job.photoId) ?? null)
+      : await recognizeText(job.uri);
+    const whole = sendWhole(recognition);
+    prepared = await prepareShelfPhoto(job.uri, { tiles: !whole });
     const { grid } = prepared;
     const thumbUri = await prepared.thumbnail().catch(() => null);
     if (thumbUri) dispatch({ type: 'thumb', photoId: job.photoId, thumbUri });
@@ -108,6 +125,7 @@ async function runJob(job: PhotoJob) {
         width: grid.width,
         height: grid.height,
         tiles: grid.tiles.map((tile) => tile.rect),
+        ocrLines: recognition && recognition.lines.length > 0 ? recognition.lines : null,
       }),
     );
 
@@ -131,6 +149,7 @@ async function runJob(job: PhotoJob) {
     dispatch({ type: 'stage', photoId: job.photoId, stage: 'starting' });
     await withRetry(() => startScanShelf(job.photoId));
     dispatch({ type: 'stage', photoId: job.photoId, stage: 'sent' });
+    recognitions.delete(job.photoId);
     deleteFile(job.uri);
   } catch (error) {
     console.warn(`Scan photo ${job.photoId} failed`, error);
@@ -189,10 +208,17 @@ export const scanQueue = {
 
   /**
    * Adds a photo of the session: copies it to the app's documents (the camera and picker files
-   * are temporary), then queues it. Returns the photo id.
+   * are temporary), then queues it. `recognition`: the text already read at capture (undefined:
+   * read in the background). Returns the photo id.
    */
-  async add(sessionId: string, householdId: string, uri: string): Promise<string> {
+  async add(
+    sessionId: string,
+    householdId: string,
+    uri: string,
+    recognition?: TextRecognition | null,
+  ): Promise<string> {
     const photoId = randomUUID();
+    if (recognition !== undefined) recognitions.set(photoId, recognition);
     const copy = new File(queueDirectory(), `${photoId}.jpg`);
     await new File(uri).copy(copy);
     dispatch({
@@ -247,6 +273,7 @@ export const scanQueue = {
   reset() {
     for (const job of state.jobs) deleteFile(job.uri);
     createdSessions.clear();
+    recognitions.clear();
     dispatch({ type: 'reset' });
   },
 };

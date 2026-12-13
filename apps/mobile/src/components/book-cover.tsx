@@ -1,18 +1,23 @@
 import { COVERS_BUCKET, coverUrl } from '@exlibris/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { GeneratedCover } from '@/components/generated-cover';
 
 import { queryKeys } from '@/lib/query-client';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
-import { hairline, radius, shadows, typography, useColors } from '@/theme';
+import { hairline, radius, shadows, useColors } from '@/theme';
 
 export const COVER_WIDTH = 52;
 const RATIO = 1.5; // 2:3, the usual book proportion
 
 type Props = {
   title: string;
+  /** Printed on the generated cover when the book has none (the first one). */
+  authors?: readonly string[] | null;
   /** Open Library cover id (catalogue hits). */
   coverId?: number | null;
   /** Full cover URL (copies keep a snapshot of it). */
@@ -46,43 +51,45 @@ function useCoverUrl(path: string | null) {
   });
 }
 
-export function BookCover({ title, coverId, uri, width = COVER_WIDTH }: Props) {
+export function BookCover({ title, authors, coverId, uri, width = COVER_WIDTH }: Props) {
   const colors = useColors();
   const path = storagePathOf(uri);
   const signed = useCoverUrl(path);
   const source = path
     ? (signed.data ?? null)
     : (uri ?? coverUrl(coverId ?? null, width > 120 ? 'L' : 'M'));
+  // The source that failed to load, if any: a broken link gets the generated cover too.
+  const [failed, setFailed] = useState<string | null>(null);
+  const height = width * RATIO;
   const frame = [
     styles.frame,
-    { width, height: width * RATIO, backgroundColor: colors.inset, borderColor: colors.line },
+    { width, height, backgroundColor: colors.inset, borderColor: colors.line },
   ];
 
-  if (!source) {
-    // No cover: a plain cloth binding stamped with the title's initial.
+  if (path && signed.isPending) {
+    // A photo of the cover is on its way: a plain binding meanwhile, not a generated cover.
+    return <View style={frame} accessible={false} />;
+  }
+
+  if (!source || failed === source) {
     return (
-      <View style={[frame, styles.placeholder]} accessible={false}>
-        <Text
-          style={[
-            typography.coverInitial,
-            { color: colors.textFaint, fontSize: Math.max(18, width * 0.35) },
-          ]}
-          allowFontScaling={false}
-        >
-          {title.trim().charAt(0).toUpperCase()}
-        </Text>
+      <View style={[styles.lift, { backgroundColor: colors.inset }]} accessible={false}>
+        <View style={frame}>
+          <GeneratedCover title={title} author={authors?.[0]} width={width} height={height} />
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={[styles.lift, { borderRadius: radius.sm }]}>
+    <View style={[styles.lift, { backgroundColor: colors.inset }]}>
       <Image
         source={{ uri: source }}
         style={frame}
         contentFit="cover"
         transition={150}
         recyclingKey={path ?? source}
+        onError={() => setFailed(source)}
         accessibilityLabel={strings.book.coverLabel(title)}
       />
     </View>
@@ -98,9 +105,7 @@ const styles = StyleSheet.create({
   /** Soft shadow: real covers sit on the cream page like a book on a table. */
   lift: {
     ...shadows.cover,
-  },
-  placeholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    // A solid fill lets iOS compute the shadow from the shape instead of the pixels.
+    borderRadius: radius.sm,
   },
 });

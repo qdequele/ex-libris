@@ -143,7 +143,7 @@ const Cell = memo(function Cell({
       accessibilityLabel={label}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
-      <BookCover uri={copy.cover_url} title={copy.title} width={width} />
+      <BookCover uri={copy.cover_url} title={copy.title} authors={copy.authors} width={width} />
       <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>
         {copy.title}
       </Text>

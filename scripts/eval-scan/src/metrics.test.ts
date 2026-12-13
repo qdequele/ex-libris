@@ -85,4 +85,18 @@ describe('scorePhoto', () => {
     expect(total.precision).toBe(1);
     expect(totals([scorePhoto(ANNOTATED, [])]).precision).toBe(1);
   });
+
+  it('separates the books the catalogue holds from the others', () => {
+    const metrics = scorePhoto(
+      ANNOTATED,
+      [predicted('matched', [work('Germinal', ['Émile Zola'])])],
+      [true, true, true, false],
+    );
+    expect(metrics).toMatchObject({ annotatedInCatalogue: 3, foundInCatalogue: 1 });
+    expect(metrics.missedInCatalogue).toEqual(["L'Étranger", 'Poèmes']);
+    const total = totals([metrics]);
+    expect(total.recall).toBeCloseTo(1 / 4);
+    expect(total.recallInCatalogue).toBeCloseTo(1 / 3);
+    expect(total.autoMatched).toBeCloseTo(1 / 4);
+  });
 });

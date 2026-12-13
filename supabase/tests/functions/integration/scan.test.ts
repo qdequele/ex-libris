@@ -61,7 +61,12 @@ async function storage(user: TestUser, method: string, path: string, body?: Buff
   return response.status;
 }
 
-async function createPhoto(library: Library, sessionId: string, tiled: boolean): Promise<string> {
+async function createPhoto(
+  library: Library,
+  sessionId: string,
+  tiled: boolean,
+  ocrLines?: unknown[],
+): Promise<string> {
   const id = randomUUID();
   const grid = computeTileGrid(4032, 3024);
   const tiles = tiled ? grid.tiles.map((tile) => tile.rect) : [];
@@ -71,6 +76,7 @@ async function createPhoto(library: Library, sessionId: string, tiled: boolean):
     width: tiled ? grid.width : 2400,
     height: tiled ? grid.height : 1800,
     tiles,
+    ...(ocrLines ? { ocr_lines: ocrLines } : {}),
   });
   const photo = ScanPhotoSchema.parse(row);
   expect(photo.storage_path).toBe(scanPhotoPath(library.householdId, sessionId, id));
@@ -187,6 +193,34 @@ describe('scan-shelf', () => {
       }),
     ]);
     expect(runs[0]!.input_tokens).toBeGreaterThan(0);
+  });
+
+  it('analyses a photo sent whole with the text read on the phone, in one call', async () => {
+    const wholeSession = randomUUID();
+    await rest(alice.user, 'POST', 'scan_sessions', {
+      id: wholeSession,
+      household_id: alice.householdId,
+    });
+    const photoId = await createPhoto(alice, wholeSession, false, [
+      { text: 'Germinal', confidence: 0.9, box: [0.1, 0.2, 0.02, 0.5] },
+    ]);
+    const [stored] = await rest<{ ocr_lines: unknown[] }[]>(
+      alice.user,
+      'GET',
+      `scan_photos?id=eq.${photoId}&select=ocr_lines`,
+    );
+    expect(stored!.ocr_lines).toHaveLength(1);
+    const { status } = await callFunction('scan-shelf', alice.user, { photoId });
+    expect(status).toBe(202);
+    const photo = await waitForPhoto(alice.user, photoId);
+    expect(photo).toMatchObject({ status: 'done', error: null });
+    expect(await items(alice.user, wholeSession)).toHaveLength(FIXTURE_SHELF.length);
+    const runs = await rest<{ tiles_count: number; vision_calls: number }[]>(
+      alice.user,
+      'GET',
+      `scan_photo_runs?photo_id=eq.${photoId}`,
+    );
+    expect(runs).toEqual([expect.objectContaining({ tiles_count: 0, vision_calls: 1 })]);
   });
 
   it('is idempotent, and re-runs a done photo only with force', async () => {

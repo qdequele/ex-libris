@@ -2,6 +2,25 @@ import { computeTileGrid, type TileGrid } from '@exlibris/shared';
 import sharp from 'sharp';
 import type { PipelineImage } from '../../../supabase/functions/_shared/scan/pipeline.ts';
 
+/** Longest side of a photo sent whole (`--whole-photo`): what vision models read at full detail. */
+export const WHOLE_PHOTO_MAX_SIDE = 1568;
+
+/** The whole photo, upright and reduced, as one image (`--whole-photo`). */
+export async function wholePhotoImage(path: string): Promise<PipelineImage> {
+  const bytes = await sharp(path)
+    .rotate()
+    .resize(WHOLE_PHOTO_MAX_SIDE, WHOLE_PHOTO_MAX_SIDE, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 88 })
+    .toBuffer();
+  return {
+    bytes: new Uint8Array(bytes),
+    mimeType: 'image/jpeg',
+    tile: null,
+    label: 'whole',
+    wholePhoto: true,
+  };
+}
+
 /**
  * Cuts a photo the way the app does (packages/shared `computeTileGrid`): tiles from the original
  * resolution (after the grid's own downscale), JPEG, or the whole photo when it is small.

@@ -50,7 +50,7 @@ describe('tenant token', () => {
     const token = await createTenantToken({
       apiKey: PARENT_KEY,
       apiKeyUid: MEILI_KEYS.tenantParent.uid,
-      searchRules: { exlibris_books: {} },
+      searchRules: { exlibris_editions: {} },
       expiresAt: NOW,
     });
     const [header, payload, signature] = token.split('.');
@@ -70,7 +70,7 @@ describe('search-token', () => {
     expect(response.status).toBe(200);
     const body = SearchTokenResponseSchema.parse(await response.json());
     expect(body.url).toBe('http://localhost:7711');
-    expect(body.indexes).toEqual({ books: 'exlibris_books', library: 'exlibris_library' });
+    expect(body.indexes).toEqual({ books: 'exlibris_editions', library: 'exlibris_library' });
     expect(body.householdIds).toEqual(MINE);
     // Ten minutes: a removed member loses the library search quickly.
     expect(TOKEN_TTL_SECONDS).toBe(600);
@@ -81,7 +81,7 @@ describe('search-token', () => {
       apiKeyUid: MEILI_KEYS.tenantParent.uid,
       exp: NOW.getTime() / 1000 + TOKEN_TTL_SECONDS,
       searchRules: {
-        exlibris_books: {},
+        exlibris_editions: {},
         exlibris_library: {
           filter:
             `household_id IN ["${MINE[0]}", "${MINE[1]}"] OR ` +

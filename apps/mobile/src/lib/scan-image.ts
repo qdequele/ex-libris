@@ -68,11 +68,17 @@ export type PreparedShelfPhoto = {
 
 /**
  * Loads a shelf photo and computes its tile grid (shared `computeTileGrid`, on the original
- * resolution). The returned object produces the files lazily so only one exists at a time.
+ * resolution), or none with `tiles: false`. The returned object produces the files lazily so
+ * only one exists at a time.
  */
-export async function prepareShelfPhoto(uri: string): Promise<PreparedShelfPhoto> {
+export async function prepareShelfPhoto(
+  uri: string,
+  options: { tiles: boolean } = { tiles: true },
+): Promise<PreparedShelfPhoto> {
   let base = await render(uri);
-  const grid = computeTileGrid(base.width, base.height);
+  const cut = computeTileGrid(base.width, base.height);
+  // Sent whole (with the text read on the phone): the full photo only, no tiles.
+  const grid = options.tiles ? cut : { ...cut, tiles: [] };
   if (grid.scale < 1 || base.width !== grid.width || base.height !== grid.height) {
     const scaled = await render(base, (c) => c.resize({ width: grid.width, height: grid.height }));
     base.release();

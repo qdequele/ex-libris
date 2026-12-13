@@ -10,9 +10,18 @@ export interface PushCheckpoint {
 
 export type PushState = Record<string, PushCheckpoint>;
 
-/** A rebuilt parquet (new size or mtime) or another instance/index starts from zero. */
-export function checkpointKey(url: string, index: string, parquet: FileIdentity): string {
-  return `${url.replace(/\/+$/, '')}|${index}|parquet:${parquet.size}:${parquet.mtimeMs}`;
+/**
+ * A rebuilt parquet (new size or mtime), another instance/index or another language filter
+ * starts from zero: a filtered push counts its own rows.
+ */
+export function checkpointKey(
+  url: string,
+  index: string,
+  parquet: FileIdentity,
+  language: string | null = null,
+): string {
+  const base = `${url.replace(/\/+$/, '')}|${index}|parquet:${parquet.size}:${parquet.mtimeMs}`;
+  return language ? `${base}|lang:${language}` : base;
 }
 
 export function readPushState(file: string): PushState {

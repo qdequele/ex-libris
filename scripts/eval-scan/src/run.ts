@@ -1,110 +1,180 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_MATCH_THRESHOLDS,
+  buildMatchQueries,
+  classifyMatch,
+  type CatalogueHit,
+  type DetectedBook,
+  type MatchThresholds,
+  type ScanCandidate,
+} from '@exlibris/shared';
 import { MeiliClient } from '../../../supabase/functions/_shared/meili.ts';
 import {
   detectBooks,
-  matchBooks,
   meiliCatalogue,
+  type CatalogueSearch,
 } from '../../../supabase/functions/_shared/scan/pipeline.ts';
 import { createVisionProvider } from '../../../supabase/functions/_shared/vision/index.ts';
+import { DEFAULT_VISION_MODEL } from '../../../supabase/functions/_shared/vision/openai-compatible.ts';
+import {
+  FIXTURE_MODEL,
+  FixtureVision,
+} from '../../../supabase/functions/_shared/vision/fixture.ts';
 import type { VisionProvider } from '../../../supabase/functions/_shared/vision/types.ts';
-import type { AnnotatedPhoto } from './annotations.ts';
-import { photoImages } from './images.ts';
-import { scorePhoto, type PhotoMetrics, type PredictedBook } from './metrics.ts';
+import { splitOf, type AnnotatedBook, type ShelfPhoto, type Split } from './annotations.ts';
+import { catalogueConfig, visionApiKey, type Env } from './env.ts';
+import { appleOcr, ocrForTile } from './apple-ocr.ts';
+import { photoImages, wholePhotoImage } from './images.ts';
+import { isSameBook, scorePhoto, type PhotoMetrics, type PredictedBook } from './metrics.ts';
+import { RecordingVision, ReplayVision, fileSha256 } from './vision-cache.ts';
 
-const FUNCTIONS_ENV = fileURLToPath(new URL('../../../supabase/functions/.env', import.meta.url));
+export type CacheMode = 'off' | 'save' | 'replay';
 
-/**
- * Environment of the run: the process environment first, then supabase/functions/.env (local
- * Meilisearch keys). Vision variables are the ones of the Edge Functions (VISION_*).
- */
-export function loadEnv(): (name: string) => string | undefined {
-  const file: Record<string, string> = {};
-  try {
-    for (const line of readFileSync(FUNCTIONS_ENV, 'utf8').split('\n')) {
-      const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-      if (match?.[1]) file[match[1]] = match[2] ?? '';
-    }
-  } catch {
-    // No functions/.env: everything must come from the environment.
-  }
-  return (name) => process.env[name] ?? file[name];
+export interface RunOptions {
+  provider: 'openai-compatible' | 'fixture';
+  /** The model asked for: `--model`, else `VISION_MODEL`, else the functions' default. */
+  model: string;
+  /** Tried when the model fails; null: none (a model comparison must not mix models). */
+  fallbackModel: string | null;
+  cacheDir: string;
+  cacheMode: CacheMode;
+  /** `tiles`: cut as the app does; `whole`: the whole photo, reduced, in one call. */
+  layout: 'tiles' | 'whole';
+  /** `apple`: Apple Vision's text given to the model with each image (macOS). */
+  ocr: 'none' | 'apple';
+  /** Where Apple Vision's text and its compiled tool are kept. */
+  ocrCacheDir: string;
 }
 
-export interface PhotoRun {
-  name: string;
+/** How the photo is sent, as named in the cache and the report: `tiles`, `whole+apple-ocr`… */
+export function runVariant(options: Pick<RunOptions, 'layout' | 'ocr'>): string {
+  return `${options.layout}${options.ocr === 'apple' ? '+apple-ocr' : ''}`;
+}
+
+export interface RunContext {
+  options: RunOptions;
+  /** The live provider; null when answers are replayed. */
+  vision: VisionProvider | null;
+  catalogue: CatalogueSearch;
+  catalogueLabel: string;
+}
+
+/** Resolves the model and its fallback from the options and the environment. */
+export function resolveModels(
+  env: Env,
+  provider: RunOptions['provider'],
+  model: string | undefined,
+  fallback: string | undefined,
+): { model: string; fallbackModel: string | null } {
+  if (provider === 'fixture') return { model: FIXTURE_MODEL, fallbackModel: null };
+  if (model) {
+    // A model named on the command line is measured alone, unless a fallback is named too.
+    return { model, fallbackModel: fallback && fallback !== 'none' ? fallback : null };
+  }
+  const envFallback = fallback ?? env('VISION_FALLBACK_MODEL');
+  return {
+    model: env('VISION_MODEL') ?? DEFAULT_VISION_MODEL,
+    fallbackModel: envFallback && envFallback !== 'none' ? envFallback : null,
+  };
+}
+
+export function createContext(env: Env, options: RunOptions): RunContext {
+  let vision: VisionProvider | null = null;
+  if (options.cacheMode !== 'replay') {
+    if (options.provider === 'fixture') vision = new FixtureVision();
+    else {
+      const apiKey = visionApiKey(env);
+      if (!apiKey) {
+        throw new Error(
+          'No AI Gateway key: set GATEWAY_API_KEY in the root .env.local (or export VISION_API_KEY), ' +
+            'or pass --provider fixture for a dry run, or --from-vision to replay saved answers',
+        );
+      }
+      const values: Record<string, string> = {
+        VISION_PROVIDER: 'openai-compatible',
+        VISION_API_KEY: apiKey,
+        VISION_MODEL: options.model,
+        // Equal to the model: no fallback (see OpenAiCompatibleVision).
+        VISION_FALLBACK_MODEL: options.fallbackModel ?? options.model,
+      };
+      vision = createVisionProvider((name) => values[name] ?? env(name), fetch);
+    }
+  }
+  const config = catalogueConfig(env);
+  const meili = new MeiliClient({ url: config.url, apiKey: config.apiKey, fetch });
+  return {
+    options,
+    vision,
+    catalogue: meiliCatalogue(meili),
+    catalogueLabel: config.label,
+  };
+}
+
+/** The vision provider for one photo: live, live and saved, or replayed. */
+export function visionFor(context: RunContext, photo: string, photoSha256: string): VisionProvider {
+  const key = {
+    dir: context.options.cacheDir,
+    model: context.options.model,
+    photo,
+    photoSha256,
+    variant: runVariant(context.options),
+  };
+  if (context.options.cacheMode === 'replay') return new ReplayVision(key);
+  const live = context.vision;
+  if (!live) throw new Error('No vision provider');
+  return context.options.cacheMode === 'save' ? new RecordingVision(live, key) : live;
+}
+
+export interface VisionRun {
   tiles: number;
+  /** Lines of text Apple Vision read on the photo (0 without `--apple-ocr`). */
+  ocrLines: number;
   model: string | null;
   fallbackUsed: boolean;
   visionCalls: number;
   inputTokens: number;
   outputTokens: number;
-  latencyMs: number;
-  metrics: PhotoMetrics;
+  /** Sum of the vision calls' own latencies (3 run at once: the wait is about a third). */
+  visionLatencyMs: number;
+  /** Time this photo took here (a replay takes no vision time). */
+  wallMs: number;
+  detections: DetectedBook[];
   error: string | null;
 }
 
-export interface RunContext {
-  vision: VisionProvider;
-  meili: MeiliClient;
-}
-
-export function createContext(
-  env: (name: string) => string | undefined,
-  providerOverride?: string,
-): RunContext {
-  // The evaluation is about the real model: functions/.env's VISION_PROVIDER=fixture (local
-  // development) does not apply; only --provider or an exported VISION_PROVIDER does.
-  const provider = providerOverride ?? process.env.VISION_PROVIDER ?? 'openai-compatible';
-  const getEnv = (name: string) => (name === 'VISION_PROVIDER' ? provider : env(name));
-  if (
-    (getEnv('VISION_PROVIDER') ?? 'openai-compatible') !== 'fixture' &&
-    !getEnv('VISION_API_KEY')
-  ) {
-    throw new Error(
-      'VISION_API_KEY is not set: export it (AI Gateway key), or pass --provider fixture for a dry run',
-    );
-  }
-  const meiliKey = env('MEILI_TENANT_PARENT_KEY');
-  if (!meiliKey)
-    throw new Error(
-      'MEILI_TENANT_PARENT_KEY is not set (supabase/functions/.env or the environment)',
-    );
-  return {
-    vision: createVisionProvider(getEnv, fetch),
-    // Meilisearch as seen from this machine, not from the edge runtime.
-    meili: new MeiliClient({
-      url: env('MEILI_PUBLIC_URL') ?? 'http://localhost:7711',
-      apiKey: meiliKey,
-      fetch,
-    }),
-  };
-}
-
-/** Runs the shared pipeline (tiling, vision, merge, matching) on one annotated photo. */
-export async function runPhoto(context: RunContext, photo: AnnotatedPhoto): Promise<PhotoRun> {
+/** Tiling, vision on each tile and merge: the books read on a photo. */
+export async function detectPhoto(context: RunContext, photo: ShelfPhoto): Promise<VisionRun> {
   const started = Date.now();
-  const { images } = await photoImages(photo.imagePath);
+  const { options } = context;
+  const [images, sha] = await Promise.all([
+    options.layout === 'whole'
+      ? wholePhotoImage(photo.imagePath).then((image) => [image])
+      : photoImages(photo.imagePath).then((cut) => cut.images),
+    fileSha256(photo.imagePath),
+  ]);
+  let ocrLines = 0;
   try {
-    const { detections, stats } = await detectBooks(context.vision, images, 'shelf');
-    const matches = await matchBooks(detections, meiliCatalogue(context.meili));
-    const predicted: PredictedBook[] = detections.map((detection, index) => ({
-      rawTitle: detection.title,
-      rawAuthor: detection.author,
-      status: matches[index]!.status,
-      unreadable: !detection.title,
-      candidates: matches[index]!.candidates,
-    }));
+    // Replayed answers need no text: the prompt is not sent again.
+    if (options.ocr === 'apple' && options.cacheMode !== 'replay') {
+      const lines = await appleOcr(photo.imagePath, photo.name, sha, options.ocrCacheDir);
+      ocrLines = lines.length;
+      for (const image of images) image.ocr = ocrForTile(lines, image.tile);
+    }
+    const { detections, stats } = await detectBooks(
+      visionFor(context, photo.name, sha),
+      images,
+      'shelf',
+    );
     return {
-      name: photo.name,
       tiles: images.length,
+      ocrLines,
       model: stats.model,
       fallbackUsed: stats.fallbackUsed,
       visionCalls: stats.visionCalls,
       inputTokens: stats.usage.inputTokens,
       outputTokens: stats.usage.outputTokens,
-      latencyMs: Date.now() - started,
-      metrics: scorePhoto(photo.annotation.books, predicted),
+      visionLatencyMs: stats.visionLatencyMs,
+      wallMs: Date.now() - started,
+      detections,
       error: null,
     };
   } catch (error) {
@@ -114,16 +184,100 @@ export async function runPhoto(context: RunContext, photo: AnnotatedPhoto): Prom
       }
     ).stats;
     return {
-      name: photo.name,
       tiles: images.length,
+      ocrLines,
       model: null,
       fallbackUsed: false,
       visionCalls: stats?.visionCalls ?? 0,
       inputTokens: stats?.usage.inputTokens ?? 0,
       outputTokens: stats?.usage.outputTokens ?? 0,
-      latencyMs: Date.now() - started,
-      metrics: scorePhoto(photo.annotation.books, []),
+      visionLatencyMs: 0,
+      wallMs: Date.now() - started,
+      detections: [],
       error: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+/**
+ * A photo ready to be scored with any thresholds: what was read, the catalogue hits of each read
+ * book (searched once), and which annotated books the catalogue holds.
+ */
+export interface PreparedPhoto extends VisionRun {
+  name: string;
+  split: Split;
+  books: AnnotatedBook[];
+  /** Per detection, the hits of its queries (see `buildMatchQueries`). */
+  hits: CatalogueHit[][];
+  /** Per annotated book. */
+  inCatalogue: boolean[];
+}
+
+function asCandidate(hit: CatalogueHit): ScanCandidate {
+  return {
+    work_id: hit.id,
+    title: hit.title,
+    subtitle: hit.subtitle,
+    authors: hit.authors,
+    cover_id: hit.cover_id,
+    first_publish_year: hit.first_publish_year,
+    editions_count: hit.editions_count,
+    score: hit._rankingScore ?? 0,
+    title_similarity: 0,
+    author_match: null,
+  };
+}
+
+/** Hits per item, for items that each have zero or more queries, in one multi-search. */
+async function searchAll(
+  catalogue: CatalogueSearch,
+  queries: readonly string[][],
+): Promise<CatalogueHit[][]> {
+  const hits = await catalogue.search(queries.flat());
+  let offset = 0;
+  return queries.map((itemQueries) => {
+    const itemHits = hits.slice(offset, offset + itemQueries.length).flat();
+    offset += itemQueries.length;
+    return itemHits;
+  });
+}
+
+export async function preparePhoto(
+  context: RunContext,
+  photo: ShelfPhoto & { annotation: NonNullable<ShelfPhoto['annotation']> },
+): Promise<PreparedPhoto> {
+  const vision = await detectPhoto(context, photo);
+  const books = photo.annotation.books;
+  const detectionQueries = vision.detections.map((book) => buildMatchQueries(book));
+  // Is each annotated book in the catalogue at all? Same queries as the matching, then the same
+  // test as the scoring. A `workId` settles it.
+  const bookQueries = books.map((book) =>
+    book.workId ? [] : buildMatchQueries({ title: book.title, author: book.author ?? null }),
+  );
+  const all = await searchAll(context.catalogue, [...detectionQueries, ...bookQueries]);
+  const hits = all.slice(0, detectionQueries.length);
+  const inCatalogue = books.map(
+    (book, i) =>
+      Boolean(book.workId) ||
+      all[detectionQueries.length + i]!.some((hit) => isSameBook(book, asCandidate(hit))),
+  );
+  return { ...vision, name: photo.name, split: splitOf(photo.name), books, hits, inCatalogue };
+}
+
+/** Classifies the read books with `thresholds` and scores the photo. */
+export function scorePrepared(
+  photo: PreparedPhoto,
+  thresholds: Readonly<MatchThresholds> = DEFAULT_MATCH_THRESHOLDS,
+): PhotoMetrics {
+  const predicted: PredictedBook[] = photo.detections.map((detection, index) => {
+    const match = classifyMatch(detection, photo.hits[index]!, thresholds);
+    return {
+      rawTitle: detection.title,
+      rawAuthor: detection.author,
+      status: match.status,
+      unreadable: !detection.title,
+      candidates: match.candidates,
+    };
+  });
+  return scorePhoto(photo.books, predicted, photo.inCatalogue);
 }

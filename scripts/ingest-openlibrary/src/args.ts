@@ -9,12 +9,22 @@ export interface Options {
   date: string;
   index: string;
   limit: number | null;
+  /** Push only the works with an edition in this MARC language code (`fre`). */
+  language: string | null;
   batchSize: number;
+  /** Batches kept waiting in Meilisearch's queue, merged into its next indexing batch. */
+  maxPending: number;
   force: boolean;
   dataDir: string | null;
   memoryLimit: string | null;
   threads: number | null;
 }
+
+/**
+ * Every waiting payload (at most 20 MB) sits on the instance's disk until it is indexed: the
+ * default queue holds at most about 1.3 GB, plus the batch being indexed.
+ */
+export const DEFAULT_MAX_PENDING = 64;
 
 export type ParsedArgs = { command: 'help' } | { command: Command; options: Options };
 
@@ -22,16 +32,19 @@ export const USAGE = `Usage: pnpm ingest <command> [options]
 
 Commands:
   download   Download (or resume) the Open Library authors, works and editions dumps
-  build      Transform the dumps into data/build/books.parquet (DuckDB, resumable)
+  build      Transform the dumps into data/build/editions.parquet (DuckDB, resumable)
   setup      Create the catalogue and library indexes, their settings and the Edge Functions keys
   push       Send the parquet documents to Meilisearch (resumable)
   all        download, build, setup, then push
 
 Options:
   --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
-  --index <uid>               Target index (setup, push; default: exlibris_books)
+  --index <uid>               Target index (setup, push; default: exlibris_editions)
   --limit <n>                 Push only the n most-edited works (push)
+  --language <code>           Push only the works with an edition in this MARC language,
+                              e.g. fre (push; combines with --limit)
   --batch-size <n>            Documents per batch (push; default: 10000)
+  --max-pending <n>           Batches kept waiting in Meilisearch's queue (push; default: 64)
   --force                     Rebuild every build step (build)
   --data-dir <path>           Data directory (default: <repo>/data)
   --memory-limit <size>       DuckDB memory_limit, e.g. 12GB (build; default: half the RAM)
@@ -57,7 +70,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       date: { type: 'string' },
       index: { type: 'string' },
       limit: { type: 'string' },
+      language: { type: 'string' },
       'batch-size': { type: 'string' },
+      'max-pending': { type: 'string' },
       force: { type: 'boolean' },
       'data-dir': { type: 'string' },
       'memory-limit': { type: 'string' },
@@ -77,6 +92,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   if (date !== 'latest' && !/^[\w-]+$/.test(date)) throw new Error(`Invalid --date "${date}"`);
   const index = values.index ?? BOOKS_INDEX;
   if (!/^[\w-]+$/.test(index)) throw new Error(`Invalid --index "${index}"`);
+  const language = values.language ?? null;
+  if (language !== null && !/^[a-z]{3}$/.test(language))
+    throw new Error(`Invalid --language "${language}": expected a MARC code such as fre`);
 
   return {
     command: command as Command,
@@ -84,7 +102,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       date,
       index,
       limit: positiveInt('limit', values.limit),
+      language,
       batchSize: positiveInt('batch-size', values['batch-size']) ?? 10_000,
+      maxPending: positiveInt('max-pending', values['max-pending']) ?? DEFAULT_MAX_PENDING,
       force: values.force ?? false,
       dataDir: values['data-dir'] ?? null,
       memoryLimit: values['memory-limit'] ?? null,

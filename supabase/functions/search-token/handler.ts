@@ -27,8 +27,8 @@ export interface SearchTokenDeps {
 const HouseholdIdsSchema = z.array(z.uuid());
 
 /**
- * Issues a tenant token searching `exlibris_books` freely and `exlibris_library` restricted to
- * the copies of the caller's households and the copies lent to them (`borrower_household_id`,
+ * Issues a tenant token searching the catalogue (`exlibris_editions`) freely and
+ * `exlibris_library` restricted to the copies of the caller's households and the copies lent to them (`borrower_household_id`,
  * set while a loan is active). The households come from Postgres with the caller's JWT (RLS), never
  * from the request.
  */

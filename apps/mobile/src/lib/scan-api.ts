@@ -13,6 +13,7 @@ import {
   type ScanItem,
   type ScanPhoto,
   type ScanSession,
+  type OcrLine,
   type ScanShelfResponse,
   type TileRect,
 } from '@exlibris/shared';
@@ -150,6 +151,8 @@ export type NewScanPhoto = {
   width: number;
   height: number;
   tiles: TileRect[];
+  /** Text read on the phone (Apple text recognition); null when unavailable. */
+  ocrLines?: OcrLine[] | null;
 };
 
 /** Creates the photo row before its files are uploaded (idempotent). */
@@ -161,6 +164,7 @@ export async function insertScanPhoto(photo: NewScanPhoto): Promise<void> {
     width: photo.width,
     height: photo.height,
     tiles: photo.tiles,
+    ocr_lines: photo.ocrLines ?? null,
   });
   if (error && error.code !== UNIQUE_VIOLATION) throw error;
 }

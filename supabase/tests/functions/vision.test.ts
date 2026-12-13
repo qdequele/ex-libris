@@ -6,6 +6,7 @@ import {
   extractJson,
   parseVisionAnswer,
   toBase64,
+  WHOLE_PHOTO_MAX_OUTPUT_TOKENS,
 } from '../../functions/_shared/vision/openai-compatible.ts';
 import { VisionError } from '../../functions/_shared/vision/types.ts';
 import { jsonResponse, mockFetch } from './mock-fetch.ts';
@@ -96,6 +97,35 @@ describe('OpenAiCompatibleVision', () => {
     expect(body.max_completion_tokens).toBeGreaterThan(0);
     const parts = body.messages[1]!.content as { type: string; image_url?: { url: string } }[];
     expect(parts[1]!.image_url!.url).toBe(`data:image/jpeg;base64,${toBase64(IMAGE.bytes)}`);
+  });
+
+  it('lets a whole photo answer at length, with its text lines in the prompt', async () => {
+    const mock = mockFetch([
+      {
+        method: 'POST',
+        url: /\/v1\/chat\/completions$/,
+        respond: () => completion(JSON.stringify(BOOKS)),
+      },
+    ]);
+    await client(mock.fetch).analyze({ ...IMAGE, tile: null });
+    await client(mock.fetch).analyze({
+      ...IMAGE,
+      tile: null,
+      wholePhoto: true,
+      ocr: [{ text: 'GERMINAL', confidence: 1, box: [0.1, 0.1, 0.05, 0.6] }],
+    });
+    const [tileBody, wholeBody] = mock.calls.map(
+      (call) =>
+        call.body as {
+          max_completion_tokens: number;
+          messages: { content: { type: string; text?: string }[] }[];
+        },
+    );
+    expect(tileBody!.max_completion_tokens).toBe(4096);
+    expect(wholeBody!.max_completion_tokens).toBe(WHOLE_PHOTO_MAX_OUTPUT_TOKENS);
+    const prompt = wholeBody!.messages[1]!.content[0]!.text!;
+    expect(prompt).toContain('a whole photo of a bookshelf');
+    expect(prompt).toContain('"text":"GERMINAL"');
   });
 
   it('accepts an answer in a code fence', async () => {

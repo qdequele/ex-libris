@@ -114,7 +114,12 @@ export function JoinInvite({ initialToken, activeLibraryName, onDone, onCancel }
     <View style={styles.container}>
       {invite.loan ? (
         <View style={styles.book}>
-          <BookCover uri={invite.loan.book.cover_url} title={invite.loan.book.title} width={96} />
+          <BookCover
+            uri={invite.loan.book.cover_url}
+            title={invite.loan.book.title}
+            authors={invite.loan.book.authors}
+            width={96}
+          />
         </View>
       ) : null}
       <Text style={[typography.title, { color: colors.text }]} accessibilityRole="header">

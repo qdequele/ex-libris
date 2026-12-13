@@ -220,7 +220,7 @@ function BookLine({
   const title = book?.title ?? strings.friend.unknownBook;
   return (
     <View style={[styles.book, { borderBottomColor: colors.line }]}>
-      <BookCover uri={book?.cover_url ?? null} title={title} width={40} />
+      <BookCover uri={book?.cover_url ?? null} title={title} authors={book?.authors} width={40} />
       <View style={styles.text}>
         <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {title}

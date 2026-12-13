@@ -3,9 +3,11 @@ import { parseCliArgs } from './args.ts';
 import { shouldRunStep, stepSignature } from './build.ts';
 import { checkpointKey, pushRange } from './checkpoint.ts';
 import { pickDumpDate } from './paths.ts';
+import { UNKNOWN_PUBLISHER_PATTERN } from './sql.ts';
 import {
   BOOKS_SETTINGS,
   LIBRARY_SETTINGS_FOR_SETUP,
+  EDITION_SCORE_RULE,
   POPULARITY_RULE,
   settingsDiff,
   withPopularityRule,
@@ -23,9 +25,11 @@ describe('parseCliArgs', () => {
       command: 'push',
       options: {
         date: 'latest',
-        index: 'exlibris_books',
+        index: 'exlibris_editions',
         limit: null,
+        language: null,
         batchSize: 10_000,
+        maxPending: 64,
         force: false,
         dataDir: null,
         memoryLimit: null,
@@ -42,12 +46,23 @@ describe('parseCliArgs', () => {
       '--limit',
       '500000',
       '--batch-size=2000',
+      '--max-pending',
+      '128',
       '--data-dir',
       '/tmp/x',
+      '--language',
+      'fre',
     ]);
     expect(parsed).toMatchObject({
       command: 'push',
-      options: { index: 'books_test', limit: 500_000, batchSize: 2000, dataDir: '/tmp/x' },
+      options: {
+        index: 'books_test',
+        limit: 500_000,
+        batchSize: 2000,
+        maxPending: 128,
+        dataDir: '/tmp/x',
+        language: 'fre',
+      },
     });
     expect(
       parseCliArgs([
@@ -73,6 +88,8 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(['push', '--nope'])).toThrow();
     expect(() => parseCliArgs(['push', 'extra'])).toThrow(/Unexpected argument/);
     expect(() => parseCliArgs(['push', '--index', 'a/b'])).toThrow(/Invalid --index/);
+    expect(() => parseCliArgs(['push', '--language', 'fr'])).toThrow(/Invalid --language/);
+    expect(() => parseCliArgs(['push', '--language', "fre'"])).toThrow(/Invalid --language/);
   });
 });
 
@@ -142,6 +159,9 @@ describe('push checkpoint', () => {
     expect(key).not.toBe(checkpointKey('https://cloud.example', 'books', parquet));
     expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books_test', parquet));
     expect(key).not.toBe(checkpointKey('http://localhost:7711', 'books', { size: 11, mtimeMs: 5 }));
+    // Unfiltered keys keep their old form, so existing checkpoints stay valid.
+    expect(checkpointKey('http://localhost:7711', 'books', parquet, null)).toBe(key);
+    expect(checkpointKey('http://localhost:7711', 'books', parquet, 'fre')).toBe(`${key}|lang:fre`);
   });
 
   it('resumes after the confirmed documents, within the limit', () => {
@@ -168,14 +188,27 @@ describe('index settings', () => {
     'exactness',
   ];
 
-  it('appends popularity to the instance rules, idempotently', () => {
+  it('puts popularity then the edition score right after typo, idempotently', () => {
     const once = withPopularityRule(defaults);
-    expect(once).toEqual([...defaults, POPULARITY_RULE]);
+    expect(once).toEqual([
+      'words',
+      'typo',
+      POPULARITY_RULE,
+      EDITION_SCORE_RULE,
+      ...defaults.slice(2),
+    ]);
     expect(withPopularityRule(once)).toEqual(once);
+    expect(withPopularityRule([...defaults, POPULARITY_RULE])).toEqual(once);
     expect(withPopularityRule(['words', 'popularity:asc', 'exactness'])).toEqual([
       'words',
-      'exactness',
       POPULARITY_RULE,
+      EDITION_SCORE_RULE,
+      'exactness',
+    ]);
+    expect(withPopularityRule(['exactness'])).toEqual([
+      POPULARITY_RULE,
+      EDITION_SCORE_RULE,
+      'exactness',
     ]);
   });
 
@@ -186,10 +219,12 @@ describe('index settings', () => {
       filterableAttributes: [],
       sortableAttributes: [],
       rankingRules: defaults,
-      typoTolerance: { enabled: true, disableOnAttributes: [] },
+      typoTolerance: { enabled: true, disableOnAttributes: ['isbns'] },
       proximityPrecision: 'byWord' as const,
+      facetSearch: true,
     };
     expect(Object.keys(settingsDiff(fresh, desired)).sort()).toEqual([
+      'facetSearch',
       'filterableAttributes',
       'proximityPrecision',
       'rankingRules',
@@ -200,20 +235,17 @@ describe('index settings', () => {
     // Meilisearch returns filterable and sortable attributes sorted.
     const applied = {
       ...desired,
-      filterableAttributes: ['first_publish_year', 'isbns', 'languages'],
-      sortableAttributes: ['first_publish_year', 'popularity'],
+      filterableAttributes: ['id', 'isbns'],
+      sortableAttributes: ['popularity'],
       typoTolerance: {
         enabled: true,
         minWordSizeForTypos: { oneTypo: 5 },
-        disableOnAttributes: ['isbns'],
+        disableOnAttributes: [],
       },
     };
     expect(settingsDiff(applied, desired)).toEqual({});
     expect(
-      settingsDiff(
-        { ...applied, searchableAttributes: ['authors', 'title', 'subtitle', 'isbns'] },
-        desired,
-      ),
+      settingsDiff({ ...applied, searchableAttributes: ['authors', 'title', 'subtitle'] }, desired),
     ).toEqual({
       searchableAttributes: BOOKS_SETTINGS.searchableAttributes,
     });
@@ -240,5 +272,26 @@ describe('index settings', () => {
     };
     expect(settingsDiff(applied, LIBRARY_SETTINGS_FOR_SETUP)).toEqual({});
     expect(LIBRARY_SETTINGS_FOR_SETUP.filterableAttributes).toContain('household_id');
+  });
+});
+
+describe('cover publishers', () => {
+  it('never treats print-on-demand or placeholder publishers as known', () => {
+    const unknown = new RegExp(UNKNOWN_PUBLISHER_PATTERN);
+    for (const name of [
+      'independently published',
+      'createspace independent publishing platform',
+      '[publisher not identified]',
+      's.n',
+      '[s.n.]',
+      'hachette livre bnf',
+      'bod',
+      'kessinger publishing',
+      'fb editions',
+      'a.n.r.t, université de lille iii',
+    ])
+      expect(name).toMatch(unknown);
+    for (const name of ['gallimard', 'folio', 'le livre de poche', 'penguin books', 'bodley head'])
+      expect(name).not.toMatch(unknown);
   });
 });

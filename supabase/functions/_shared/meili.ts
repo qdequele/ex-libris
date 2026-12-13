@@ -1,8 +1,14 @@
+import { BOOKS_INDEX, BOOKS_PRIMARY_KEY } from '@exlibris/shared';
 import { fetchWithTimeout } from './http.ts';
 import { upstreamError } from './errors.ts';
 
 export interface MeiliTask {
   taskUid: number;
+}
+
+/** The catalogue is keyed by edition (`BOOKS_PRIMARY_KEY`); the other indexes by `id`. */
+function primaryKeyOf(index: string): string {
+  return index === BOOKS_INDEX ? BOOKS_PRIMARY_KEY : 'id';
 }
 
 export interface MeiliSearchQuery {
@@ -12,6 +18,8 @@ export interface MeiliSearchQuery {
   showRankingScore?: boolean;
   attributesToRetrieve?: readonly string[];
   filter?: string;
+  /** Keeps one hit per value of this attribute (`BOOKS_DISTINCT`: one edition per work). */
+  distinct?: string;
 }
 
 export interface MeiliSearchResult<T> {
@@ -118,19 +126,27 @@ export class MeiliClient {
   }
 
   /** Adds or replaces whole documents. Returns the task uid. */
-  addDocuments(index: string, documents: readonly unknown[]): Promise<number> {
+  addDocuments(
+    index: string,
+    documents: readonly unknown[],
+    primaryKey = primaryKeyOf(index),
+  ): Promise<number> {
     return this.#enqueue(
       'POST',
-      `/indexes/${encodeURIComponent(index)}/documents?primaryKey=id`,
+      `/indexes/${encodeURIComponent(index)}/documents?primaryKey=${primaryKey}`,
       documents,
     );
   }
 
   /** Adds documents or updates the given fields of existing ones. Returns the task uid. */
-  updateDocuments(index: string, documents: readonly unknown[]): Promise<number> {
+  updateDocuments(
+    index: string,
+    documents: readonly unknown[],
+    primaryKey = primaryKeyOf(index),
+  ): Promise<number> {
     return this.#enqueue(
       'PUT',
-      `/indexes/${encodeURIComponent(index)}/documents?primaryKey=id`,
+      `/indexes/${encodeURIComponent(index)}/documents?primaryKey=${primaryKey}`,
       documents,
     );
   }

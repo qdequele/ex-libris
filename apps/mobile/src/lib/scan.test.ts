@@ -26,6 +26,7 @@ import {
   workOf,
   type Decisions,
 } from './scan-review';
+import { scanBoard } from './scan-result';
 import { scanSummary } from './scan-summary';
 
 const SESSION = '11111111-1111-4111-8111-111111111111';
@@ -475,5 +476,36 @@ describe('photo search answer', () => {
     ).toBe('Oui, prêté à Paul depuis le 3 mars 2027');
     expect(ownedCopyPhrase({ ...copy, status: 'lent_out' })).toBe('Oui, mais il est prêté');
     expect(ownedCopyPhrase({ ...copy, status: 'given_away' })).toBe('Tu l’as donné');
+  });
+});
+
+describe('scanBoard', () => {
+  const sections = (items: ScanItem[]) => groupReviewItems(items, {});
+
+  it('counts the ready, doubtful and owned books', () => {
+    const board = scanBoard(
+      sections([
+        item(),
+        item(),
+        item({ match_status: 'ambiguous', proposed_work_id: null }),
+        item({ match_status: 'not_found', proposed_work_id: null, candidates: [] }),
+        item({ existing_copy_id: uuid() }),
+      ]),
+      40,
+    );
+    expect(board).toMatchObject({ found: 5, ready: 2, toCheck: 2, owned: 1, hiddenSpines: 0 });
+    expect(board.spines.filter((spine) => spine.doubtful)).toHaveLength(2);
+  });
+
+  it('draws the spines left to right, the same way every time, up to the limit', () => {
+    const items = [0.5, 0.1, 0.3].map((x) => item({ bbox: [x, 0.1, 0.05, 0.8] }));
+    const first = scanBoard(sections(items), 2);
+    expect(first.spines.map((spine) => spine.id)).toEqual([items[1]?.id, items[2]?.id]);
+    expect(first.hiddenSpines).toBe(1);
+    expect(scanBoard(sections(items), 2).spines).toEqual(first.spines);
+    for (const spine of first.spines) {
+      expect(spine.height).toBeGreaterThanOrEqual(0.62);
+      expect(spine.height).toBeLessThanOrEqual(1);
+    }
   });
 });

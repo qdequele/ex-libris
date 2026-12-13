@@ -28,8 +28,9 @@ export function bookFromHit(hit: BookHit): CatalogueBookInput {
   return {
     kind: 'catalogue',
     olWorkId: hit.id,
-    olEditionId: null,
-    isbn: null,
+    // The edition found: the copy keeps its own title, cover and ISBN.
+    olEditionId: hit.edition_id,
+    isbn: hit.isbns[0] ?? null,
     title: hit.title,
     authors: hit.authors,
     coverUrl: coverUrl(hit.cover_id, 'M'),

@@ -17,7 +17,7 @@ type Props = {
   loanLine?: string | null;
 };
 
-function accessibilitySummary(
+export function accessibilitySummary(
   doc: LibraryItem,
   readStatus: ReadStatus | null,
   loanLine: string | null | undefined,
@@ -59,7 +59,7 @@ export const LibraryRow = memo(function LibraryRow({ doc, readStatus, onPress, l
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
-      <BookCover uri={doc.cover_url} title={doc.title} />
+      <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} />
       <View style={styles.text}>
         <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {doc.title}
@@ -108,7 +108,7 @@ export const LibraryGridItem = memo(function LibraryGridItem({
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.cell, { width, opacity: pressed ? 0.7 : 1 }]}
     >
-      <BookCover uri={doc.cover_url} title={doc.title} width={width} />
+      <BookCover uri={doc.cover_url} title={doc.title} authors={doc.authors} width={width} />
       <Text style={[typography.label, { color: colors.text }]} numberOfLines={2}>
         {doc.title}
       </Text>

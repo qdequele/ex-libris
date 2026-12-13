@@ -7,6 +7,7 @@ import {
 import { z } from 'zod';
 import { unauthorized, upstreamError } from '../_shared/errors.ts';
 import { json, readBody, type Handler } from '../_shared/http.ts';
+import { sameSecret } from '../_shared/secret.ts';
 import { rpc, type SupabaseConfig } from '../_shared/supabase.ts';
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -59,15 +60,6 @@ const RETRYABLE_TICKET_ERRORS = new Set(['MessageRateExceeded', 'InvalidCredenti
 interface Message {
   notificationId: string;
   to: string;
-}
-
-function sameSecret(a: string, b: string): boolean {
-  const encoder = new TextEncoder();
-  const x = encoder.encode(a);
-  const y = encoder.encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diff === 0;
 }
 
 /** The Expo message of one notification on one device. */

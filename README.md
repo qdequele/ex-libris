@@ -12,7 +12,7 @@ questions in [docs/ROADMAP.md](docs/ROADMAP.md) (both in French).
 ```
 apps/mobile                  Expo app (React Native, expo-router)
 packages/shared              Types and zod schemas shared by the app, scripts and Edge Functions
-scripts/ingest-openlibrary   Builds the `exlibris_books` catalogue index from the Open Library dumps
+scripts/ingest-openlibrary   Builds the `exlibris_editions` catalogue index from the Open Library dumps
 supabase                     Supabase project (config; migrations and Edge Functions from Phase 1)
 docs                         Brief and roadmap
 ```

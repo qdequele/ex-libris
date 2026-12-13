@@ -1,6 +1,7 @@
 // Source-only package: consumed as TypeScript by Metro (app), tsx (scripts) and Deno
 // (Edge Functions). Relative imports keep their `.ts` extension so Deno can resolve them.
 export * from './book.ts';
+export * from './catalogue-refresh.ts';
 export * from './database.types.ts';
 export * from './functions.ts';
 export * from './household.ts';
@@ -16,4 +17,5 @@ export * from './scan-fixture.ts';
 export * from './scan-geometry.ts';
 export * from './scan-matching.ts';
 export * from './scan-merge.ts';
+export * from './scan-ocr.ts';
 export * from './scan-text.ts';

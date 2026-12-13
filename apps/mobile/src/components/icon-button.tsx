@@ -13,8 +13,11 @@ type Props = {
   disabled?: boolean;
   /** A small count on the icon (unread notifications); hidden at 0. */
   badge?: number;
-  /** `filled`: the icon on an accent disc, for the screen's main action (Ajouter). */
-  variant?: 'plain' | 'filled';
+  /**
+   * `filled`: the icon on an accent disc, for the screen's main action (Ajouter).
+   * `overlay`: a white icon on a translucent disc, for dark screens (camera, photo).
+   */
+  variant?: 'plain' | 'filled' | 'overlay';
 };
 
 export function IconButton({
@@ -40,6 +43,10 @@ export function IconButton({
       {variant === 'filled' ? (
         <View style={[styles.disc, { backgroundColor: colors.accent }]}>
           <Icon name={icon} size={18} color={colors.onAccent} />
+        </View>
+      ) : variant === 'overlay' ? (
+        <View style={[styles.disc, styles.overlay]}>
+          <Icon name={icon} size={18} color="#ffffff" />
         </View>
       ) : (
         <Icon name={icon} size={22} color={colors.text} />
@@ -68,6 +75,9 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  overlay: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   badge: {
     position: 'absolute',

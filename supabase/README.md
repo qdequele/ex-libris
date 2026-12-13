@@ -48,7 +48,7 @@ pnpm test:functions     # integration: needs the stack, the functions .env and M
 
 The integration tests create throwaway users through the local admin API, read keys from
 `supabase status` and `functions/.env`, and refuse to run against anything but `127.0.0.1`. They
-add and remove one synthetic document (`OL999999990W`) in `exlibris_books`.
+add and remove one synthetic document (`OL999999990M`) in `exlibris_editions`.
 
 `supabase/` is a pnpm workspace package (`@exlibris/supabase`) only for these tests and for `tsc`;
 the functions themselves run on Deno. `types/deno.d.ts` declares the few Deno APIs used so `tsc`
@@ -153,7 +153,7 @@ arrays are one-dimensional without nulls (at most 50 of 300 characters), timesta
 
 Search: the app calls `search-token`, which returns a Meilisearch tenant token (HS256, signed
 with the tenant parent key, ten minutes: a member removed from a library stops searching it soon
-after) whose rules allow `exlibris_books` and `exlibris_library`
+after) whose rules allow `exlibris_editions` and `exlibris_library`
 restricted to `household_id IN [<the caller's households>] OR borrower_household_id IN [<same>]`:
 the owner documents of the caller's copies and the borrower documents of the copies lent to their
 libraries (`borrower_household_id` is only on borrower documents). The households are read with
@@ -299,8 +299,9 @@ header comments list the RPCs and error codes. Zod schemas in `packages/shared/s
 
 ## Shelf scan and photo search
 
-Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; matching
-thresholds in `scan-matching.ts`; schema and RPCs in `migrations/20261211160000_phase2_scan.sql`.
+Contracts (zod) in `packages/shared/src/scan.ts`; tiling in `scan-geometry.ts`; text read on the
+phone in `scan-ocr.ts`; matching thresholds in `scan-matching.ts`; schema and RPCs in
+`migrations/20261211160000_phase2_scan.sql` (`ocr_lines`: `20261212090000_scan_ocr_lines.sql`).
 
 ### A scan session, step by step
 
@@ -310,13 +311,19 @@ thresholds in `scan-matching.ts`; schema and RPCs in `migrations/20261211160000_
    `scan_photos { id, session_id, width: grid.width, height: grid.height, tiles: grid.tiles.map(t => t.rect) }`
    (`tiles: []` when the grid has none). The database sets `storage_path` to
    `{household_id}/{session_id}/{photo_id}.jpg` and the status to `uploaded`.
+   On iOS the app first reads the photo with Apple's text recognition
+   (`apps/mobile/modules/text-recognition`) and stores the lines in `ocr_lines`
+   (`OcrLinesSchema` in `packages/shared/src/scan-ocr.ts`, at most 400). When the titles are big
+   enough (`assessLegibility`), it sends the photo whole: `tiles: []`, one vision call on the full
+   photo with the lines in the prompt. Otherwise it tiles as above, and each tile gets the lines
+   that fall in it. `ocr_lines` null (Expo Go, Android, older app): tiles, no lines.
 3. **Upload** to the private bucket `scans`: the full photo (≤ 2400 px long side) at
    `storage_path`, and tile `i` (cut from the original scaled by `grid.scale`, ≤ 1568 px) at
    `{household_id}/{session_id}/{photo_id}/tile-{i}.jpg` (`scanPhotoPath`, `scanTilePath`).
 4. **Analyse**: `POST /functions/v1/scan-shelf { photoId }` → `202 { outcome: 'started', runId }`.
    The function claims the photo (`processing`), then in the background: vision on each tile (3 in
    flight), boxes mapped to the full photo, merge across tiles, matching against
-   `exlibris_books`, insert of the `scan_items`, duplicates across the session's photos
+   `exlibris_editions`, insert of the `scan_items`, duplicates across the session's photos
    (`duplicate_of_item_id`) and copies already owned (`existing_copy_id`), photo `done` (or
    `error` with `scan_photos.error`). The session goes to `review` when no photo waits.
 5. **Progress**: subscribe to Realtime `postgres_changes` on `scan_photos` and `scan_items`
@@ -379,13 +386,14 @@ Vault secrets (`library_sync_url`, `library_sync_secret`, `notify_url`), functio
 at Cinemax, the six functions. Auth (step 4) was pushed the same day with `supabase config push` from a config that declares
 only those Auth settings, so the local-only values of `config.jsonc` (site URL, pool sizes, e-mail
 interval) stay off production. Apple accepts `com.qdequele.exlibris` and, for testing in Expo Go,
-`host.exp.Exponent`: drop the latter before release. Not done there yet: the vision key, and
-an SMTP server (Supabase's built-in sender only mails the project's team, a few times an hour). On a hosted
+`host.exp.Exponent`: drop the latter before release. The vision secrets (`VISION_PROVIDER=openai-compatible`,
+`VISION_API_KEY`) and migration `20261212090000` followed on 2026-12-12. Not done there yet: an SMTP server (Supabase's built-in sender only mails the project's team, a few times an hour). On a hosted
 project:
 
 1. Enable `pg_cron` (Database > Extensions) before `supabase db push`, so the hardening
    migration schedules the retry job (or schedule it afterwards with the `cron.schedule` call of
-   `20261211151000_phase1_hardening.sql`). `supabase db push` (migrations), then create the Vault
+   `20261211151000_phase1_hardening.sql`). `supabase db push --remote` (migrations; without
+   `--remote` the CLI targets the local database), then create the Vault
    secrets that `seed.sql` creates locally,
    with the hosted function URL:
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/sync-library', 'library_sync_url');`
@@ -400,3 +408,31 @@ project:
 4. Auth: enable the email provider with "Confirm email" on, the 6-digit code template
    (`templates/otp.html`) for both "Confirm signup" and "Magic Link", a minimum password length
    of 12, and Apple with client id `com.qdequele.exlibris`.
+
+### Automatic deploys
+
+`.github/workflows/deploy.yml` runs on every push to `main`, after the CI checks
+(`ci.yml`, which it calls):
+
+- **Backend**, when `supabase/` or `packages/shared/` changed: `supabase db push --remote`, then
+  `supabase functions deploy` (every function). It does not set function secrets, Vault secrets
+  or Auth settings: those stay manual, as above.
+- **iOS app**, when `apps/mobile/` or `packages/shared/` changed, and only after the backend step
+  succeeded or had nothing to do: `eas build --profile production --auto-submit --no-wait`. The
+  build and the TestFlight upload then run on EAS (follow them on expo.dev). There is no
+  over-the-air update: every app change ships as a new build.
+- **By hand**: Actions > Deploy > Run workflow, with a box for each part.
+
+One-time setup:
+
+1. GitHub > Settings > Environments: create `production` (add yourself as required reviewer to
+   approve each deploy). In it, the secrets `SUPABASE_ACCESS_TOKEN` (an access token from
+   supabase.com/dashboard/account/tokens), `SUPABASE_DB_PASSWORD`, `EXPO_TOKEN` (expo.dev >
+   Access tokens), and the variable `SUPABASE_PROJECT_REF` = `rkeairieorgvxzuvvfht`.
+2. Expo: done on 2026-12-12. `eas init` linked `@qdequele/ex-libris` (`extra.eas.projectId` in
+   `app.json`), and the `production` environment on expo.dev holds `EXPO_PUBLIC_SUPABASE_URL` and
+   `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`.env.local` is not uploaded to EAS).
+3. Apple: create the app in App Store Connect (bundle id `com.qdequele.exlibris`), then run
+   `eas build --platform ios --profile production --auto-submit` once from a terminal, which asks
+   for the Apple account and stores the signing certificate and an App Store Connect API key on
+   EAS. Later builds in CI reuse them.

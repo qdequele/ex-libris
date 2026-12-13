@@ -1,6 +1,7 @@
 import {
   BOOK_HIT_ATTRIBUTES,
   BOOKS_INDEX,
+  BOOKS_PRIMARY_KEY,
   BookDocSchema,
   BookHitSchema,
   coverUrl,
@@ -46,10 +47,9 @@ export const LIMITS = {
   authors: 10,
   authorName: 200,
   languages: 10,
-  subjects: 30,
-  subject: 200,
-  /** ISBNs of one catalogue work: a lookup does not add more once a work holds this many. */
-  isbns: 1000,
+  publisher: 200,
+  /** ISBNs of one edition: a lookup does not add more once an edition holds this many. */
+  isbns: 20,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -67,6 +67,7 @@ interface OlEdition {
   languages?: { key?: string }[];
   isbn_13?: string[];
   isbn_10?: string[];
+  publishers?: string[];
 }
 
 interface OlWork {
@@ -75,7 +76,6 @@ interface OlWork {
   subtitle?: string;
   authors?: { author?: { key?: string } }[];
   covers?: number[];
-  subjects?: string[];
   first_publish_date?: string;
 }
 
@@ -167,7 +167,7 @@ export function metadataFromHit(hit: BookHit): BookMetadata {
     subtitle: hit.subtitle,
     authors: hit.authors,
     coverUrl: coverUrl(hit.cover_id),
-    publishedYear: hit.first_publish_year,
+    publishedYear: hit.publish_year ?? hit.first_publish_year,
   };
 }
 
@@ -176,39 +176,58 @@ export function toHit(doc: BookDoc): BookHit {
 }
 
 /**
+ * Mirrors `editionScoreSql` of the ingestion (French, cover, year), without the known-publisher
+ * part: it needs the whole dump.
+ */
+export function editionScore(languages: string[], coverId: number | null, year: number | null) {
+  return (languages.includes('fre') ? 1_000_000 : 0) + (coverId ? 100_000 : 0) + (year ?? 0);
+}
+
+/**
  * Builds a catalogue document from an Open Library edition, its work and its authors. Only the
- * requested ISBN is indexed: the other ISBNs an (editable) edition lists are not trusted to belong
- * to this work. Strings and lists are bounded; null when the result is not a valid BookDoc.
+ * requested ISBN is indexed: the other ISBNs an (editable) edition lists are not trusted. The
+ * title is the edition's own (a translation keeps its title), else the work's. Strings and lists
+ * are bounded; null when the result is not a valid BookDoc.
  */
 export function buildBookDoc(
   isbn: string,
   workId: string,
+  editionId: string | null,
   edition: OlEdition,
   work: OlWork | null,
   authors: string[],
 ): BookDoc | null {
+  const editionTitle = clip(edition.title, LIMITS.title);
+  const languages = clipList(
+    (Array.isArray(edition.languages) ? edition.languages : [])
+      .map((language) => language?.key?.split('/').pop())
+      .filter((code): code is string => !!code && /^[a-z]{2,8}$/.test(code)),
+    LIMITS.languages,
+    8,
+  );
+  const coverId = firstCover(edition.covers, work?.covers);
+  const publishYear = yearOf(edition.publish_date);
   const parsed = BookDocSchema.safeParse({
+    key: editionId ?? workId,
     id: workId,
-    title: clip(work?.title, LIMITS.title) ?? clip(edition.title, LIMITS.title) ?? isbn,
-    subtitle: clip(work?.subtitle, LIMITS.subtitle) ?? clip(edition.subtitle, LIMITS.subtitle),
+    edition_id: editionId,
+    title: editionTitle ?? clip(work?.title, LIMITS.title) ?? isbn,
+    subtitle: editionTitle
+      ? clip(edition.subtitle, LIMITS.subtitle)
+      : clip(work?.subtitle, LIMITS.subtitle),
     authors: clipList(authors, LIMITS.authors, LIMITS.authorName),
-    first_publish_year: yearOf(work?.first_publish_date) ?? yearOf(edition.publish_date),
-    languages: clipList(
-      (Array.isArray(edition.languages) ? edition.languages : [])
-        .map((language) => language?.key?.split('/').pop())
-        .filter((code): code is string => !!code && /^[a-z]{2,8}$/.test(code)),
-      LIMITS.languages,
-      8,
+    first_publish_year: yearOf(work?.first_publish_date) ?? publishYear,
+    publish_year: publishYear,
+    publisher: clip(
+      Array.isArray(edition.publishers) ? edition.publishers[0] : undefined,
+      LIMITS.publisher,
     ),
+    languages,
     isbns: [isbn],
     // Unknown outside the dumps: the next full ingestion computes the real values.
     editions_count: 1,
-    cover_id: firstCover(work?.covers, edition.covers),
-    subjects: clipList(
-      Array.isArray(work?.subjects) ? work.subjects : [],
-      LIMITS.subjects,
-      LIMITS.subject,
-    ),
+    cover_id: coverId,
+    edition_score: editionScore(languages, coverId, publishYear),
     popularity: 0,
   });
   if (!parsed.success) {
@@ -271,31 +290,34 @@ async function fetchAuthors(
 }
 
 /**
- * Adds the work to the catalogue index when it is not there. For a work already in the catalogue,
- * only the requested ISBN is appended to its `isbns`: none of its other fields is ever replaced by
- * external data. A document that does not parse is left untouched.
+ * Adds the edition to the catalogue index when it is not there. For an edition already in the
+ * catalogue, only the requested ISBN is appended to its `isbns`: none of its other fields is ever
+ * replaced by external data. A document that does not parse is left untouched.
  */
-async function upsertWork(deps: LookupDeps, doc: BookDoc, isbn: string): Promise<BookDoc> {
-  const existing = await deps.meili.getDocument<unknown>(BOOKS_INDEX, doc.id);
+async function upsertEdition(deps: LookupDeps, doc: BookDoc, isbn: string): Promise<BookDoc> {
+  const existing = await deps.meili.getDocument<unknown>(BOOKS_INDEX, doc.key);
   if (existing === null) {
     await deps.meili.addDocuments(BOOKS_INDEX, [BookDocSchema.parse(doc)]);
     return doc;
   }
   const parsed = BookDocSchema.safeParse(existing);
   if (!parsed.success) {
-    console.warn(`Catalogue document ${doc.id} does not match BookDocSchema: left untouched`);
+    console.warn(`Catalogue document ${doc.key} does not match BookDocSchema: left untouched`);
     return doc;
   }
   const current = parsed.data;
   if (current.isbns.includes(isbn) || current.isbns.length >= LIMITS.isbns) return current;
   const updated = BookDocSchema.parse({ ...current, isbns: [...current.isbns, isbn] });
-  await deps.meili.updateDocuments(BOOKS_INDEX, [{ id: updated.id, isbns: updated.isbns }]);
+  await deps.meili.updateDocuments(BOOKS_INDEX, [
+    { [BOOKS_PRIMARY_KEY]: updated.key, isbns: updated.isbns },
+  ]);
   return updated;
 }
 
 async function fromOpenLibrary(
   deps: LookupDeps,
   isbn: string,
+  editionId: string | null,
   edition: OlEdition,
   timeoutMs: number,
 ): Promise<BookDoc | null> {
@@ -319,7 +341,7 @@ async function fromOpenLibrary(
     ),
   );
   const authors = await fetchAuthors(deps, authorKeys, timeoutMs);
-  return buildBookDoc(isbn, workId, edition, work, authors);
+  return buildBookDoc(isbn, workId, editionId, edition, work, authors);
 }
 
 async function fromGoogleBooks(
@@ -359,9 +381,9 @@ async function fromGoogleBooks(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * 1. The catalogue index (`isbns = "<isbn>"`).
- * 2. Otherwise Open Library: edition, work, authors; the work is added to the index (or the ISBN
- *    to the existing work) so the next lookup is served by the index.
+ * 1. The catalogue index (`isbns = "<isbn>"`): the edition itself.
+ * 2. Otherwise Open Library: edition, work, authors; the edition is added to the index (or the
+ *    ISBN to the existing edition) so the next lookup is served by the index.
  * 3. Otherwise Google Books: metadata only. Without an Open Library work id the book cannot enter
  *    the catalogue; the app offers to save it as a custom book.
  * The Open Library edition id is resolved in parallel, best effort, whatever the source.
@@ -377,19 +399,25 @@ export async function lookupIsbn(deps: LookupDeps, input: string): Promise<IsbnL
   const editionId = lastPathSegment(edition?.key, /^OL\d+M$/);
 
   if (hit) {
-    return { isbn, source: 'index', book: hit, editionId, metadata: metadataFromHit(hit) };
+    return {
+      isbn,
+      source: 'index',
+      book: hit,
+      editionId: hit.edition_id ?? editionId,
+      metadata: metadataFromHit(hit),
+    };
   }
 
   if (edition) {
-    const doc = await fromOpenLibrary(deps, isbn, edition, timeouts.work);
+    const doc = await fromOpenLibrary(deps, isbn, editionId, edition, timeouts.work);
     if (doc) {
       let stored = doc;
       try {
-        stored = await upsertWork(deps, doc, isbn);
+        stored = await upsertEdition(deps, doc, isbn);
       } catch (error) {
         // The answer is still useful without the index write; the next lookup retries it.
         console.error(
-          `Could not add ${doc.id} to ${BOOKS_INDEX}: ${error instanceof Error ? error.message : error}`,
+          `Could not add ${doc.key} to ${BOOKS_INDEX}: ${error instanceof Error ? error.message : error}`,
         );
       }
       const book = toHit(stored);

@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@exlibris/shared": "../../../packages/shared/src/index.ts",
+    "zod": "npm:zod@^4.6.7"
+  }
+}

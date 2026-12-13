@@ -1,4 +1,9 @@
-import { LEGACY_APP_SEARCH_KEY_UID, LIBRARY_INDEX, MEILI_KEYS } from '@exlibris/shared';
+import {
+  BOOKS_PRIMARY_KEY,
+  LEGACY_APP_SEARCH_KEY_UID,
+  LIBRARY_INDEX,
+  MEILI_KEYS,
+} from '@exlibris/shared';
 import type { Key, Meilisearch, Settings } from 'meilisearch';
 import { createClient, isNotFound, waitSucceeded, type MeiliConfig } from './meili.ts';
 import {
@@ -8,18 +13,18 @@ import {
   withPopularityRule,
 } from './settings.ts';
 
-async function ensureIndex(client: Meilisearch, uid: string): Promise<void> {
+async function ensureIndex(client: Meilisearch, uid: string, primaryKey: string): Promise<void> {
   try {
     const index = await client.getIndex(uid);
-    if (index.primaryKey && index.primaryKey !== 'id') {
+    if (index.primaryKey && index.primaryKey !== primaryKey) {
       throw new Error(
-        `Index "${uid}" exists with primary key "${index.primaryKey}", expected "id"`,
+        `Index "${uid}" exists with primary key "${index.primaryKey}", expected "${primaryKey}"`,
       );
     }
     console.log(`• index "${uid}": exists`);
   } catch (error) {
     if (!isNotFound(error)) throw error;
-    const task = await client.createIndex(uid, { primaryKey: 'id' });
+    const task = await client.createIndex(uid, { primaryKey });
     await waitSucceeded(client, task.taskUid, `Creating index "${uid}"`);
     console.log(`• index "${uid}": created`);
   }
@@ -96,12 +101,12 @@ async function deleteLegacySearchKey(client: Meilisearch): Promise<void> {
  */
 export async function setup(config: MeiliConfig, booksIndex: string): Promise<void> {
   const client = createClient(config);
-  await ensureIndex(client, booksIndex);
+  await ensureIndex(client, booksIndex, BOOKS_PRIMARY_KEY);
   await applySettings(client, booksIndex, (current) => ({
     ...BOOKS_SETTINGS,
     rankingRules: withPopularityRule(current.rankingRules ?? []),
   }));
-  await ensureIndex(client, LIBRARY_INDEX);
+  await ensureIndex(client, LIBRARY_INDEX, 'id');
   await applySettings(client, LIBRARY_INDEX, () => LIBRARY_SETTINGS_FOR_SETUP);
 
   const backend = await ensureKey(client, MEILI_KEYS.backend);
