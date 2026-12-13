@@ -173,6 +173,7 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
       <View style={styles.identity}>
         <BookCover
           uri={copy.cover_url_snapshot}
+          isbn={copy.isbn}
           title={copy.title_snapshot}
           authors={copy.authors_snapshot}
           width={132}

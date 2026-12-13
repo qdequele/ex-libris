@@ -563,6 +563,31 @@ décisions prises en route et les points à trancher.
   dans une liste.
 - Reste : déployer la migration en production.
 
+## Cache de couvertures (demandé le 2026-12-14)
+
+- Les couvertures du catalogue sont copiées dans le bucket public Supabase `catalogue-covers` la
+  première fois qu'un utilisateur en a besoin (`id/{cover_id}-{M|L}.jpg`, `isbn/{isbn13}-{M|L}.jpg`).
+  L'app lit le bucket directement (aucun appel de fonction une fois l'image en cache), sinon
+  appelle la fonction `cover`, qui va chercher l'image, la range dans le bucket et la renvoie ;
+  en dernier recours, la couverture générée.
+- Sources, dans l'ordre : Open Library par identifiant de couverture, puis par ISBN (libre de
+  réutilisation). Écartées : Google Books et Amazon (leurs conditions interdisent de stocker les
+  images). En attente : le service de couvertures de la BnF (droits à vérifier), Wikimedia
+  Commons (avec Wikidata), les photos de couverture prises par les utilisateurs.
+- Une couverture introuvable est notée (`public.cover_misses`, service role seul) et redemandée
+  au bout de 30 jours ; une source en panne n'est pas notée. Le bucket est public : il ne contient
+  que des images de catalogue que chacun peut déjà télécharger à la source ; les couvertures des
+  livres personnels restent dans le bucket privé `covers`.
+- Les URL Open Library enregistrées sur les exemplaires, prêts et critiques ne changent pas
+  (règle `private.public_cover`) : l'app les redirige vers le cache à l'affichage. Les fiches
+  sans couverture mais avec un ISBN (presque toutes les fiches BnF) en reçoivent une quand Open
+  Library en a une pour cet ISBN.
+- Mesures du 2026-12-14 : 31 % des fiches du catalogue ont un identifiant de couverture, 6 % des
+  fiches BnF, 60 % des 10 000 livres français les plus populaires. Essai local : premier appel
+  0,25 à 4 s (Open Library), puis lecture directe dans le bucket ; un ISBN inconnu répond 404 en
+  6 ms au second appel.
+- Reste : déployer (migration, fonction `cover`), puis une build pour que l'app passe par le cache.
+
 ## Questions ouvertes
 
 - **Listes partagées entre amis** : laisser un ami d'une autre bibliothèque voir ou suivre une liste
