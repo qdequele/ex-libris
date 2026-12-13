@@ -18,6 +18,9 @@ const edition = (overrides: Partial<BookDoc>): BookDoc => ({
   cover_id: 42,
   edition_score: 1,
   popularity: 0.9,
+  thema: ['FB'],
+  dewey: '843.8',
+  lcc: 'PQ2521',
   ...overrides,
 });
 

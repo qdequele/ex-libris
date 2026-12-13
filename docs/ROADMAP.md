@@ -391,6 +391,29 @@ décisions prises en route et les points à trancher.
 - Build 7 (couvertures générées, carte de suggestion) envoyé sur TestFlight le 2026-12-13.
 - Reste : lancer aussi un passage après chaque mise à jour mensuelle du catalogue.
 
+## Classification des œuvres : codes Thema dérivés (décidée le 2026-12-13)
+
+- L'index ne portait aucune classification. Les œuvres reçoivent des codes **Thema** (la
+  classification internationale de la librairie, EDItEUR, version 1.7), sur un ou deux caractères
+  (`FF` policier, `NH` histoire, `YF` fiction jeunesse). Dewey range les savoirs et met tout le
+  roman français en 843 ; Thema range les rayons.
+- Aucune source ne fournit Thema : les codes sont dérivés à l'ingestion de la Dewey, de la cote
+  Library of Congress (LCC) et des sujets Open Library. La table de correspondance est dans
+  `packages/shared/src/thema.ts`, à réutiliser pour la BnF. Les signaux bruts restent disponibles
+  (`dewey` et `lcc` dans les documents, sujets dans la base de staging) pour recalculer.
+- Les codes sont indépendants de la langue : l'app les traduit (table en base ou dans l'app).
+- Les documents du catalogue portent `thema` (3 codes au plus, le plus parlant d'abord), `dewey`
+  et `lcc`. `thema` n'est pas filtrable dans le catalogue : chaque champ filtrable coûte du disque.
+- Mesuré sur les dumps du 2026-11-30 (42 129 112 œuvres) : 49 % ont des sujets, 13 % une Dewey,
+  39 % une LCC. Après dérivation, 45 % des œuvres ont un code Thema, 53 % de celles qui ont une
+  édition française, 77 % des œuvres de popularité ≥ 0,2 et 96 % des œuvres françaises de
+  popularité ≥ 0,4. Le build complet passe de 4 min 25 s à 8 min 38 s.
+- Limites connues : les genres viennent des sujets Open Library, parfois faux (_Marelle_ classé
+  thriller, _L'Attrape-cœurs_ fiction jeunesse) ; les sujets des éditions ne sont pas lus.
+- Reste : reconstruire et recharger l'index en ligne, récupérer les classifications de la BnF,
+  porter la catégorie dans la bibliothèque (`exlibris_library`, base Supabase) et l'afficher dans
+  l'app avec ses libellés français.
+
 ## Questions ouvertes
 
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway

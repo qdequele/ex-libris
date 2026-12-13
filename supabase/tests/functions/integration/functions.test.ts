@@ -232,6 +232,9 @@ describe('isbn-lookup', () => {
     cover_id: null,
     edition_score: 1_002_001,
     popularity: 0,
+    thema: [],
+    dewey: null,
+    lcc: null,
   };
 
   beforeAll(async () => {

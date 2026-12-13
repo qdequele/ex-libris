@@ -2,6 +2,7 @@
  * SQL of the build. Pure strings, so the macros can be unit-tested against an
  * in-memory DuckDB and compared with their TypeScript references.
  */
+import { classificationMacros } from './classification.ts';
 
 /** Maximum number of ISBNs kept per work (a handful of works have tens of thousands). */
 export const MAX_ISBNS_PER_WORK = 3000;
@@ -148,7 +149,7 @@ CREATE OR REPLACE TEMP MACRO ol_year(text, max_year) AS list_min(list_filter(
   list_transform(regexp_extract_all(text, '[0-9]+'), lambda d: CASE WHEN length(d) = 4 THEN CAST(d AS INTEGER) END),
   lambda y: y BETWEEN 1000 AND max_year));
 CREATE OR REPLACE TEMP MACRO ol_max_year() AS ${maxYear};
-`;
+${classificationMacros()}`;
 }
 
 /** Number of hash slices the final join is cut into (see the `documents` step). */
@@ -164,10 +165,12 @@ SELECT
   coalesce(e.languages, []) AS languages,
   coalesce(e.isbns, []) AS isbns,
   coalesce(e.editions_count, 0) AS editions_count,
-  coalesce(e.cover_id, w.cover_id) AS cover_id
-FROM (SELECT * FROM works WHERE ${inSlice('id')}) w
+  coalesce(e.cover_id, w.cover_id) AS cover_id,
+  coalesce(c.thema, []) AS thema, c.dewey, c.lcc
+FROM (SELECT * EXCLUDE (subjects, dewey, lcc) FROM works WHERE ${inSlice('id')}) w
 LEFT JOIN (SELECT * FROM work_editions WHERE ${inSlice('work_id')}) e ON e.work_id = w.id
 LEFT JOIN (SELECT * FROM author_names WHERE ${inSlice('id')}) n ON n.id = w.id
+LEFT JOIN (SELECT * FROM work_classes WHERE ${inSlice('id')}) c ON c.id = w.id
 WHERE w.title IS NOT NULL AND regexp_full_match(w.id, 'OL[0-9]+W')`;
 }
 
@@ -181,7 +184,7 @@ function editionDocumentsSliceSql(slice: number): string {
   return `${slice === 0 ? 'CREATE OR REPLACE TABLE edition_documents AS' : 'INSERT INTO edition_documents'}
 WITH
 w AS (
-  SELECT id, title, subtitle, authors, first_publish_year, editions_count, cover_id
+  SELECT id, title, subtitle, authors, first_publish_year, editions_count, cover_id, thema, dewey, lcc
   FROM documents WHERE ${inSlice('id')}),
 e AS (
   SELECT
@@ -205,13 +208,14 @@ SELECT
   CASE WHEN c.title IS NULL THEN w.subtitle ELSE c.subtitle[1:${MAX_TITLE_LENGTH}] END AS subtitle,
   w.authors, w.first_publish_year, c.publish_year,
   coalesce(c.languages, []) AS languages, c.isbn13s AS isbns, c.publisher_name AS publisher,
-  w.editions_count, coalesce(c.cover_id, w.cover_id) AS cover_id, c.edition_score
+  w.editions_count, coalesce(c.cover_id, w.cover_id) AS cover_id, c.edition_score,
+  w.thema, w.dewey, w.lcc
 FROM chosen c JOIN w ON w.id = c.work_id
 UNION ALL BY NAME
 SELECT
   w.id AS key, w.id, NULL::VARCHAR AS edition_id, w.title, w.subtitle, w.authors, w.first_publish_year,
   NULL::INTEGER AS publish_year, []::VARCHAR[] AS languages, []::VARCHAR[] AS isbns, NULL::VARCHAR AS publisher,
-  w.editions_count, w.cover_id, 0 AS edition_score
+  w.editions_count, w.cover_id, 0 AS edition_score, w.thema, w.dewey, w.lcc
 FROM w ANTI JOIN (SELECT DISTINCT work_id FROM e) x ON x.work_id = w.id`;
 }
 
@@ -262,7 +266,9 @@ SELECT
   )) AS author_keys,
   ol_year(json_extract_string(json, '$.first_publish_date'), ol_max_year()) AS publish_year,
   TRY_CAST(list_filter(TRY_CAST(json_extract(json, '$.covers') AS BIGINT[]), lambda c: c > 0)[1] AS INTEGER) AS cover_id,
-  list_filter(list_transform(json_extract_string(json, '$.subjects[*]'), lambda s: trim(s)), lambda s: s <> '')[1:20] AS subjects
+  list_filter(list_transform(json_extract_string(json, '$.subjects[*]'), lambda s: trim(s)), lambda s: s <> '')[1:20] AS subjects,
+  ol_dewey(json_extract_string(json, '$.dewey_number[0]')) AS dewey,
+  ol_lcc(json_extract_string(json, '$.lc_classifications[0]')) AS lcc
 FROM ${dumpReader(files.works, 'rejects_works')}
 WHERE type = '/type/work' AND json_valid(json)`,
       countSql: 'SELECT count(*) FROM works',
@@ -285,7 +291,9 @@ SELECT
   nullif(regexp_replace(lower(trim(json_extract_string(json, '$.publishers[0]'))), '[[:punct:][:space:]]+$', ''), '') AS publisher,
   nullif(trim(json_extract_string(json, '$.publishers[0]')), '')[1:200] AS publisher_name,
   nullif(trim(json_extract_string(json, '$.title')), '') AS title,
-  nullif(trim(json_extract_string(json, '$.subtitle')), '') AS subtitle
+  nullif(trim(json_extract_string(json, '$.subtitle')), '') AS subtitle,
+  ol_dewey(json_extract_string(json, '$.dewey_decimal_class[0]')) AS dewey,
+  ol_lcc(json_extract_string(json, '$.lc_classifications[0]')) AS lcc
 FROM ${dumpReader(files.editions, 'rejects_editions')}
 WHERE type = '/type/edition' AND json_valid(json)`,
       countSql: 'SELECT count(*) FROM editions',
@@ -354,9 +362,37 @@ GROUP BY id`,
       countSql: 'SELECT count(*) FROM author_names',
     },
     {
+      name: 'work_classes',
+      reads: [],
+      dependsOn: ['works', 'editions'],
+      // The classification is the work's: the Dewey number and the call number its editions
+      // carry most often (ties: the smallest), else the work record's own. Works without any
+      // signal have no row.
+      sql: `CREATE OR REPLACE TABLE work_classes AS
+WITH
+dewey_counts AS (
+  SELECT work_id, dewey, count(*) AS n FROM editions
+  WHERE work_id IS NOT NULL AND dewey IS NOT NULL GROUP BY work_id, dewey),
+deweys AS (SELECT work_id, first(dewey ORDER BY n DESC, dewey) AS dewey FROM dewey_counts GROUP BY work_id),
+lcc_counts AS (
+  SELECT work_id, lcc, count(*) AS n FROM editions
+  WHERE work_id IS NOT NULL AND lcc IS NOT NULL GROUP BY work_id, lcc),
+lccs AS (SELECT work_id, first(lcc ORDER BY n DESC, lcc) AS lcc FROM lcc_counts GROUP BY work_id),
+signals AS (
+  SELECT
+    w.id, coalesce(d.dewey, w.dewey) AS dewey, coalesce(l.lcc, w.lcc) AS lcc,
+    thema_subject_codes(w.subjects) AS codes
+  FROM works w
+  LEFT JOIN deweys d ON d.work_id = w.id
+  LEFT JOIN lccs l ON l.work_id = w.id)
+SELECT id, dewey, lcc, thema_pick(dewey, lcc, codes) AS thema
+FROM signals WHERE dewey IS NOT NULL OR lcc IS NOT NULL OR len(codes) > 0`,
+      countSql: 'SELECT count(*) FROM work_classes',
+    },
+    {
       name: 'documents',
       reads: [],
-      dependsOn: ['works', 'work_editions', 'author_names'],
+      dependsOn: ['works', 'work_editions', 'author_names', 'work_classes'],
       // A hash join whose build side carries list columns does not spill to disk: joined in
       // one statement, 40 M works exhaust the memory limit. Each slice fits easily.
       sql: Array.from({ length: DOCUMENT_SLICES }, (_, slice) => documentsSliceSql(slice)).join(

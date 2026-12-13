@@ -19,3 +19,4 @@ export * from './scan-matching.ts';
 export * from './scan-merge.ts';
 export * from './scan-ocr.ts';
 export * from './scan-text.ts';
+export * from './thema.ts';
