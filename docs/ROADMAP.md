@@ -365,6 +365,28 @@ décisions prises en route et les points à trancher.
   photos annotées, puis se passer du modèle quand le texte d'Apple suffit (regroupement des lignes
   par dos).
 
+## Vérification régulière du catalogue (décidée le 2026-12-13)
+
+- Un job quotidien (pg_cron `exlibris_catalogue_refresh`, 3 h 17) appelle la fonction
+  `refresh-catalogue` (`x-sync-secret`, comme `notify`). Chaque exemplaire concerné est revu au plus
+  une fois par semaine (`private.catalogue_checks`, hors de `copies` pour ne pas réindexer la
+  bibliothèque) ; 200 exemplaires par passage.
+- Un livre du catalogue sans couverture reçoit celle de son édition (son ISBN), sinon de la
+  meilleure édition de l'œuvre qui en a une. Une couverture existante n'est jamais remplacée.
+- Un livre personnel dont l'ISBN est maintenant dans le catalogue y est relié **sans demander**
+  (choix de l'utilisateur). Trouvé seulement par titre et auteur, il reçoit une **suggestion** sur
+  sa fiche (« Ce livre est maintenant dans le catalogue ») qu'un membre accepte ou refuse ; une
+  œuvre refusée n'est plus proposée. Sans auteur, rien n'est proposé.
+- Relier un livre déplace ce qui tient à l'œuvre (`custom:` → `ol:`) : statuts de lecture (le plus
+  avancé l'emporte), avis, prêts, refus de demande d'emprunt. La photo de couverture prise par
+  l'utilisateur reste. Tous les exemplaires du même livre personnel sont reliés ensemble.
+- La fonction cherche avec la clé parente des jetons (action `search`) : la clé backend n'a pas le
+  droit de chercher.
+- Essayé en local le 2026-12-13 sur le catalogue de 2 M de livres : Germinal relié par ISBN, Le Petit
+  Prince a reçu sa couverture, L'Étranger a reçu une suggestion, acceptée dans l'app.
+- Reste : déployer la migration et la fonction sur le projet distant, puis lancer un premier passage.
+  À brancher aussi après chaque mise à jour mensuelle du catalogue.
+
 ## Questions ouvertes
 
 - **Calibrage du scan** : plan dans [SCAN-CALIBRATION.md](SCAN-CALIBRATION.md). Clé AI Gateway

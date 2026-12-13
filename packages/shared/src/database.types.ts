@@ -23,6 +23,51 @@ export type Database = {
   };
   public: {
     Tables: {
+      catalogue_suggestions: {
+        Row: {
+          authors: string[];
+          copy_id: string;
+          cover_url: string | null;
+          created_at: string;
+          dismissed_at: string | null;
+          isbn: string | null;
+          ol_edition_id: string | null;
+          ol_work_id: string;
+          title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          authors?: string[];
+          copy_id: string;
+          cover_url?: string | null;
+          created_at?: string;
+          dismissed_at?: string | null;
+          isbn?: string | null;
+          ol_edition_id?: string | null;
+          ol_work_id: string;
+          title: string;
+        };
+        Update: {
+          authors?: string[];
+          copy_id?: string;
+          cover_url?: string | null;
+          created_at?: string;
+          dismissed_at?: string | null;
+          isbn?: string | null;
+          ol_edition_id?: string | null;
+          ol_work_id?: string;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'catalogue_suggestions_copy_id_fkey';
+            columns: ['copy_id'];
+            isOneToOne: true;
+            referencedRelation: 'copies';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       copies: {
         Row: {
           added_via: string;
@@ -978,6 +1023,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      accept_catalogue_suggestion: { Args: { p_copy_id: string }; Returns: number };
       accept_invite: { Args: { p_household_id?: string; p_token_or_code: string }; Returns: Json };
       add_copy: {
         Args: {
@@ -1022,6 +1068,42 @@ export type Database = {
       cancel_friend_request: { Args: { p_user_id: string }; Returns: boolean };
       cancel_loan: { Args: { p_loan_id: string }; Returns: Json };
       cancel_loan_request: { Args: { p_loan_id: string }; Returns: Json };
+      catalogue_link_copy: {
+        Args: {
+          p_authors: string[];
+          p_copy_id: string;
+          p_cover_url: string;
+          p_isbn: string;
+          p_ol_edition_id: string;
+          p_ol_work_id: string;
+          p_title: string;
+        };
+        Returns: number;
+      };
+      catalogue_refresh_claim: {
+        Args: { p_days?: number; p_limit?: number };
+        Returns: {
+          authors: string[];
+          copy_id: string;
+          custom: boolean;
+          isbn: string;
+          ol_work_id: string;
+          title: string;
+        }[];
+      };
+      catalogue_set_cover: { Args: { p_copy_id: string; p_cover_url: string }; Returns: boolean };
+      catalogue_suggest: {
+        Args: {
+          p_authors: string[];
+          p_copy_id: string;
+          p_cover_url: string;
+          p_isbn: string;
+          p_ol_edition_id: string;
+          p_ol_work_id: string;
+          p_title: string;
+        };
+        Returns: boolean;
+      };
       commit_scan_session: {
         Args: { p_decisions?: Json; p_location?: string; p_session_id: string };
         Returns: Json;
@@ -1076,6 +1158,7 @@ export type Database = {
       delete_household: { Args: { p_household_id: string }; Returns: Json };
       delete_managed_profile: { Args: { p_member_id: string }; Returns: undefined };
       delete_review: { Args: { p_member_id: string; p_work_key: string }; Returns: boolean };
+      dismiss_catalogue_suggestion: { Args: { p_copy_id: string }; Returns: undefined };
       friend_libraries: { Args: { p_user_id: string }; Returns: Json };
       friend_library_copies: {
         Args: { p_household_id: string; p_limit?: number; p_offset?: number; p_query?: string };

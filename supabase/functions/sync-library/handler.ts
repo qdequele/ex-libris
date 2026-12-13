@@ -2,6 +2,7 @@ import { SyncLibraryRequestSchema } from '@exlibris/shared';
 import { z } from 'zod';
 import { upstreamError } from '../_shared/errors.ts';
 import { json, readBody, type Handler } from '../_shared/http.ts';
+import { sameSecret } from '../_shared/secret.ts';
 import type { MeiliClient } from '../_shared/meili.ts';
 import { bearerToken, getUser, rpc, type SupabaseConfig } from '../_shared/supabase.ts';
 import { drainLibraryOutbox, type OutboxStore } from './drain.ts';
@@ -73,16 +74,6 @@ export function outboxStore(supabase: SupabaseConfig): OutboxStore {
       );
     },
   };
-}
-
-/** Constant-time comparison of two strings. */
-function sameSecret(a: string, b: string): boolean {
-  const encoder = new TextEncoder();
-  const x = encoder.encode(a);
-  const y = encoder.encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diff === 0;
 }
 
 /**

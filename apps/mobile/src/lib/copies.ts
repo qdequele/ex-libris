@@ -136,3 +136,33 @@ export async function moveCopy(copyId: string, householdId: string): Promise<voi
   });
   if (error) throw error;
 }
+
+export type CatalogueSuggestion = Tables<'catalogue_suggestions'>;
+
+/** The catalogue work the daily check found for a custom book, unless a member said no. */
+export async function fetchCatalogueSuggestion(
+  copyId: string,
+  signal?: AbortSignal,
+): Promise<CatalogueSuggestion | null> {
+  let request = supabase
+    .from('catalogue_suggestions')
+    .select('*')
+    .eq('copy_id', copyId)
+    .is('dismissed_at', null);
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request.maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/** Links the custom book (all its copies) to the suggested edition; reads and reviews follow. */
+export async function acceptCatalogueSuggestion(copyId: string): Promise<void> {
+  const { error } = await supabase.rpc('accept_catalogue_suggestion', { p_copy_id: copyId });
+  if (error) throw error;
+}
+
+/** The copy stays a custom book; this work is not suggested again. */
+export async function dismissCatalogueSuggestion(copyId: string): Promise<void> {
+  const { error } = await supabase.rpc('dismiss_catalogue_suggestion', { p_copy_id: copyId });
+  if (error) throw error;
+}

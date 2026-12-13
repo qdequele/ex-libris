@@ -10,6 +10,7 @@ import { BackHeader } from '@/components/back-header';
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/button';
 import { BorrowedCopy } from '@/components/borrowed-copy';
+import { CatalogueSuggestionCard } from '@/components/catalogue-suggestion';
 import { CopyLoanSection, CopyRequests, ProvenanceTimeline } from '@/components/copy-loan';
 import { ReadStatusPicker } from '@/components/read-status-picker';
 import { ReviewsSection } from '@/components/reviews-section';
@@ -190,6 +191,10 @@ function CopyScreen({ copyId, tabRoot }: { copyId: string; tabRoot: '/library' |
           style={styles.badge}
         />
       </View>
+
+      {copy.custom_book_id ? (
+        <CatalogueSuggestionCard copyId={copy.id} householdId={copy.household_id} />
+      ) : null}
 
       <Section title={strings.copy.yourReading(activeName)}>
         <ReadStatusPicker

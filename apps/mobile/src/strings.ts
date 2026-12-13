@@ -217,6 +217,15 @@ export const strings = {
     moved: (library: string) => `Déplacé vers « ${library} ».`,
     moveUnavailable: 'Un livre prêté ou donné ne peut pas être déplacé.',
   },
+  catalogueSuggestion: {
+    kicker: 'Catalogue',
+    title: 'Ce livre est maintenant dans le catalogue',
+    hint: 'Relié au catalogue, il garde tes lectures et tes avis, et ta photo s’il en a une.',
+    accept: 'Relier au catalogue',
+    dismiss: 'Ce n’est pas ce livre',
+    accepted: 'Livre relié au catalogue.',
+    unknownAuthor: 'Auteur inconnu',
+  },
   add: {
     kicker: 'Ajouter',
     title: 'Un nouveau livre',
