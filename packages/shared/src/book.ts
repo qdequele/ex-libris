@@ -7,9 +7,6 @@ import { z } from 'zod';
  */
 export const BOOKS_INDEX = 'exlibris_editions';
 
-/** The previous catalogue index (one document per work), kept until every client has moved. */
-export const LEGACY_BOOKS_INDEX = 'exlibris_books';
-
 /** Primary key of `BOOKS_INDEX`: `id` is the work, shared by all the editions of a work. */
 export const BOOKS_PRIMARY_KEY = 'key';
 

@@ -16,11 +16,7 @@ function response(token: string, expiresInMs: number): SearchTokenResponse {
     token,
     url: 'http://127.0.0.1:7711',
     expiresAt: new Date(NOW + expiresInMs).toISOString(),
-    indexes: {
-      books: 'exlibris_books',
-      library: 'exlibris_library',
-      editions: 'exlibris_editions',
-    },
+    indexes: { books: 'exlibris_editions', library: 'exlibris_library' },
     householdIds: ['h1'],
   };
 }

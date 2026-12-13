@@ -48,7 +48,7 @@ pnpm test:functions     # integration: needs the stack, the functions .env and M
 
 The integration tests create throwaway users through the local admin API, read keys from
 `supabase status` and `functions/.env`, and refuse to run against anything but `127.0.0.1`. They
-add and remove one synthetic document (`OL999999990W`) in `exlibris_books`.
+add and remove one synthetic document (`OL999999990M`) in `exlibris_editions`.
 
 `supabase/` is a pnpm workspace package (`@exlibris/supabase`) only for these tests and for `tsc`;
 the functions themselves run on Deno. `types/deno.d.ts` declares the few Deno APIs used so `tsc`
@@ -153,7 +153,7 @@ arrays are one-dimensional without nulls (at most 50 of 300 characters), timesta
 
 Search: the app calls `search-token`, which returns a Meilisearch tenant token (HS256, signed
 with the tenant parent key, ten minutes: a member removed from a library stops searching it soon
-after) whose rules allow `exlibris_books` and `exlibris_library`
+after) whose rules allow `exlibris_editions` and `exlibris_library`
 restricted to `household_id IN [<the caller's households>] OR borrower_household_id IN [<same>]`:
 the owner documents of the caller's copies and the borrower documents of the copies lent to their
 libraries (`borrower_household_id` is only on borrower documents). The households are read with
@@ -323,7 +323,7 @@ phone in `scan-ocr.ts`; matching thresholds in `scan-matching.ts`; schema and RP
 4. **Analyse**: `POST /functions/v1/scan-shelf { photoId }` → `202 { outcome: 'started', runId }`.
    The function claims the photo (`processing`), then in the background: vision on each tile (3 in
    flight), boxes mapped to the full photo, merge across tiles, matching against
-   `exlibris_books`, insert of the `scan_items`, duplicates across the session's photos
+   `exlibris_editions`, insert of the `scan_items`, duplicates across the session's photos
    (`duplicate_of_item_id`) and copies already owned (`existing_copy_id`), photo `done` (or
    `error` with `scan_photos.error`). The session goes to `review` when no photo waits.
 5. **Progress**: subscribe to Realtime `postgres_changes` on `scan_photos` and `scan_items`

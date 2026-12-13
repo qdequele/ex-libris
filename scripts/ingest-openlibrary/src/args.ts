@@ -39,7 +39,7 @@ Commands:
 
 Options:
   --date <YYYY-MM-DD|latest>  Dump date (download, build; default: latest)
-  --index <uid>               Target index (setup, push; default: exlibris_books)
+  --index <uid>               Target index (setup, push; default: exlibris_editions)
   --limit <n>                 Push only the n most-edited works (push)
   --language <code>           Push only the works with an edition in this MARC language,
                               e.g. fre (push; combines with --limit)

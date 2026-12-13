@@ -2,7 +2,7 @@ import { authorConsistent, compareTitles, normalizeTitle, tokenSimilarity } from
 import type { MatchStatus, ScanCandidate } from './scan.ts';
 
 /**
- * Classification of a book read on a spine against the catalogue (`exlibris_books`).
+ * Classification of a book read on a spine against the catalogue (`exlibris_editions`).
  *
  * The thresholds below are NOT calibrated yet: they were set by hand on synthetic cases and the
  * fixture shelf. Calibrate them with `pnpm eval:scan` on real annotated photos (brief: recall

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOOKS_INDEX, BookHitSchema, LEGACY_BOOKS_INDEX } from './book.ts';
+import { BOOKS_INDEX, BookHitSchema } from './book.ts';
 import { LIBRARY_INDEX, OL_EDITION_ID_REGEX } from './library.ts';
 
 /**
@@ -74,14 +74,9 @@ export const SearchTokenResponseSchema = z.object({
   /** ISO 8601. */
   expiresAt: z.iso.datetime(),
   indexes: z.object({
-    /**
-     * The previous work index. App builds before the edition catalogue require this exact value:
-     * it stays until they are gone.
-     */
-    books: z.literal(LEGACY_BOOKS_INDEX),
-    library: z.literal(LIBRARY_INDEX),
     /** The catalogue (`BOOKS_INDEX`). */
-    editions: z.literal(BOOKS_INDEX),
+    books: z.literal(BOOKS_INDEX),
+    library: z.literal(LIBRARY_INDEX),
   }),
   householdIds: z.array(z.uuid()),
 });
@@ -112,7 +107,7 @@ export const BookMetadataSchema = z.object({
 export type BookMetadata = z.infer<typeof BookMetadataSchema>;
 
 /**
- * - `book`: the catalogue work (`exlibris_books` hit) when the ISBN belongs to an Open Library
+ * - `book`: the catalogue work (`exlibris_editions` hit) when the ISBN belongs to an Open Library
  *   work. Add it with `add_copy(p_ol_work_id => book.id, …)`. A work found outside the index has
  *   been added to it, so the next lookup is served by the index.
  * - `metadata`: set whenever something was found, including a Google Books result that maps to
