@@ -88,7 +88,7 @@ export default function FriendAddScreen() {
           const busy = act.isPending && act.variables?.userId === item.user_id;
           return (
             <View style={[styles.row, { borderBottomColor: colors.line }]}>
-              <Avatar name={item.display_name} size={40} />
+              <Avatar name={item.display_name} size={40} uri={item.avatar_url} />
               <Text
                 style={[typography.body, styles.name, { color: colors.text }]}
                 numberOfLines={1}

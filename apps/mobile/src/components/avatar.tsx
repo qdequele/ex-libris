@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { type Palette, typography, useColors } from '@/theme';
@@ -14,10 +15,12 @@ export function avatarTint(name: string, colors: Palette): string {
 type Props = {
   name: string;
   size?: number;
+  /** The profile photo (`avatar_url`); the initial shows without one, and under it while it loads. */
+  uri?: string | null;
 };
 
-/** A profile initial on a soft tinted disc. Decorative: the name is shown next to it. */
-export function Avatar({ name, size = 72 }: Props) {
+/** A profile photo, or the initial on a soft tinted disc. Decorative: the name is next to it. */
+export function Avatar({ name, size = 72, uri }: Props) {
   const colors = useColors();
   const initial = name.trim().charAt(0).toLocaleUpperCase('fr-FR') || '?';
   return (
@@ -42,6 +45,15 @@ export function Avatar({ name, size = 72 }: Props) {
       >
         {initial}
       </Text>
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={150}
+          accessible={false}
+        />
+      ) : null}
     </View>
   );
 }
@@ -50,5 +62,6 @@ const styles = StyleSheet.create({
   disc: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
 });

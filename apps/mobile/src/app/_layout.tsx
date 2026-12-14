@@ -5,7 +5,9 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+
+import { Hello } from '@/components/hello';
 
 import { useMyContext } from '@/hooks/use-my-context';
 import { needsOnboarding } from '@/lib/onboarding';
@@ -40,6 +42,9 @@ function RootNavigator() {
   const fontsReady = fontsLoaded || fontError !== null;
   const ready = fontsReady && (status === 'signed-out' || (signedIn && !context.isPending));
 
+  // The welcome plays once per launch, right after the native splash.
+  const [welcomed, setWelcomed] = useState(false);
+
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
@@ -48,19 +53,22 @@ function RootNavigator() {
   if (!fontsReady) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-      <Stack.Protected guard={status === 'signed-out'}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'loading' || (signedIn && !hasContext)}>
-        <Stack.Screen name="loading" />
-      </Stack.Protected>
-      <Stack.Protected guard={signedIn && hasContext && firstRun}>
-        <Stack.Screen name="onboarding" />
-      </Stack.Protected>
-      <Stack.Protected guard={signedIn && hasContext && !firstRun}>
-        <Stack.Screen name="(main)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Protected guard={status === 'signed-out'}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'loading' || (signedIn && !hasContext)}>
+          <Stack.Screen name="loading" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn && hasContext && firstRun}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn && hasContext && !firstRun}>
+          <Stack.Screen name="(main)" />
+        </Stack.Protected>
+      </Stack>
+      {ready && !welcomed ? <Hello onDone={() => setWelcomed(true)} /> : null}
+    </>
   );
 }

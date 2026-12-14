@@ -126,29 +126,24 @@ export const strings = {
     nameRequired: 'Ce champ est obligatoire.',
   },
   library: {
-    kicker: 'Bibliothèque',
-    greeting: (name: string) => `Salut ${name}`,
-    headline: (books: number) => `${count(books, 'livre', 'livres')}\nà la maison`,
-    lentOut: (books: number) => `${numberFormat.format(books)} chez des amis`,
-    lentOutHint: 'Affiche les livres prêtés.',
-    toRead: (books: number) =>
-      `${numberFormat.format(books)} qui ${books <= 1 ? 't’attend' : 't’attendent'}`,
-    toReadHint: 'Affiche les livres à lire.',
-    toReturn: (books: number) => `${numberFormat.format(books)} à rendre`,
-    toReturnHint: 'Ouvre tes prêts.',
-    pileTitle: 'Ta pile à lire',
-    seeAll: 'Tout voir',
-    seeAllPile: 'Voir tous les livres à lire',
-    reading: 'En cours',
-    recentTitle: 'Rangés récemment',
-    allTitle: 'Toute ta bibliothèque',
-    searchPlaceholder: 'Titre, auteur, ISBN, emplacement…',
+    /** Above the book in progress: "Tu lis", or "Léo lit" for a managed profile. */
+    readingKicker: (name: string | null) => (name ? `${name} lit` : 'Tu lis'),
+    finished: 'Terminé',
+    finishedHint: 'Marque ce livre comme lu.',
+    searchIn: (books: number) =>
+      books > 0 ? `Chercher dans tes ${count(books, 'livre', 'livres')}` : 'Chercher un livre',
+    photoSearchButton: 'Chercher avec une photo',
+    quick: { all: 'Tous', toRead: 'À lire', lent: 'Prêtés' },
+    sort: { title: 'Titre', author: 'Auteur', recent: 'Récents' },
+    sortButton: (current: string) => `Changer le tri. Tri actuel : ${current}`,
+    optionsButton: (active: number) =>
+      `Affichage et filtres${active > 0 ? `, ${active} filtre${active > 1 ? 's' : ''} actif${active > 1 ? 's' : ''}` : ''}`,
+    showFilters: 'Filtrer…',
+    hideFilters: 'Masquer les filtres',
     searchLabel: 'Rechercher dans ta bibliothèque',
     profileButton: (name: string, toAnswer: number) =>
       `Profil et réglages. Lecteur actif : ${name}${toAnswer > 0 ? `. ${toAnswer} à accepter` : ''}`,
     addButton: 'Ajouter un livre',
-    filtersButton: (active: number, open: boolean) =>
-      `${open ? 'Masquer' : 'Afficher'} les filtres${active > 0 ? `, ${active} actif${active > 1 ? 's' : ''}` : ''}`,
     gridView: 'Afficher en grille',
     listView: 'Afficher en liste',
     count: (count: number) =>
@@ -187,7 +182,7 @@ export const strings = {
     read: 'Lu',
     none: 'Pas de statut',
     readOn: (date: string) => `Lu le ${date}`,
-    clear: 'Retirer le statut',
+    clearHint: 'Touche à nouveau pour retirer le statut.',
   },
   profiles: {
     title: 'Qui lit ?',
@@ -197,7 +192,6 @@ export const strings = {
     current: 'Profil actif',
   },
   copy: {
-    catalogue: 'Catalogue',
     custom: 'Livre personnel',
     isbn: 'ISBN',
     location: 'Emplacement',
@@ -206,8 +200,6 @@ export const strings = {
     addedOn: (date: string) => `Ajouté le ${date}`,
     /** The active profile's reading: "Ta lecture", or a managed profile's ("Lecture de Léo"). */
     yourReading: (name: string | null) => (name ? `Lecture de ${name}` : 'Ta lecture'),
-    householdReadings: 'Les autres lecteurs de la bibliothèque',
-    noOtherProfile: 'Personne d’autre dans la bibliothèque pour l’instant.',
     deleteAction: 'Retirer de la bibliothèque',
     deleteTitle: 'Retirer ce livre ?',
     deleteMessage: (title: string) =>
@@ -216,6 +208,12 @@ export const strings = {
     loadError: 'Impossible de charger ce livre.',
     editLocation: 'Modifier l’emplacement',
     readStatusLabel: (status: string) => `Statut de lecture : ${status}`,
+    more: 'Autres actions',
+    atHome: 'À la maison',
+    readBy: (names: string[]) =>
+      names.length === 1 ? `${names[0]} l’a lu` : `Lu par ${names.join(', ')}`,
+    atFriends: 'Chez tes amis',
+    history: 'Histoire du livre',
     move: 'Déplacer vers une autre bibliothèque',
     moveTitle: 'Déplacer ce livre',
     moveHint: (title: string) =>
@@ -233,8 +231,12 @@ export const strings = {
     unknownAuthor: 'Auteur inconnu',
   },
   add: {
-    kicker: 'Ajouter',
-    title: 'Un nouveau livre',
+    title: 'Ajouter des livres',
+    scanIsbnHint: 'Quand tu as le livre en main.',
+    searchTile: 'Chercher un titre',
+    searchTileHint: 'Dans le catalogue, par titre ou auteur.',
+    manualLink: 'Saisir un livre à la main',
+    backToChoices: 'Revenir aux façons d’ajouter',
     searchPlaceholder: 'Titre, auteur…',
     searchLabel: 'Rechercher dans le catalogue',
     invitation: 'Cherche un livre par son titre ou son auteur, ou passe par son code-barres.',
@@ -292,12 +294,29 @@ export const strings = {
     titleRequired: 'Le titre est obligatoire.',
   },
   settings: {
-    title: 'Profil',
     reader: 'Qui lit ?',
-    loansSummary: (toAnswer: number, current: number) =>
-      [toAnswer > 0 ? `${toAnswer} à accepter` : null, current > 0 ? `${current} en cours` : null]
+    changePhoto: 'Changer ta photo de profil',
+    takePhoto: 'Prendre une photo',
+    choosePhoto: 'Choisir dans la photothèque',
+    removePhoto: 'Retirer la photo',
+    photoError: 'La photo n’a pas pu être enregistrée.',
+    cameraDenied: 'Autorise l’appareil photo pour Ex-libris dans les réglages de l’iPhone.',
+    statRead: (books: number) => (books <= 1 ? 'livre lu' : 'livres lus'),
+    statYear: 'cette année',
+    statToRead: 'à lire',
+    statsLabel: (name: string | null, read: number, year: number, toRead: number) =>
+      `${name ? `Lectures de ${name}` : 'Tes lectures'} : ${count(read, 'livre lu', 'livres lus')}, dont ${year} cette année, ${toRead} à lire. Voir les lectures de la bibliothèque.`,
+    loansTile: (lent: number, borrowed: number) =>
+      [
+        lent > 0 ? count(lent, 'prêté', 'prêtés') : null,
+        borrowed > 0 ? count(borrowed, 'emprunté', 'empruntés') : null,
+      ]
         .filter(Boolean)
         .join(' · ') || 'Aucun prêt en cours',
+    toAnswer: (n: number) => count(n, 'demande', 'demandes'),
+    listsTile: 'Listes',
+    privacyOn: 'Lectures visibles par tes amis',
+    privacyOff: 'Lectures cachées',
     householdName: 'Nom de la bibliothèque',
     rename: 'Renommer',
     members: 'Profils',
@@ -311,11 +330,8 @@ export const strings = {
     deleteProfileMessage: 'Ses statuts de lecture seront supprimés. Cette action est définitive.',
     privacy: 'Confidentialité',
     friendRequests: (n: number) => count(n, 'demande reçue', 'demandes reçues'),
-    sharingHint: 'Inviter quelqu’un, membres, profils sans compte',
     readingsHint: 'Qui a lu quoi, en pourcentage',
-    account: 'Compte',
     displayName: 'Ton prénom',
-    email: 'Adresse e-mail',
     signOut: 'Se déconnecter',
     signOutTitle: 'Se déconnecter ?',
     signOutMessage: 'Tu pourras te reconnecter avec ton adresse e-mail.',
@@ -348,8 +364,7 @@ export const strings = {
   },
   scanEntry: {
     scanShelf: 'Scanner une étagère',
-    scanShelfHint: 'Photographie tes étagères, Ex-libris reconnaît les livres.',
-    photoSearch: 'Chercher par photo',
+    scanShelfHint: 'Prends tes étagères en photo, Bouquin retrouve les livres.',
     resume: 'Reprendre le scan en cours',
     resumeDetail: (photos: number, date: string) =>
       `${count(photos, 'photo', 'photos')}, commencé le ${date}`,
@@ -592,11 +607,8 @@ export const strings = {
     switchLabel: (name: string) => `${name}. Changer de bibliothèque`,
     members: (members: number) => count(members, 'membre', 'membres'),
     books: (books: number) => count(books, 'livre', 'livres'),
-    active: 'Bibliothèque active',
     create: 'Créer une bibliothèque',
     join: 'Rejoindre avec un code',
-    createShort: 'Créer',
-    joinShort: 'Rejoindre',
     createTitle: 'Nouvelle bibliothèque',
     createHint: 'Par exemple celle de la maison de famille. Tu pourras y inviter tes proches.',
     switchError: 'Impossible de changer de bibliothèque.',
@@ -749,6 +761,7 @@ export const strings = {
     section: 'Prêt',
     lend: 'Prêter',
     give: 'Donner',
+    lendOrGive: 'Prêter ou donner',
     lentSince: (name: string, date: string) => `Prêté à ${name} depuis le ${date}`,
     lentPending: (name: string) => `Proposé à ${name}, en attente de réponse`,
     giftPending: (name: string) => `Don proposé à ${name}, en attente de réponse`,
@@ -775,7 +788,6 @@ export const strings = {
     shareAgain: 'Renvoyer le lien',
   },
   provenance: {
-    section: 'Provenance',
     empty: 'Pas encore d’historique.',
     added: (date: string) => `Ajouté le ${date}`,
     addedTo: (library: string, date: string) => `Ajouté à « ${library} » le ${date}`,
@@ -826,7 +838,6 @@ export const strings = {
   },
   friends: {
     title: 'Amis',
-    open: 'Mes amis',
     count: (n: number) => count(n, 'ami', 'amis'),
     since: (date: string) => `Amis depuis le ${date}`,
     empty: 'Pas encore d’ami dans l’app.',
@@ -924,6 +935,9 @@ export const strings = {
   reviews: {
     section: 'Notes et avis',
     yours: (name: string | null) => (name ? `Avis de ${name}` : 'Ton avis'),
+    invite: 'Donne une note, écris ce que tu en as pensé.',
+    quoted: (comment: string) => `« ${comment} »`,
+    othersCount: (n: number) => count(n, 'autre avis', 'autres avis'),
     star: (n: number) => count(n, 'étoile', 'étoiles'),
     rating: (n: number | null) => (n ? `Note : ${count(n, 'étoile', 'étoiles')}` : 'Pas de note'),
     clearHint: 'Touche à nouveau l’étoile choisie pour retirer la note.',
@@ -1008,7 +1022,6 @@ export const strings = {
     count: (books: number) => count(books, 'envie', 'envies'),
     empty: 'Aucune envie pour l’instant',
     emptyHint: 'Cherche un livre dans le catalogue, ou ajoute-le depuis le livre d’un ami.',
-    profileRow: 'Liste d’envies',
     addMine: 'Ajouter à mes envies',
     added: 'Dans tes envies',
     friendButton: (books: number) => `Leurs envies (${numberFormat.format(books)})`,
@@ -1021,9 +1034,6 @@ export const strings = {
     title: 'Listes de lecture',
     hint: 'Un club de lecture, une série, des envies : des livres à suivre ensemble, que tu les aies ou pas.',
     homeTitle: 'Tes listes',
-    seeAll: 'Tout voir',
-    seeAllLabel: 'Voir toutes les listes de lecture',
-    profileRow: 'Listes de lecture',
     profileValue: (lists: number) =>
       lists === 0 ? 'Aucune liste' : count(lists, 'liste', 'listes'),
     create: 'Nouvelle liste',
@@ -1065,8 +1075,6 @@ export const strings = {
     remove: (title: string) => `Retirer « ${title} » de la liste`,
     // On a book's page and in "Ajouter à une liste".
     addToList: 'Ajouter à une liste',
-    inLists: (names: readonly string[]) =>
-      names.length === 1 ? `Dans la liste ${names[0]}` : `Dans les listes ${names.join(', ')}`,
     pickTitle: 'Ajouter à une liste',
     pickHint: (books: number) =>
       books === 1

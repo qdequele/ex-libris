@@ -1,13 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bouquin } from '@/components/bouquin';
@@ -120,7 +113,7 @@ export default function ScanResultScreen() {
       <View style={screen}>
         {top}
         <View style={styles.waiting}>
-          <Mascot colors={colors} mood="calm" />
+          <Mascot colors={colors} mood="calm" reading />
           <Text
             style={[typography.message, styles.center, { color: colors.text }]}
             accessibilityLiveRegion="polite"
@@ -130,7 +123,6 @@ export default function ScanResultScreen() {
           <Text style={[typography.body, styles.center, { color: colors.textMuted }]}>
             {strings.review.progress(done, photos.length)}
           </Text>
-          <ActivityIndicator color={colors.textFaint} />
           {items.length > 0 ? (
             <Button label={strings.scanResult.seeSoFar} variant="plain" onPress={openReview} />
           ) : null}
@@ -242,15 +234,18 @@ function Mascot({
   colors,
   mood,
   confetti = false,
+  reading = false,
 }: {
   colors: Palette;
   mood: 'happy' | 'calm';
   confetti?: boolean;
+  /** While the photos are read: Bouquin's eyes follow the spines. */
+  reading?: boolean;
 }) {
   return (
     <View style={styles.mascot} accessible={false}>
       <View style={[styles.disc, { backgroundColor: colors.butter }]}>
-        <Bouquin mood={mood} size={118} />
+        <Bouquin mood={mood} size={118} move={reading ? 'read' : undefined} />
       </View>
       {confetti
         ? CONFETTI.map((piece) => (

@@ -85,7 +85,7 @@ export default function FriendScreen() {
     >
       {title}
       <View style={styles.identity}>
-        <Avatar name={friend.display_name} size={88} />
+        <Avatar name={friend.display_name} size={88} uri={friend.avatar_url} />
         <Text style={[typography.heading, { color: colors.text }]} accessibilityRole="header">
           {friend.display_name}
         </Text>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { BouquinLoader } from '@/components/bouquin';
 import { Button } from '@/components/button';
 import { useMyContext } from '@/hooks/use-my-context';
 import { errorMessage } from '@/lib/error-message';
@@ -43,7 +44,7 @@ export default function LoadingScreen() {
         </>
       ) : (
         <>
-          <ActivityIndicator color={colors.textFaint} />
+          <BouquinLoader width={56} />
           <Text style={[typography.message, { color: colors.textMuted }]}>
             {strings.boot.loading}
           </Text>

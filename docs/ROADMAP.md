@@ -588,6 +588,48 @@ décisions prises en route et les points à trancher.
   6 ms au second appel.
 - Reste : déployer (migration, fonction `cover`), puis une build pour que l'app passe par le cache.
 
+## Interface simplifiée (demandée le 2026-12-14)
+
+L'app était jugée trop chargée ; la marque devait être plus présente. Maquettes : canvas « Ex-libris
+— simpler UI proposal ». Remplace la maquette d'accueil du 2026-12-12 et précise la navigation du
+2026-12-11.
+
+- **Accueil** : la bibliothèque est l'écran. En haut, Bouquin et « Ex-libris » (le nom de la
+  bibliothèque dessous ouvre toujours le sélecteur), le **+** et l'avatar, qui restent dans la barre
+  du haut (un bouton flottant a été proposé puis refusé). Dessous : la recherche, trois raccourcis
+  (Tous, À lire, Prêtés), le tri et un seul bouton d'options (affichage, filtres, sélection). Le
+  gros titre, les pastilles, « Ta pile à lire », les listes et « Rangés récemment » quittent
+  l'accueil. Une seule carte reste : « Tu lis », avec le livre en cours et « Terminé ».
+- **Liste par défaut**, et non grille ; le choix de l'affichage est toujours gardé. Une ligne montre
+  la couverture, le titre, l'auteur, et où est le livre s'il n'est pas à la maison ; le statut de
+  lecture et l'emplacement sont sur la fiche.
+- **Tri** : par titre (défaut, sans l'article : « L'Étranger » à E), par nom d'auteur ou par date
+  d'ajout. Une recherche garde l'ordre de pertinence.
+- **La recherche par photo** (« est-ce que je l'ai ? ») est dans le champ de recherche de
+  l'accueil, plus dans Ajouter.
+- **Fiche livre** : couverture, un seul contrôle de statut, un bouton « Prêter ou donner », la
+  carte « Ton avis » (étoiles et texte, se déplie pour écrire), puis des lignes qui se déplient sur
+  place (emplacement, lecteurs de la maison, amis qui l'ont, histoire du livre) ; « Tes listes »
+  ouvre l'ajout à une liste. Déplacer et retirer sont derrière « … ».
+- **Ajouter** : le scan d'étagère d'abord, puis code-barres et recherche par titre, la saisie à la
+  main en lien.
+- **Profil** : photo, nom, bibliothèque active ; trois chiffres de lecture du profil actif (lus,
+  lus cette année, à lire) ; quatre tuiles (Prêts, Listes, Envies, Amis) ; quelques lignes de
+  réglages. La confidentialité a son écran. « Qui lit ? » n'apparaît que si la bibliothèque a un
+  profil sans compte.
+- **Photo de profil** : bucket public `avatars` (`{user_id}/{uuid}.jpg`, JPEG carré de 512 px),
+  URL publique dans `profiles.avatar_url` ; une chaîne vide retire la photo. Public parce que les
+  amis et les invités la voient sans URL signée ; le nom de fichier est aléatoire. Les profils
+  d'une bibliothèque n'ont pas encore de photo (seulement le compte, les amis et les personnes
+  trouvées).
+- **Bouquin bouge** et sort des seuls moments clés : il cligne des yeux dans l'en-tête de
+  l'accueil, s'ouvre et se referme pendant un chargement, suit les tranches des yeux pendant un
+  scan, saute à la fin d'un scan, dort sur une recherche sans résultat, et salue au lancement
+  (l'écran natif, puis un saut, un sourire et le nom). Tout est immobile avec « Réduire les
+  animations ». Fait avec `Animated` et react-native-svg, sans nouvelle dépendance.
+- Reste : pousser la migration `20261214120000_avatars` en production, puis une build (les
+  textes d'autorisation de l'appareil photo et de la photothèque mentionnent la photo de profil).
+
 ## Questions ouvertes
 
 - **Listes partagées entre amis** : laisser un ami d'une autre bibliothèque voir ou suivre une liste

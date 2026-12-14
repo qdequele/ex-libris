@@ -53,3 +53,31 @@ export function formatMemberStat(
   const works = totalWorks <= 1 ? 'œuvre' : 'œuvres';
   return `${stat.percent} % — ${numberFormat.format(stat.read_count)} sur ${numberFormat.format(totalWorks)} ${works}`;
 }
+
+/** What one profile has read, for the figures on "Profil". */
+export type ReadingTotals = {
+  /** Works marked as read, ever. */
+  read: number;
+  /** Among them, those finished in the given year. */
+  thisYear: number;
+  /** Works in progress. */
+  reading: number;
+  /** Works waiting to be read. */
+  toRead: number;
+};
+
+type TotalsRead = { status: 'to_read' | 'reading' | 'read'; finished_at: string | null };
+
+/** Counts a profile's reads by status; `finished_at` is `YYYY-MM-DD`. Pure. */
+export function readingTotals(reads: readonly TotalsRead[], year: number): ReadingTotals {
+  const totals: ReadingTotals = { read: 0, thisYear: 0, reading: 0, toRead: 0 };
+  const prefix = `${year}-`;
+  for (const read of reads) {
+    if (read.status === 'read') {
+      totals.read += 1;
+      if (read.finished_at?.startsWith(prefix)) totals.thisYear += 1;
+    } else if (read.status === 'reading') totals.reading += 1;
+    else totals.toRead += 1;
+  }
+  return totals;
+}

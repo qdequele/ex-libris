@@ -1,4 +1,5 @@
 import { router, Stack, useCanGoBack } from 'expo-router';
+import type { ReactNode } from 'react';
 
 import { strings } from '@/strings';
 
@@ -11,9 +12,12 @@ import { IconButton } from './icon-button';
 export function BackHeader({
   title = '',
   fallback,
+  right,
 }: {
   title?: string;
   fallback: '/library' | '/loans';
+  /** On the right of the bar: the screen's "more" button. */
+  right?: ReactNode;
 }) {
   const canGoBack = useCanGoBack();
   return (
@@ -21,6 +25,7 @@ export function BackHeader({
       options={{
         headerShown: true,
         title,
+        headerRight: right ? () => right : undefined,
         headerLeft: canGoBack
           ? undefined
           : () => (

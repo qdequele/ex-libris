@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 /** Small UI preferences kept on the device (never anything sensitive). */
 export const preferenceKeys = {
   libraryView: 'exlibris.libraryView',
+  librarySort: 'exlibris.librarySort',
   listSort: 'exlibris.listSort',
   activeMember: (householdId: string) => `exlibris.activeMember.${householdId}`,
 };

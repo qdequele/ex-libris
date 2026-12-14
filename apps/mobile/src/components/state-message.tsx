@@ -1,9 +1,9 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { strings } from '@/strings';
 import { spacing, typography, useColors } from '@/theme';
 
-import { Bouquin } from './bouquin';
+import { Bouquin, BouquinLoader } from './bouquin';
 import { Button } from './button';
 
 type Props = {
@@ -15,8 +15,11 @@ type Props = {
   action?: { label: string; onPress: () => void };
   /** A second, quieter action under the first one. */
   secondaryAction?: { label: string; onPress: () => void };
-  /** Shows Bouquin above the message: for empty screens worth a smile, not errors. */
-  mascot?: boolean;
+  /**
+   * Shows Bouquin above the message, for empty screens worth a smile, not errors. `nap`: Bouquin
+   * sleeps, for a search or a list with nothing in it.
+   */
+  mascot?: boolean | 'nap';
 };
 
 /** Centered message for the empty, loading, no-result and error states. */
@@ -34,8 +37,10 @@ export function StateMessage({
 
   return (
     <View style={styles.container} accessibilityLiveRegion="polite">
-      {loading ? <ActivityIndicator color={colors.textFaint} /> : null}
-      {mascot && !loading && tone !== 'error' ? <Bouquin size={150} /> : null}
+      {loading ? <BouquinLoader /> : null}
+      {mascot && !loading && tone !== 'error' ? (
+        <Bouquin size={150} move={mascot === 'nap' ? 'nap' : undefined} />
+      ) : null}
       <Text
         style={[
           typography.message,

@@ -6,8 +6,11 @@ import type { LibraryItem } from '@/lib/library-docs';
 import { strings } from '@/strings';
 import { type Palette, radius, spacing, typography, useColors } from '@/theme';
 
-import { BookCover, COVER_WIDTH } from './book-cover';
+import { BookCover } from './book-cover';
 import { Icon } from './icon';
+
+/** Covers are a little smaller in a list than in search results: more rows on screen. */
+const ROW_COVER_WIDTH = 44;
 
 type Props = {
   doc: LibraryItem;
@@ -70,7 +73,10 @@ function SelectionMark({ selected, overlay }: { selected: boolean; overlay?: boo
   );
 }
 
-/** A copy in list mode. */
+/**
+ * A copy in list mode: the cover, the title and the author, and where the book is when it is not at
+ * home. The reading status and the location are on the book's page (and read out by VoiceOver).
+ */
 export const LibraryRow = memo(function LibraryRow({
   doc,
   readStatus,
@@ -81,6 +87,8 @@ export const LibraryRow = memo(function LibraryRow({
   const colors = useColors();
   const authors = doc.authors.length > 0 ? doc.authors.join(', ') : strings.book.unknownAuthor;
   const selecting = selected !== undefined;
+  // The one thing a row says besides the book: it is not on the shelf.
+  const away = loanLine ?? (doc.status !== 'home' ? strings.copyStatus[doc.status] : null);
   return (
     <Pressable
       onPress={() => onPress(doc)}
@@ -89,35 +97,28 @@ export const LibraryRow = memo(function LibraryRow({
       accessibilityLabel={accessibilitySummary(doc, readStatus, loanLine)}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.inset : undefined }]}
     >
-      <BookCover uri={doc.cover_url} isbn={doc.isbn} title={doc.title} authors={doc.authors} />
+      <BookCover
+        uri={doc.cover_url}
+        isbn={doc.isbn}
+        title={doc.title}
+        authors={doc.authors}
+        width={ROW_COVER_WIDTH}
+      />
       <View style={styles.text}>
         <Text style={[typography.title, { color: colors.text }]} numberOfLines={2}>
           {doc.title}
         </Text>
-        <Text style={[typography.body, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text style={[typography.meta, { color: colors.textMuted }]} numberOfLines={1}>
           {authors}
         </Text>
-        <View style={styles.meta}>
-          <StatusBadge readStatus={readStatus} />
-          {loanLine ? (
-            <Text style={[typography.meta, { color: colors.accent }]} numberOfLines={1}>
-              {loanLine}
-            </Text>
-          ) : doc.status !== 'home' ? (
-            <Text style={[typography.meta, { color: colors.danger }]}>
-              {strings.copyStatus[doc.status]}
-            </Text>
-          ) : null}
-          {doc.location ? (
-            <Text
-              style={[typography.meta, styles.location, { color: colors.textFaint }]}
-              numberOfLines={1}
-            >
-              {doc.location}
-            </Text>
-          ) : null}
-        </View>
       </View>
+      {away ? (
+        <View style={[styles.away, { backgroundColor: colors.accentWash }]}>
+          <Text style={[typography.label, { color: colors.accentDeep }]} numberOfLines={1}>
+            {away}
+          </Text>
+        </View>
+      ) : null}
       {selecting ? <SelectionMark selected={selected} /> : null}
     </Pressable>
   );
@@ -165,12 +166,12 @@ export const LibraryGridItem = memo(function LibraryGridItem({
   );
 });
 
-export const LIST_SEPARATOR_INSET = spacing.xl + COVER_WIDTH + spacing.lg;
+export const LIST_SEPARATOR_INSET = spacing.xl + ROW_COVER_WIDTH + spacing.lg;
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.lg,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
@@ -179,15 +180,12 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  meta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  location: {
-    flexShrink: 1,
+  away: {
+    flexShrink: 0,
+    maxWidth: '42%',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
   },
   badge: {
     alignSelf: 'flex-start',
