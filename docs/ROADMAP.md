@@ -541,8 +541,8 @@ décisions prises en route et les points à trancher.
   tri, les préfixes en majuscule (« Le », « Du ») si. Les graphies d'un même auteur sont regroupées
   (« J.K. Rowling » et « JK Rowling »). Le tri et le regroupement se font dans l'app, sur les livres
   affichés : recherche et filtres s'appliquent aussi à cette vue.
-- Reste : déployer la migration en production, puis essayer avec la recherche du catalogue en
-  ligne (elle n'est pas disponible en local).
+- Déployé le 2026-12-14 (migration en production, build 10 sur TestFlight). Reste : essayer
+  l'ajout depuis la recherche du catalogue en ligne (elle n'est pas disponible en local).
 
 ## Liste d'envies et modification par lot (demandées le 2026-12-14)
 
@@ -561,7 +561,7 @@ décisions prises en route et les points à trancher.
   par auteur). Les livres choisis peuvent recevoir un statut de lecture pour le profil actif
   (`set_read_status_many`, 500 livres au plus, une date de lecture déjà connue est gardée) ou aller
   dans une liste.
-- Reste : déployer la migration en production.
+- Déployé le 2026-12-14 avec les listes de lecture (build 10 sur TestFlight).
 
 ## Cache de couvertures (demandé le 2026-12-14)
 
