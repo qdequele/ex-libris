@@ -189,7 +189,7 @@ function PersonLine({
   detail,
   children,
 }: {
-  person: { display_name: string };
+  person: { display_name: string; avatar_url?: string | null };
   detail: string;
   children?: ReactNode;
 }) {
@@ -197,7 +197,7 @@ function PersonLine({
   return (
     <View style={styles.person}>
       <View style={styles.row} accessible accessibilityLabel={`${person.display_name}, ${detail}`}>
-        <Avatar name={person.display_name} size={40} />
+        <Avatar name={person.display_name} size={40} uri={person.avatar_url} />
         <View style={styles.text}>
           <Text style={[typography.body, { color: colors.text }]}>{person.display_name}</Text>
           <Text style={[typography.meta, { color: colors.textFaint }]}>{detail}</Text>
@@ -224,7 +224,7 @@ function FriendRow({ friend }: { friend: Friend }) {
         { borderBottomColor: colors.line, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <Avatar name={friend.display_name} size={40} />
+      <Avatar name={friend.display_name} size={40} uri={friend.avatar_url} />
       <View style={styles.text}>
         <Text style={[typography.body, { color: colors.text }]}>{friend.display_name}</Text>
         <Text style={[typography.meta, { color: colors.textFaint }]}>{since}</Text>

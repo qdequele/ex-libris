@@ -67,6 +67,7 @@ export default function MainLayout() {
         {/* Profil and Mes prêts are plain screens of this stack, so they get the back button. */}
         <Stack.Screen name="settings/index" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="settings/library" options={pushed} />
+        <Stack.Screen name="settings/privacy" options={pushed} />
         <Stack.Screen name="loans/index" options={{ ...pushed, title: '' }} />
         <Stack.Screen name="loans/[copyId]" options={pushed} />
         <Stack.Screen name="profiles" options={sheet} />

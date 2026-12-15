@@ -16,6 +16,7 @@ import {
   roleOf,
 } from '@/lib/loan-state';
 import { cancelLoan, fetchProvenance, respondToLoan, returnLoan } from '@/lib/loans';
+import { showMenu } from '@/lib/menu';
 import { provenanceLines } from '@/lib/provenance';
 import { queryKeys } from '@/lib/query-client';
 import { formatDate, strings } from '@/strings';
@@ -101,23 +102,18 @@ export function CopyLoanSection({
     }
     const lend = (type: LoanType) =>
       router.push({ pathname: '/lend', params: { copyId, type, title: bookTitle } });
+    // One button for the page's main action; the choice between the two comes next.
     return (
-      <View style={styles.buttons}>
-        <Button
-          label={strings.loan.lend}
-          icon="arrow.up.forward"
-          variant="secondary"
-          onPress={() => lend('loan')}
-          style={styles.flex}
-        />
-        <Button
-          label={strings.loan.give}
-          icon="gift"
-          variant="secondary"
-          onPress={() => lend('gift')}
-          style={styles.flex}
-        />
-      </View>
+      <Button
+        label={strings.loan.lendOrGive}
+        icon="arrow.up.forward"
+        onPress={() =>
+          showMenu([
+            { label: strings.loan.lend, onPress: () => lend('loan') },
+            { label: strings.loan.give, onPress: () => lend('gift') },
+          ])
+        }
+      />
     );
   }
 
@@ -299,9 +295,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
     marginTop: spacing.sm,
-  },
-  flex: {
-    flexGrow: 1,
   },
   step: {
     flexDirection: 'row',

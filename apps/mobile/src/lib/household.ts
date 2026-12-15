@@ -17,9 +17,12 @@ export async function updateMyProfile(changes: {
   onboarded?: boolean;
   /** Found by name in `search_people`. */
   discoverable?: boolean;
+  /** Public URL of the profile photo; an empty string removes it (null would keep it). */
+  avatarUrl?: string;
 }): Promise<void> {
   const { error } = await supabase.rpc('update_my_profile', {
     p_display_name: changes.displayName,
+    p_avatar_url: changes.avatarUrl,
     p_library_visibility: changes.libraryVisibility,
     p_onboarded: changes.onboarded,
     p_discoverable: changes.discoverable,

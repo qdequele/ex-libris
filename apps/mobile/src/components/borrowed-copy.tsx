@@ -136,6 +136,7 @@ export function BorrowedCopy({ copyId, loanId }: { copyId: string; loanId: strin
             status={myRead?.status ?? null}
             finishedAt={myRead?.finished_at ?? null}
             onChange={(status) => readMutation.mutate({ workKey, status })}
+            label={strings.copy.yourReading(activeName)}
           />
         </View>
       ) : null}

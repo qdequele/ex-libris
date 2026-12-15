@@ -20,12 +20,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlphabetIndex, AuthorRow, LetterHeader } from '@/components/author-directory';
 import { Avatar } from '@/components/avatar';
+import { BouquinMark } from '@/components/bouquin';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { Icon } from '@/components/icon';
 import { IconButton } from '@/components/icon-button';
-import { HomePill, HomeSectionTitle, PileShelf, RecentRow } from '@/components/library-home';
-import { ListsShelf } from '@/components/reading-list';
+import { ReadingCard } from '@/components/library-home';
 import { LIST_SEPARATOR_INSET, LibraryGridItem, LibraryRow } from '@/components/library-item';
 import { StateMessage } from '@/components/state-message';
 import { useLibraryOverview, useLibrarySearch } from '@/hooks/use-library';
@@ -33,23 +33,24 @@ import { afterLibraryWrite, updateCachedLibrary } from '@/hooks/use-library-writ
 import { useMyLoans, useNotifications } from '@/hooks/use-phase3';
 import { useFriendRequests } from '@/hooks/use-social';
 import { usePreference } from '@/hooks/use-preference';
-import { useReadingLists } from '@/hooks/use-reading-lists';
 import { authorDirectory, type AuthorEntry } from '@/lib/author-directory';
 import { setReadStatusMany, syncLibraryIndex } from '@/lib/copies';
 import { errorMessage } from '@/lib/error-message';
 import { isBorrowedDoc, loanLineOf, type LibraryItem } from '@/lib/library-docs';
-import { hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
+import { DEFAULT_FILTERS, hasActiveFilters, READ_FILTERS } from '@/lib/library-filters';
 import { libraryFiltersStore } from '@/lib/library-filters-store';
 import { libraryHome } from '@/lib/library-home';
-import { roleOf, segmentLoans } from '@/lib/loan-state';
+import { LIBRARY_SORTS, nextLibrarySort, sortLibrary } from '@/lib/library-sort';
+import { segmentLoans } from '@/lib/loan-state';
 import { allLoans } from '@/lib/loans';
+import { showMenu, type MenuOption } from '@/lib/menu';
 import { preferenceKeys } from '@/lib/preferences';
 import { queryClient, queryKeys } from '@/lib/query-client';
 import { readStatusOf, withReadStatus } from '@/lib/read-status';
 import { encodeListBooks } from '@/lib/reading-list-params';
 import { useHousehold } from '@/providers/household';
 import { strings } from '@/strings';
-import { fonts, hairline, hitSlop, radius, spacing, typography, useColors } from '@/theme';
+import { hairline, hitSlop, MIN_TOUCH, radius, spacing, typography, useColors } from '@/theme';
 
 const VIEW_MODES = ['grid', 'list', 'authors'] as const;
 const GRID_COLUMNS = 3;
@@ -61,7 +62,7 @@ export default function LibraryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { household, activeMember, me } = useHousehold();
+  const { household, activeMember, me, profile } = useHousehold();
   // No notification list any more, but the subscription stays: a friend's action (a request, a
   // return) refreshes loans, the library and the avatar badge below.
   useNotifications();
@@ -70,11 +71,6 @@ export default function LibraryScreen() {
   const friendRequests = useFriendRequests();
   const segments = loans.data ? segmentLoans(allLoans(loans.data)) : null;
   const toAnswer = (segments?.toAnswer.length ?? 0) + (friendRequests.data?.incoming.length ?? 0);
-  // Books lent to me that I still have: gifts are never given back.
-  const toReturn =
-    segments?.borrowed.filter(
-      (loan) => roleOf(loan) === 'borrower' && loan.type === 'loan' && loan.status === 'active',
-    ).length ?? 0;
   const overview = useLibraryOverview();
   const home = useMemo(
     () => libraryHome(overview.data?.items ?? NO_DOCS, activeMember.id),
@@ -82,11 +78,24 @@ export default function LibraryScreen() {
   );
   const [input, setInput] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = usePreference(preferenceKeys.libraryView, 'grid', VIEW_MODES);
+  // A list by default: titles and authors read faster than covers. The choice is kept.
+  const [view, setView] = usePreference(preferenceKeys.libraryView, 'list', VIEW_MODES);
+  const [sort, setSort] = usePreference(preferenceKeys.librarySort, 'title', LIBRARY_SORTS);
   const { data, error, isError, isFetching, isPending, query, filters, refetch } =
     useLibrarySearch(input);
 
-  // Filters stay folded away until asked for, even when one is on: a count on the button says so.
+  // Three shortcuts cover most needs; the other filters stay folded behind the options button,
+  // which shows a count when one of them is on.
+  const quick =
+    filters.scope !== 'mine' || filters.location !== null
+      ? null
+      : filters.read === 'all' && filters.status === null
+        ? 'all'
+        : filters.read === 'to_read' && filters.status === null
+          ? 'toRead'
+          : filters.read === 'all' && filters.status === 'lent_out'
+            ? 'lent'
+            : null;
   const activeFilterCount =
     (filters.scope === 'borrowed' ? 1 : 0) +
     (filters.read !== 'all' ? 1 : 0) +
@@ -94,8 +103,12 @@ export default function LibraryScreen() {
     (filters.status !== null ? 1 : 0);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const docs = data?.items ?? NO_DOCS;
-  const lists = useReadingLists();
+  const found = data?.items ?? NO_DOCS;
+  // A search keeps its relevance order; the whole library follows the chosen order.
+  const docs = useMemo(
+    () => (query === '' ? sortLibrary(found, sort) : found),
+    [found, query, sort],
+  );
   // Picking several books (copy ids), or null outside that mode.
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
   const selecting = selection !== null;
@@ -146,11 +159,11 @@ export default function LibraryScreen() {
   const loanLabels = { lentTo: strings.borrowed.lentTo, lentBy: strings.borrowed.lentBy };
   const contentWidth = width - spacing.xl * 2;
   const cellWidth = Math.floor((contentWidth - spacing.lg * (GRID_COLUMNS - 1)) / GRID_COLUMNS);
-  // The home (counts and shelves) shows on the whole library only, not on a search.
+  // The book in progress shows above the whole library only, not on a search or a filter.
   const showHome = !filtered && !borrowedScope && home.total > 0;
-  const firstName = activeMember.display_name.trim().split(/\s+/)[0] ?? '';
-  const openFiltered = (update: Parameters<typeof libraryFiltersStore.update>[0]) =>
-    libraryFiltersStore.update(update);
+  // The book in progress, if any: the one card between the search and the list.
+  const reading = home.pile.find((item) => item.reading_by.includes(activeMember.id)) ?? null;
+  const readerName = activeMember.id === me.id ? null : activeMember.display_name;
 
   async function refresh() {
     setRefreshing(true);
@@ -286,6 +299,7 @@ export default function LibraryScreen() {
   } else {
     emptyState = (
       <StateMessage
+        mascot="nap"
         message={strings.library.noResult}
         hint={strings.library.noResultHint}
         action={
@@ -297,9 +311,27 @@ export default function LibraryScreen() {
     );
   }
 
+  const openOptions = () => {
+    const options: MenuOption[] = [];
+    if (view !== 'list')
+      options.push({ label: strings.library.listView, onPress: () => setView('list') });
+    if (view !== 'grid')
+      options.push({ label: strings.library.gridView, onPress: () => setView('grid') });
+    if (view !== 'authors')
+      options.push({ label: strings.authors.view, onPress: () => setView('authors') });
+    options.push({
+      label: filtersOpen ? strings.library.hideFilters : strings.library.showFilters,
+      onPress: () => setFiltersOpen((open) => !open),
+    });
+    if (!authorsView && docs.length > 0)
+      options.push({ label: strings.selection.start, onPress: () => setSelection(new Set()) });
+    showMenu(options);
+  };
+
   const header = (
     <View style={styles.header}>
       <View style={styles.topRow}>
+        <BouquinMark width={30} />
         <Pressable
           style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.6 : 1 }]}
           onPress={openSwitcher}
@@ -307,15 +339,16 @@ export default function LibraryScreen() {
           accessibilityLabel={strings.libraries.switchLabel(household.name)}
         >
           <Text
-            style={[typography.subtitle, styles.greeting, { color: colors.text }]}
+            style={[typography.heading, { color: colors.text }]}
             numberOfLines={1}
+            allowFontScaling={false}
           >
-            {strings.library.greeting(firstName)}
+            {strings.auth.title}
           </Text>
           {/* The chevron is inline, so it follows the library name whatever its length. */}
           <Text style={[typography.meta, { color: colors.textMuted }]} numberOfLines={1}>
             {household.name}
-            {'\u00a0'}
+            {' '}
             <View style={styles.chevron}>
               <Icon name="chevron.down" size={11} color={colors.accent} />
             </View>
@@ -337,7 +370,11 @@ export default function LibraryScreen() {
           )}
           style={({ pressed }) => [styles.profile, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <Avatar name={activeMember.display_name} size={40} />
+          <Avatar
+            name={activeMember.display_name}
+            size={40}
+            uri={activeMember.id === me.id ? profile.avatar_url : null}
+          />
           {toAnswer > 0 ? (
             <View style={[styles.badge, { backgroundColor: colors.accent }]} accessible={false}>
               <Text style={[typography.label, styles.badgeText, { color: colors.onAccent }]}>
@@ -348,51 +385,12 @@ export default function LibraryScreen() {
         </Pressable>
       </View>
 
-      {showHome ? (
-        <View style={styles.hero}>
-          <Text
-            style={[typography.display, styles.headline, { color: colors.text }]}
-            accessibilityRole="header"
-          >
-            {strings.library.headline(home.total)}
-          </Text>
-          {home.lentOut > 0 || home.toRead > 0 || toReturn > 0 ? (
-            <View style={styles.pills}>
-              {home.lentOut > 0 ? (
-                <HomePill
-                  tone="accent"
-                  label={strings.library.lentOut(home.lentOut)}
-                  hint={strings.library.lentOutHint}
-                  onPress={() => openFiltered({ status: 'lent_out' })}
-                />
-              ) : null}
-              {home.toRead > 0 ? (
-                <HomePill
-                  tone="butter"
-                  label={strings.library.toRead(home.toRead)}
-                  hint={strings.library.toReadHint}
-                  onPress={() => openFiltered({ read: 'to_read' })}
-                />
-              ) : null}
-              {toReturn > 0 ? (
-                <HomePill
-                  tone="sage"
-                  label={strings.library.toReturn(toReturn)}
-                  hint={strings.library.toReturnHint}
-                  onPress={() => router.push('/loans')}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
       <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <Icon name="magnifyingglass" size={16} color={colors.textFaint} />
         <TextInput
           value={input}
           onChangeText={setInput}
-          placeholder={strings.library.searchPlaceholder}
+          placeholder={strings.library.searchIn(home.total)}
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.accent}
           accessibilityLabel={strings.library.searchLabel}
@@ -406,6 +404,66 @@ export default function LibraryScreen() {
         {isFetching && !refreshing ? (
           <ActivityIndicator size="small" color={colors.textFaint} />
         ) : null}
+        {/* "Do I have it?" is a search, not an addition: the photo search lives here. */}
+        <Pressable
+          onPress={() => router.push('/photo-search')}
+          hitSlop={hitSlop}
+          accessibilityRole="button"
+          accessibilityLabel={strings.library.photoSearchButton}
+          style={({ pressed }) => [
+            styles.camera,
+            { backgroundColor: colors.accentWash, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Icon name="camera" size={17} color={colors.accentDeep} />
+        </Pressable>
+      </View>
+
+      <View style={styles.quickRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.quickScroll}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Chip
+            label={strings.library.quick.all}
+            selected={quick === 'all'}
+            onPress={() => libraryFiltersStore.reset()}
+          />
+          <Chip
+            label={strings.library.quick.toRead}
+            selected={quick === 'toRead'}
+            onPress={() => libraryFiltersStore.update({ ...DEFAULT_FILTERS, read: 'to_read' })}
+          />
+          <Chip
+            label={strings.library.quick.lent}
+            selected={quick === 'lent'}
+            onPress={() => libraryFiltersStore.update({ ...DEFAULT_FILTERS, status: 'lent_out' })}
+          />
+        </ScrollView>
+        {!authorsView && query === '' ? (
+          <Pressable
+            onPress={() => setSort(nextLibrarySort(sort))}
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={strings.library.sortButton(strings.library.sort[sort])}
+            style={({ pressed }) => [styles.sort, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Icon name="arrow.up.arrow.down" size={13} color={colors.accentDeep} />
+            <Text style={[typography.label, { color: colors.accentDeep }]}>
+              {strings.library.sort[sort]}
+            </Text>
+          </Pressable>
+        ) : null}
+        <IconButton
+          icon="slider.horizontal.3"
+          badge={quick === null && !filtersOpen ? activeFilterCount : 0}
+          selected={filtersOpen}
+          accessibilityLabel={strings.library.optionsButton(quick === null ? activeFilterCount : 0)}
+          onPress={openOptions}
+        />
       </View>
 
       {filtersOpen ? (
@@ -474,136 +532,55 @@ export default function LibraryScreen() {
           </Text>
         </View>
       ) : null}
-      {showHome && !authorsView && home.pile.length > 0 ? (
-        <View style={styles.section}>
-          <HomeSectionTitle
-            title={strings.library.pileTitle}
-            action={{
-              label: strings.library.seeAll,
-              accessibilityLabel: strings.library.seeAllPile,
-              onPress: () => openFiltered({ read: 'to_read' }),
-            }}
-          />
-        </View>
-      ) : null}
-    </View>
-  );
 
-  const shelves = (
-    <View style={styles.shelves}>
-      {showHome && !authorsView && home.pile.length > 0 ? (
-        <PileShelf
-          items={home.pile}
-          readStatusOf={(item) => readStatusOf(item, activeMember.id)}
+      {showHome && !authorsView && !selecting && reading ? (
+        <ReadingCard
+          item={reading}
+          readerName={readerName}
           onOpen={openCopy}
+          finishing={readMany.isPending}
+          onFinish={(item) => readMany.mutate({ workKeys: [item.work_key], status: 'read' })}
         />
       ) : null}
-      {showHome && !authorsView && (lists.data?.length ?? 0) > 0 ? (
-        <View style={styles.listsShelf}>
-          <View style={styles.padded}>
-            <HomeSectionTitle
-              title={strings.lists.homeTitle}
-              action={{
-                label: strings.lists.seeAll,
-                accessibilityLabel: strings.lists.seeAllLabel,
-                onPress: () => router.push('/lists'),
-              }}
-            />
-          </View>
-          <ListsShelf
-            lists={lists.data ?? []}
-            onOpen={(listId) => router.push({ pathname: '/lists/[listId]', params: { listId } })}
-          />
-        </View>
-      ) : null}
-      {showHome && !authorsView && home.total > home.recent.length ? (
-        <View style={styles.padded}>
-          <HomeSectionTitle title={strings.library.recentTitle} note={home.recent[0]?.location} />
-          <RecentRow
-            items={home.recent}
-            readStatusOf={(item) => readStatusOf(item, activeMember.id)}
-            onOpen={openCopy}
-            width={contentWidth}
-          />
-        </View>
-      ) : null}
-      <View style={[styles.padded, styles.listHead]}>
-        {showHome ? <HomeSectionTitle title={strings.library.allTitle} /> : null}
-        {selecting ? (
-          <View style={styles.countRow}>
-            <Text
-              style={[typography.label, styles.count, { color: colors.text }]}
-              accessibilityLiveRegion="polite"
-            >
-              {strings.selection.count(picked.length)}
+
+      {selecting ? (
+        <View style={styles.countRow}>
+          <Text
+            style={[typography.label, styles.count, { color: colors.text }]}
+            accessibilityLiveRegion="polite"
+          >
+            {strings.selection.count(picked.length)}
+          </Text>
+          <Pressable
+            onPress={() =>
+              setSelection(allPicked ? new Set() : new Set(docs.map((doc) => doc.copy_id)))
+            }
+            hitSlop={hitSlop}
+            accessibilityRole="button"
+            accessibilityLabel={
+              allPicked ? strings.selection.noneLabel : strings.selection.allLabel
+            }
+          >
+            <Text style={[typography.label, { color: colors.accent }]}>
+              {allPicked ? strings.selection.none : strings.selection.all}
             </Text>
-            <Pressable
-              onPress={() =>
-                setSelection(allPicked ? new Set() : new Set(docs.map((doc) => doc.copy_id)))
-              }
-              hitSlop={hitSlop}
-              accessibilityRole="button"
-              accessibilityLabel={
-                allPicked ? strings.selection.noneLabel : strings.selection.allLabel
-              }
-            >
-              <Text style={[typography.label, { color: colors.accent }]}>
-                {allPicked ? strings.selection.none : strings.selection.all}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSelection(null)}
-              hitSlop={hitSlop}
-              accessibilityRole="button"
-            >
-              <Text style={[typography.label, { color: colors.accent }]}>
-                {strings.selection.cancel}
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.countRow}>
-            <Text style={[typography.meta, styles.count, { color: colors.textFaint }]}>
-              {docs.length === 0
-                ? ''
-                : authorsView
-                  ? strings.authors.count(authorCount)
-                  : strings.library.count(docs.length)}
+          </Pressable>
+          <Pressable
+            onPress={() => setSelection(null)}
+            hitSlop={hitSlop}
+            accessibilityRole="button"
+          >
+            <Text style={[typography.label, { color: colors.accent }]}>
+              {strings.selection.cancel}
             </Text>
-            {!authorsView && docs.length > 0 ? (
-              <IconButton
-                icon="checkmark.circle"
-                accessibilityLabel={strings.selection.start}
-                onPress={() => setSelection(new Set())}
-              />
-            ) : null}
-            <IconButton
-              icon={
-                filtersOpen
-                  ? 'line.3.horizontal.decrease.circle.fill'
-                  : 'line.3.horizontal.decrease.circle'
-              }
-              badge={filtersOpen ? 0 : activeFilterCount}
-              selected={filtersOpen}
-              accessibilityLabel={strings.library.filtersButton(activeFilterCount, filtersOpen)}
-              onPress={() => setFiltersOpen((open) => !open)}
-            />
-            <IconButton
-              icon="person.2"
-              selected={authorsView}
-              accessibilityLabel={strings.authors.view}
-              onPress={() => setView(authorsView ? 'grid' : 'authors')}
-            />
-            <IconButton
-              icon={view === 'grid' ? 'list.bullet' : 'square.grid.3x2'}
-              accessibilityLabel={
-                view === 'grid' ? strings.library.listView : strings.library.gridView
-              }
-              onPress={() => setView(view === 'grid' ? 'list' : 'grid')}
-            />
-          </View>
-        )}
-      </View>
+          </Pressable>
+        </View>
+      ) : (filtered || authorsView) && docs.length > 0 ? (
+        // The whole library's size is in the search field; a count shows once it is narrowed.
+        <Text style={[typography.meta, { color: colors.textFaint }]}>
+          {authorsView ? strings.authors.count(authorCount) : strings.library.count(docs.length)}
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -635,12 +612,7 @@ export default function LibraryScreen() {
           // Every row is laid out, so the A–Z index can jump anywhere.
           initialNumToRender={Math.max(authorRowCount + authorSections.length, 10)}
           onScrollToIndexFailed={() => undefined}
-          ListHeaderComponent={
-            <>
-              {header}
-              {shelves}
-            </>
-          }
+          ListHeaderComponent={header}
           ListEmptyComponent={emptyState}
           refreshControl={refreshControl}
           keyboardDismissMode="on-drag"
@@ -689,12 +661,7 @@ export default function LibraryScreen() {
             ? () => <View style={[styles.separator, { backgroundColor: colors.line }]} />
             : undefined
         }
-        ListHeaderComponent={
-          <>
-            {header}
-            {shelves}
-          </>
-        }
+        ListHeaderComponent={header}
         ListEmptyComponent={emptyState}
         refreshControl={refreshControl}
         keyboardDismissMode="on-drag"
@@ -759,7 +726,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    gap: spacing.md,
+    gap: spacing.lg,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
@@ -767,46 +734,40 @@ const styles = StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   identity: {
     flex: 1,
+    marginLeft: spacing.xs,
   },
   profile: {
-    marginLeft: spacing.sm,
+    marginLeft: spacing.xs,
   },
-  greeting: {
-    fontFamily: fonts.bodyBold,
+  camera: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -spacing.xs,
   },
-  hero: {
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  headline: {
-    fontSize: 36,
-    lineHeight: 38,
-  },
-  pills: {
+  quickRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginVertical: -spacing.xs,
+    marginRight: -spacing.md,
   },
-  section: {
-    marginTop: spacing.lg,
+  quickScroll: {
+    flexGrow: 1,
+    flexShrink: 1,
   },
-  listsShelf: {
-    gap: spacing.md,
-  },
-  shelves: {
-    gap: spacing.xl,
-    paddingBottom: spacing.md,
-  },
-  padded: {
-    paddingHorizontal: spacing.xl,
-    gap: spacing.md,
-  },
-  listHead: {
-    gap: spacing.sm,
+  sort: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: MIN_TOUCH,
+    paddingLeft: spacing.sm,
   },
   chevron: {
     width: 12,
@@ -817,7 +778,7 @@ const styles = StyleSheet.create({
   countRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: -spacing.sm,
+    gap: spacing.lg,
   },
   count: {
     flex: 1,
