@@ -28,7 +28,7 @@ export function bnfCataloguePersonsFile(paths: Paths): string {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
-function decodeXml(text: string): string {
+export function decodeXml(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, entity: string) => {
     if (entity.startsWith('#x') || entity.startsWith('#X'))
       return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
@@ -38,7 +38,7 @@ function decodeXml(text: string): string {
 }
 
 /** UNIMARC marks the words ignored when sorting (« Le ») with control characters. */
-function clean(text: string): string {
+export function clean(text: string): string {
   return decodeXml(text)
     .replace(/[\u0088\u0089\u0098\u009c]/g, '')
     .replace(/\s+/g, ' ')

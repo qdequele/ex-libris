@@ -11,6 +11,7 @@ export const COMMANDS = [
   'bnf-build',
   'bnf-authors',
   'bnf-push',
+  'bnf-update',
   'refresh',
 ] as const;
 export type Command = (typeof COMMANDS)[number];
@@ -37,6 +38,8 @@ export interface Options {
   full: boolean;
   allowDeletes: boolean;
   force: boolean;
+  /** `bnf-update`: first day read, `YYYY-MM-DD`. */
+  since: string;
   dataDir: string | null;
   memoryLimit: string | null;
   threads: number | null;
@@ -47,6 +50,11 @@ export interface Options {
  * default queue holds at most about 1.3 GB, plus the batch being indexed.
  */
 export const DEFAULT_MAX_PENDING = 64;
+
+/**
+ * `bnf-update` runs weekly and reads two weeks: a missed run is caught up by the next one.
+ */
+export const DEFAULT_UPDATE_DAYS = 14;
 
 export type ParsedArgs = { command: 'help' } | { command: Command; options: Options };
 
@@ -67,6 +75,9 @@ Commands:
                 run bnf-build again to use them)
   bnf-push      Send bnf-editions.parquet to Meilisearch (same options as push)
 
+  bnf-update    Add the books the BnF catalogued lately, from its API: no dump, no build, a few
+                minutes (what the weekly GitHub Action runs)
+
   refresh       Bring an index up to date in one go: download the new dumps (Open Library,
                 BnF), rebuild, ask for the missing author names, then send only the new and
                 changed documents and delete those that are gone (resumable)
@@ -83,7 +94,8 @@ Options:
                               documents where one of them has a value, e.g. thema,dewey,lcc (push)
   --force                     Rebuild every build step (build)
   --skip-download             Use the dumps on disk (refresh)
-  --dry-run                   Plan and report, send nothing (refresh)
+  --since <YYYY-MM-DD>        First day read (bnf-update; default: 14 days ago)
+  --dry-run                   Plan and report, send nothing (refresh, bnf-update)
   --baseline                  Record the current documents as what the index holds (refresh)
   --full                      Send every document, ignoring what was sent before (refresh)
   --allow-deletes             Allow deleting more than 2% of the index (refresh)
@@ -92,7 +104,8 @@ Options:
   --threads <n>               DuckDB threads (build; default: all cores)
   -h, --help                  Show this help
 
-Environment: MEILI_URL, MEILI_ADMIN_KEY (read from the repository's .env).`;
+Environment: MEILI_URL, MEILI_ADMIN_KEY (read from the repository's .env). MEILI_SEARCH_KEY:
+bnf-update searches with it when MEILI_ADMIN_KEY may not (the backend key).`;
 
 function positiveInt(name: string, value: string | undefined): number | null {
   if (value === undefined) return null;
@@ -100,6 +113,10 @@ function positiveInt(name: string, value: string | undefined): number | null {
     throw new Error(`--${name} must be a positive integer, got "${value}"`);
   }
   return Number(value);
+}
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** `--fields`: document fields of `BookDocSchema`, `key` excluded (always sent). */
@@ -131,6 +148,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       full: { type: 'boolean' },
       'allow-deletes': { type: 'boolean' },
       force: { type: 'boolean' },
+      since: { type: 'string' },
       'data-dir': { type: 'string' },
       'memory-limit': { type: 'string' },
       threads: { type: 'string' },
@@ -152,6 +170,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const language = values.language ?? null;
   if (language !== null && !/^[a-z]{3}$/.test(language))
     throw new Error(`Invalid --language "${language}": expected a MARC code such as fre`);
+  const since = values.since ?? daysAgo(DEFAULT_UPDATE_DAYS);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || Number.isNaN(Date.parse(since)))
+    throw new Error(`Invalid --since "${since}": expected YYYY-MM-DD`);
   const fields = values.fields === undefined ? null : parseFields(values.fields);
   if ([values.baseline, values.full, values['dry-run']].filter(Boolean).length > 1)
     throw new Error('--baseline, --full and --dry-run exclude each other');
@@ -172,6 +193,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       full: values.full ?? false,
       allowDeletes: values['allow-deletes'] ?? false,
       force: values.force ?? false,
+      since,
       dataDir: values['data-dir'] ?? null,
       memoryLimit: values['memory-limit'] ?? null,
       threads: positiveInt('threads', values.threads),
