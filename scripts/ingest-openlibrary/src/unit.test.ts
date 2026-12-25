@@ -38,11 +38,21 @@ describe('parseCliArgs', () => {
         full: false,
         allowDeletes: false,
         force: false,
+        since: new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10),
         dataDir: null,
         memoryLimit: null,
         threads: null,
       },
     });
+  });
+
+  it('reads the first day of bnf-update', () => {
+    expect(parseCliArgs(['bnf-update', '--since', '2026-10-26'])).toMatchObject({
+      command: 'bnf-update',
+      options: { since: '2026-10-26' },
+    });
+    expect(() => parseCliArgs(['bnf-update', '--since', '26/10/2026'])).toThrow('--since');
+    expect(() => parseCliArgs(['bnf-update', '--since', '2026-13-01'])).toThrow('--since');
   });
 
   it('parses options', () => {

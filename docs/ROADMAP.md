@@ -516,8 +516,61 @@ décisions prises en route et les points à trancher.
   envoyer au second passage. Calcul des empreintes et plan : 1 min 30 environ.
 - Reste : poser la référence de l'index en ligne (après l'envoi des catégories, en vérifiant un
   échantillon de fiches), puis lancer `refresh` chaque mois (tâche planifiée sur le Mac, à
-  décider) ; ajouter les autres sources gratuites (plan du 2026-12-13 : Dewey BnF par SRU, DNB,
-  Bibliothèque nationale suisse, Library of Congress selon licence, SUDOC à la demande).
+  décider) ; ajouter les autres sources gratuites (voir « Sources d'ISBN ») et la Dewey BnF par
+  SRU.
+
+## Sources d'ISBN : le français d'abord (décidé le 2026-12-25)
+
+Aucun registre public ne liste tous les ISBN. Le
+[Global Register of Publishers](https://grp.isbn-international.org/) ne relie que des préfixes à des
+éditeurs, sans les livres. Il faut donc réunir des catalogues. **Priorité aux livres en français** ;
+les autres sources sont gardées ici comme idées.
+
+Sources francophones, dans l'ordre proposé (vérifiées le 2026-12-25, rien n'est encore importé) :
+
+| Source                                                                                                       | Accès                                    | Constat                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BnF, dumps data.bnf.fr                                                                                       | Licence Ouverte                          | Déjà importée ; `refresh` à lancer chaque mois                                                                                                                                            |
+| BAnQ, [Documents publiés au Québec](https://www.donneesquebec.ca/recherche/dataset/documents_publies_quebec) | CSV de 88 Mo, CC-BY 4.0 (source à citer) | Livres avec ISBN publiés au Québec depuis 2010, fichier du 2026-10-25, mise à jour suspendue par BAnQ. Sur 100 ISBN français tirés au hasard, 39 ne sont ni dans Open Library ni à la BnF |
+| BnF, API SRU                                                                                                 | À la demande, 1,6 à 4,3 s par appel      | Pour un ISBN absent de l'index, avant Google Books : livres parus depuis le dernier dump                                                                                                  |
+| SUDOC, `isbn2ppn`                                                                                            | À la demande, 0,2 s                      | Trouve les deux ISBN essayés ; il faut un second appel pour la notice. Extraction en masse sous convention avec l'ABES                                                                    |
+| Bibliothèque nationale suisse, SRU Helveticat                                                                | À la demande, 0,8 s                      | Trouve l'ISBN suisse essayé ; licence à vérifier                                                                                                                                          |
+| KBR (Belgique), OAI-PMH                                                                                      | Dublin Core                              | Licence et présence des ISBN à vérifier                                                                                                                                                   |
+
+Limite de la mesure BAnQ : l'échantillon vient des 2 000 premières lignes, presque toutes de 2010, et
+compare avec les API en ligne, pas avec notre index. À refaire sur le fichier entier avant d'importer.
+
+Idées pour plus tard, hors français :
+
+- [DNB](https://data.dnb.de/DNB/) (Allemagne) : 40,1 M notices, CC0, 13 Go en MARC 21, dump du
+  2026-10-13. La plus grosse source libre ; demande un lecteur MARC.
+- [BNE](https://bne.es/en/profiles/librarians/record-supply) (Espagne) : CC0, taille à mesurer.
+- [B3Kat](https://www.bib-bvb.de/en/web/b3kat/open-data) (Bavière, Berlin) : plus de 27 M notices,
+  CC0, recoupe sans doute beaucoup la DNB.
+- Library of Congress (MDSConnect) : 25 M notices, mais figées en 2016 et sans doute déjà en grande
+  partie dans Open Library.
+- [ISBNdb](https://isbndb.com/isbn-database) : payant (dès 14,99 $ par mois), annonce 123 M livres ;
+  vérifier le droit de stocker les résultats.
+- Écartée : la liste d'ISBN d'Anna's Archive, en partie extraite de WorldCat (procès d'OCLC).
+
+Pour choisir la suite : noter les ISBN que `isbn-lookup` ne trouve pas, et compter par pays
+(978-2 pour le français, 978-3 pour l'allemand…).
+
+### Nouveautés de la BnF chaque semaine (demandé le 2026-12-25)
+
+- `pnpm ingest bnf-update` lit dans l'API SRU de la BnF les notices créées ou modifiées depuis 14
+  jours et ajoute à l'index les livres qui manquent, sans dump ni reconstruction. Détails dans le
+  README de `scripts/ingest-openlibrary`.
+- Lancé chaque lundi par GitHub Actions (`bnf-weekly.yml`), pas par une Edge Function : lire une
+  semaine de notices prend presque deux minutes, trop près de la limite de durée de Supabase.
+- Les notices **modifiées** comptent autant que les créées : la BnF ouvre la notice à l'annonce du
+  livre, puis ajoute l'ISBN ou relie l'auteur des semaines plus tard. Un livre déjà ajouté est
+  complété sans changer d'œuvre.
+- Essayé le 2026-12-25 sur un index jetable (notices du 18 au 25 décembre) : 603 notices avec ISBN,
+  602 ajoutées, 1 complétée, rien à faire au second passage. Simulation sur l'index en ligne depuis le 1er décembre : 13 875
+  notices avec ISBN, 11 534 livres à ajouter, 354 à compléter. Aucun envoi en ligne pour l'instant.
+- Reste : créer les secrets GitHub, puis un premier passage depuis le 2026-10-26, date des données
+  BnF en ligne (`bnf_dump_date`).
 
 ## Listes de lecture et vue « Par auteur » (demandées le 2026-12-13, issues #9 et #10)
 

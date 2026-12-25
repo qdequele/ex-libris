@@ -1,0 +1,58 @@
+name: BnF weekly update
+
+# Every Monday: add the books the BnF has catalogued lately to the online catalogue
+# (`pnpm ingest bnf-update`, see scripts/ingest-openlibrary/README.md). Run it by hand
+# (Actions > BnF weekly update > Run workflow) to try it without sending, or to catch up from a date.
+#
+# Secrets of the `production` environment: MEILI_URL, MEILI_BACKEND_KEY (writes documents) and
+# MEILI_TENANT_PARENT_KEY (searches). Never the master key.
+#
+# GitHub disables the schedule of a public repository after 60 days without a commit and
+# sends an email first: re-enable it from the Actions tab.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      since:
+        description: First day to read, YYYY-MM-DD (default 14 days ago)
+        type: string
+        default: ''
+      dry_run:
+        description: Report only, send nothing
+        type: boolean
+        default: true
+
+concurrency:
+  group: bnf-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @exlibris/ingest-openlibrary...
+      - name: Update the catalogue
+        env:
+          MEILI_URL: ${{ secrets.MEILI_URL }}
+          MEILI_ADMIN_KEY: ${{ secrets.MEILI_BACKEND_KEY }}
+          MEILI_SEARCH_KEY: ${{ secrets.MEILI_TENANT_PARENT_KEY }}
+          SINCE: ${{ inputs.since }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          pnpm ingest bnf-update "${args[@]}"

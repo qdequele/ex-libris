@@ -2,6 +2,7 @@ import path from 'node:path';
 import { bnfAuthors } from './bnf/authors.ts';
 import { bnfBuild } from './bnf/build.ts';
 import { bnfDownload } from './bnf/download.ts';
+import { bnfUpdate } from './bnf/update.ts';
 import { build } from './build.ts';
 import { download } from './download.ts';
 import { parseCliArgs, USAGE } from './args.ts';
@@ -30,7 +31,7 @@ async function main(argv: readonly string[]): Promise<void> {
     dataDir ? path.resolve(process.env.INIT_CWD ?? process.cwd(), dataDir) : null,
   );
   // Checked before a multi-hour download or build, not after.
-  const meili = ['setup', 'push', 'all', 'bnf-push', 'refresh'].includes(command)
+  const meili = ['setup', 'push', 'all', 'bnf-push', 'bnf-update', 'refresh'].includes(command)
     ? meiliConfigFromEnv()
     : null;
 
@@ -60,6 +61,13 @@ async function main(argv: readonly string[]): Promise<void> {
       batchSize: options.batchSize,
       maxPending: options.maxPending,
       fields: options.fields,
+    });
+  }
+  if (meili && command === 'bnf-update') {
+    await bnfUpdate(meili, process.env.MEILI_SEARCH_KEY || meili.apiKey, {
+      index: options.index,
+      since: options.since,
+      dryRun: options.dryRun,
     });
   }
   if (meili && command === 'refresh') {

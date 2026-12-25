@@ -197,6 +197,41 @@ instance 21 min.
 | in a work only the BnF describes    | 1,707,871 (1,530,209 works, 1,754,796 ISBNs) |
 | of which without an author name     | 264,713 (the record names no author)         |
 
+## Weekly BnF update
+
+```sh
+pnpm ingest:cloud bnf-update --dry-run            # what would be added, nothing sent
+pnpm ingest:cloud bnf-update                      # the last 14 days
+pnpm ingest:cloud bnf-update --since 2026-10-26   # catch up from a date
+```
+
+`bnf-update` adds the books the BnF has catalogued lately without the dumps or a build: it reads
+the records created **or changed** since `--since` from the BnF catalogue's SRU API, and asks the
+index what it already holds. `.github/workflows/bnf-weekly.yml` runs it every Monday.
+
+- **Changed, not only created**: the BnF opens a record when a book is announced, and adds the ISBN
+  or links the author's record weeks later.
+- **Known books**: a record whose key is in the index only completes its own document (title,
+  publisher, year, and the authors when the work has this one edition); it never moves to another
+  work, since copies in libraries point to it. A record whose ISBN is in the index under another
+  key is skipped.
+- **New books** follow the rules of `bnf-build`: the Open Library work with the same title and
+  author, else a work only the BnF describes, with the same id as the build would give. An author the
+  BnF has not linked yet counts by name.
+- **No state**: a run reads 14 days, so one missed week is caught up by the next run. After a
+  longer gap, pass `--since`.
+- `bnf_dump_date`, the date the Licence Ouverte asks to credit, is the record's last change.
+- The run stops before sending anything when the API returns no record or loses more than 1% of them.
+
+It searches the index, which the backend key may not do: with that key in `MEILI_ADMIN_KEY`, put
+the search key in `MEILI_SEARCH_KEY`.
+
+A normal week is some 4,000 to 6,000 changed records. Allow about ten minutes for
+14 days, and much longer for a catch-up from an old date. Limit: the reference of
+`refresh` does not know these documents. A full refresh replaces those the new dump describes,
+but does not delete one whose ISBN Open Library has gained meanwhile: that edition is then
+there twice.
+
 ## Monthly refresh
 
 ```sh
